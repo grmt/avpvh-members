@@ -74,11 +74,10 @@ function avpvh_register_address_parts(string $line): array {
         return $parts;
     }
     $words = explode(' ', $line);
-    foreach ($words as $index => $word) {
-        $pair = $word . ' ' . ($words[$index + 1] ?? '');
-        $length = preg_match(AVPVH_REGISTER_POSTCODE, $pair) ? 2 : (preg_match(AVPVH_REGISTER_POSTCODE, $word) ? 1 : 0);
-        if ($index > 1 && $length) {
-            return [implode(' ', array_slice($words, 0, $index)), implode(' ', array_slice($words, $index))];
+    for ($index = 2; $index < count($words); $index++) {
+        $rest = implode(' ', array_slice($words, $index));
+        if (avpvh_register_postcode($rest)[0] !== '') {
+            return [implode(' ', array_slice($words, 0, $index)), $rest];
         }
     }
     return $parts;
@@ -207,18 +206,15 @@ function avpvh_register_birth(object $member, array $person, bool $apply): array
  * @return array{0: list<array{0: string, 1: string}>, 1: array<string, mixed>}
  */
 function avpvh_register_birth_date(object $member, string $date): array {
-    if (!preg_match(AVPVH_REGISTER_ISO_DATE, $date)) {
-        return [[], []];
-    }
     $known = (string) ($member->birth_date ?? '');
     $year = (int) ($member->birth_year ?? 0);
-    if ($known === $date) {
-        return [[['same', 'geboortedatum klopt al.']], []];
-    }
-    if ($known !== '' || ($year && $year !== (int) substr($date, 0, 4))) {
-        return [[['differ', 'geboortedatum verschilt: geregistreerd ' . ($known ?: $year) . ", register {$date}; niet gewijzigd."]], []];
-    }
-    return [[], ['birth_date' => $date, 'birth_year' => null]];
+    return match (true) {
+        !preg_match(AVPVH_REGISTER_ISO_DATE, $date) => [[], []],
+        $known === $date => [[['same', 'geboortedatum klopt al.']], []],
+        $known !== '' || ($year && $year !== (int) substr($date, 0, 4))
+            => [[['differ', 'geboortedatum verschilt: geregistreerd ' . ($known ?: $year) . ", register {$date}; niet gewijzigd."]], []],
+        default => [[], ['birth_date' => $date, 'birth_year' => null]],
+    };
 }
 
 /**

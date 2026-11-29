@@ -63,6 +63,10 @@ check('a postcode without a place is not an address', $parse('Straat 1, 1234 AB'
 $plain = $parse('Testweg 3, Proefdorp');
 check('no postcode or country: country left empty', $plain['city'] === 'Proefdorp' && $plain['country'] === '' && $plain['house_number'] === '3');
 check('a line with one comma-less word is not an address', $parse('Straat') === null);
+$nonumber = $parse('Hoofdstraat, 1234 AB Teststad');
+check('a street without a house number', $nonumber['street'] === 'Hoofdstraat' && $nonumber['house_number'] === '');
+$german = $parse('Beispielweg 7, 99999 Musterstadt');
+check('five digits without a country: Duitsland', $german['country'] === 'Duitsland' && $german['city'] === 'Musterstadt');
 
 // --- Applying -------------------------------------------------------------------
 $camp = ['camp' => '2010 Proefdorp', 'camp_start' => '2010-07-10', 'camp_end' => '2010-07-24'];

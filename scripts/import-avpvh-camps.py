@@ -912,6 +912,17 @@ def import_file(cursor, matcher: MemberMatcher, path: Path,
     if not usable:
         return 0, 0, 0
 
+    imported, unmatched, ambiguous = import_participants(
+        cursor, matcher, path, activity_id, participants, dry_run, unknown, details
+    )
+    print(f'  imported/updated={imported} unmatched={unmatched} ambiguous={ambiguous}')
+    return imported, unmatched, ambiguous
+
+
+def import_participants(cursor, matcher: MemberMatcher, path: Path,
+                        activity_id: int | None, participants, dry_run: bool,
+                        unknown: dict | None, details: dict | None) -> tuple[int, int, int]:
+    """Match each participant and save their attendance; returns the counts."""
     imported = unmatched = ambiguous = 0
     for participant in participants:
         name = person_name(participant['name'])
@@ -929,8 +940,6 @@ def import_file(cursor, matcher: MemberMatcher, path: Path,
         if not dry_run and activity_id is not None:
             save_attendance(cursor, member_id, activity_id, participant)
         imported += 1
-
-    print(f'  imported/updated={imported} unmatched={unmatched} ambiguous={ambiguous}')
     return imported, unmatched, ambiguous
 
 
