@@ -33,7 +33,7 @@ jobs:
   plugin-checks:
     name: "Shared"
     needs: build
-    uses: grmt/wp-plugin-ci/.github/workflows/plugin-checks.yml@main
+    uses: grmt/wp-plugin-ci/.github/workflows/plugin-checks.yml@feature/psalm-taint
     with:
       slug: avpvh-members
       artifact: build-artifact
@@ -46,6 +46,8 @@ jobs:
       # don't fail the job.
       ignore-codes: |
         plugin_updater_detected
+      # Request input followed to SQL, output, headers and files (Psalm).
+      psalm-taint: true
 
   # PHPUnit on 8.4 and 8.5 with coverage, and SonarQube Cloud (shared with the
   # other own plugins). The tests are the stand-alone scripts/test-*.php: each
