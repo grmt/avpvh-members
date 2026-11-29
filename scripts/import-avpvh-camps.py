@@ -24,11 +24,12 @@ sheets.
 
 The 2010 camp only has the volunteer register for the authorities ("gegevens
 vrijwilligers"): one header row with "Naam", "Voornaam", "Begindatum" and
-"Einddatum", one person per row. Only those four columns are read; the
-register's other columns (national ID and identity card numbers, address,
-birth details) are never touched. Each night from the start date is "n", the
-end date "on". Pass that workbook as the source; a directory import does not
-pick it.
+"Einddatum", one person per row. Each night from the start date is "n", the
+end date "on". With --details-out, the "adres", "Geboortedatum" and
+"Geboorteplaats" columns of recognised people go to a local file for
+scripts/apply-register-details.php. The register's national ID and identity
+card numbers, and its other columns, are never read. Pass that workbook as
+the source; a directory import does not pick it.
 
 The source may be one overview workbook or an archive directory. Directory
 imports consider filenames containing "overzicht". A camp directory without
@@ -108,6 +109,12 @@ REGISTER_HEADERS = {
     'voornaam': 'first_name',
     'begindatum': 'start',
     'einddatum': 'end',
+}
+# Read only with --details-out, for people who were recognised.
+REGISTER_DETAIL_HEADERS = {
+    'adres': 'address',
+    'geboortedatum': 'birth_date',
+    'geboorteplaats': 'birth_place',
 }
 REGISTER_HEADER_SEARCH_ROWS = 5
 
@@ -399,8 +406,8 @@ def unmatched_path(file_name: str) -> Path:
     base = os.path.basename(file_name)
     if base != file_name or not UNMATCHED_NAME.fullmatch(base):
         raise SystemExit(
-            'ERROR: --unmatched-out takes a file name like camp-unmatched.local.json '
-            '(no directory); it is written next to this script'
+            'ERROR: --unmatched-out and --details-out take a file name like '
+            'camp-unmatched.local.json (no directory); it is written next to this script'
         )
     return UNMATCHED_DIR / base
 
@@ -418,6 +425,16 @@ def write_unmatched(path: Path, unknown: dict) -> None:
     path.write_text(json.dumps({'status': 'visitor', 'people': people},
                                ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print(f'Wrote {len(people)} unmatched people to {path}')
+
+
+def write_details(path: Path, details: dict) -> None:
+    """Address and birth details of recognised people, readable by the owner only."""
+    people = [details[member_id] for member_id in sorted(details)]
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+        handle.write(json.dumps({'people': people}, ensure_ascii=False, indent=2) + '\n')
+    os.chmod(path, 0o600)
+    print(f'Wrote details of {len(people)} people to {path}')
 
 
 def get_kamp_type_id(cursor) -> int:
@@ -719,12 +736,11 @@ def get_register_sheet(workbook, workbook_type: str):
         for row in range(1, min(rows, REGISTER_HEADER_SEARCH_ROWS) + 1):
             found = {}
             for column in range(1, columns + 1):
-                field = REGISTER_HEADERS.get(
-                    register_heading(cell_text(sheet, workbook_type, row, column))
-                )
+                heading = register_heading(cell_text(sheet, workbook_type, row, column))
+                field = REGISTER_HEADERS.get(heading) or REGISTER_DETAIL_HEADERS.get(heading)
                 if field and field not in found:
                     found[field] = column
-            if len(found) == len(REGISTER_HEADERS):
+            if all(field in found for field in REGISTER_HEADERS.values()):
                 return sheet, row, found
     return None
 
@@ -761,7 +777,7 @@ def register_rows(workbook, sheet, workbook_type: str, header_row: int,
             days[day] = 'n'
             day = date.fromordinal(day.toordinal() + 1)
         days[end] = 'on'
-        yield {
+        person = {
             'name': f'{first} {last}'.strip(),
             'days': days,
             'nights': len(days) - 1,
@@ -769,6 +785,19 @@ def register_rows(workbook, sheet, workbook_type: str, header_row: int,
             'notes': None,
             'diet': None,
         }
+        details = {}
+        for field in REGISTER_DETAIL_HEADERS.values():
+            if field not in columns:
+                continue
+            value = cell_value(sheet, workbook_type, row, columns[field])
+            if field == 'birth_date':
+                born = register_date(value, workbook_type, workbook)
+                details[field] = born.isoformat() if born else ''
+            else:
+                details[field] = cell_text(sheet, workbook_type, row, columns[field])
+        if any(details.values()):
+            person['details'] = details
+        yield person
 
 
 def read_register(workbook, workbook_type: str):
@@ -810,7 +839,8 @@ def read_participants(workbook, workbook_type: str, year: int):
 
 def import_file(cursor, matcher: MemberMatcher, path: Path,
                 kamp_type_id: int, dry_run: bool,
-                unknown: dict | None = None) -> tuple[int, int, int]:
+                unknown: dict | None = None,
+                details: dict | None = None) -> tuple[int, int, int]:
     year, activity_name, kenmerk = extract_year_activity(path)
     if not year:
         print(f'  SKIP (no year found in camp directory or filename): {path}')
@@ -852,6 +882,15 @@ def import_file(cursor, matcher: MemberMatcher, path: Path,
                 entry['camps'].add(path.parent.name)
             continue
 
+        if details is not None and participant.get('details'):
+            details[member_id] = {
+                'member_id': member_id,
+                'name': name,
+                'camp': path.parent.name,
+                'camp_start': min(participant['days']).isoformat(),
+                'camp_end': max(participant['days']).isoformat(),
+                **participant['details'],
+            }
         if not dry_run and activity_id is not None:
             participation_id = save_participation(cursor, member_id, activity_id, {
                 'nights': participant['nights'],
@@ -878,21 +917,27 @@ def main():
     parser.add_argument('--unmatched-out', metavar='NAME.local.json',
                         help='Write unmatched people to this file next to the script, '
                              'for create-camp-visitors.php')
+    parser.add_argument('--details-out', metavar='NAME.local.json',
+                        help='Volunteer register: write recognised people\'s address and '
+                             'birth details to this file next to the script, for '
+                             'apply-register-details.php')
     args = parser.parse_args()
     unmatched_out = unmatched_path(args.unmatched_out) if args.unmatched_out else None
+    details_out = unmatched_path(args.details_out) if args.details_out else None
 
     paths = workbook_paths(args.source, args.latest)
     print(f'Found {len(paths)} camp overview workbook(s)')
     connection = get_db(read_secret(SECRET_FILE))
     totals = [0, 0, 0]
     unknown = {} if unmatched_out else None
+    details = {} if details_out else None
     try:
         with connection.cursor() as cursor:
             kamp_type_id = get_kamp_type_id(cursor)
             matcher = MemberMatcher(cursor)
             for path in paths:
                 result = import_file(cursor, matcher, path, kamp_type_id,
-                                     args.dry_run, unknown)
+                                     args.dry_run, unknown, details)
                 totals = [left + right for left, right in zip(totals, result)]
         if args.dry_run:
             connection.rollback()
@@ -908,6 +953,8 @@ def main():
 
     if unknown is not None:
         write_unmatched(unmatched_out, unknown)
+    if details is not None:
+        write_details(details_out, details)
     print(
         f'Total: imported/updated={totals[0]} '
         f'unmatched={totals[1]} ambiguous={totals[2]}'
