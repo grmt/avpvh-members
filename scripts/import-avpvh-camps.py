@@ -22,6 +22,14 @@ older shape (the header in column B or C, left of the fixed grid's column D),
 so they are read the same way. Each workbook's layout is detected from its
 sheets.
 
+The 2010 camp only has the volunteer register for the authorities ("gegevens
+vrijwilligers"): one header row with "Naam", "Voornaam", "Begindatum" and
+"Einddatum", one person per row. Only those four columns are read; the
+register's other columns (national ID and identity card numbers, address,
+birth details) are never touched. Each night from the start date is "n", the
+end date "on". Pass that workbook as the source; a directory import does not
+pick it.
+
 The source may be one overview workbook or an archive directory. Directory
 imports consider filenames containing "overzicht". A camp directory without
 any overview falls back to its top-level workbooks whose name contains
@@ -92,6 +100,16 @@ LEGACY_NAME_HEADER = 'voornaam & achternaam'
 LEGACY_HEADER_SEARCH_ROWS = 20
 LEGACY_HEADER_SEARCH_COLUMNS = 4
 LEGACY_LIST_NAME = re.compile(r'inschrijvingen|algemeen', re.IGNORECASE)
+
+# Volunteer register: heading (casefolded, without trailing colon) => field.
+# Nothing else in that sheet is read.
+REGISTER_HEADERS = {
+    'naam': 'last_name',
+    'voornaam': 'first_name',
+    'begindatum': 'start',
+    'einddatum': 'end',
+}
+REGISTER_HEADER_SEARCH_ROWS = 5
 
 DUTCH_MONTHS = {
     'januari': 1,
@@ -684,6 +702,87 @@ def legacy_participant_rows(sheet, workbook_type: str, header_row: int,
         }
 
 
+def register_heading(text: str) -> str:
+    """'Naam\xa0(Verplicht)' and 'Begindatum:\xa0(Verplicht)' -> 'naam', 'begindatum'."""
+    text = re.sub(r'\(.*', '', text.replace('\xa0', ' '))
+    return text.strip(' :').casefold()
+
+
+def get_register_sheet(workbook, workbook_type: str):
+    """Return (sheet, header_row, {field: column}) of a volunteer register."""
+    if workbook_type == 'openpyxl':
+        sheets = workbook.worksheets
+    else:
+        sheets = [workbook.sheet_by_index(index) for index in range(workbook.nsheets)]
+    for sheet in sheets:
+        rows, columns = sheet_size(sheet, workbook_type)
+        for row in range(1, min(rows, REGISTER_HEADER_SEARCH_ROWS) + 1):
+            found = {}
+            for column in range(1, columns + 1):
+                field = REGISTER_HEADERS.get(
+                    register_heading(cell_text(sheet, workbook_type, row, column))
+                )
+                if field and field not in found:
+                    found[field] = column
+            if len(found) == len(REGISTER_HEADERS):
+                return sheet, row, found
+    return None
+
+
+def register_date(value, workbook_type: str, workbook) -> date | None:
+    if hasattr(value, 'date') and callable(value.date):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if is_number(value) and workbook_type == 'xlrd':
+        return xlrd.xldate_as_datetime(value, workbook.datemode).date()
+    match = re.fullmatch(r'(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})', str(value or '').strip())
+    if match:
+        day, month, year = (int(part) for part in match.groups())
+        return date(year, month, day)
+    return None
+
+
+def register_rows(workbook, sheet, workbook_type: str, header_row: int,
+                  columns: dict[str, int]):
+    """Yield people from a volunteer register: name and the days they were there."""
+    rows, _ = sheet_size(sheet, workbook_type)
+    for row in range(header_row + 1, rows + 1):
+        first = cell_text(sheet, workbook_type, row, columns['first_name'])
+        last = cell_text(sheet, workbook_type, row, columns['last_name'])
+        start = register_date(cell_value(sheet, workbook_type, row, columns['start']), workbook_type, workbook)
+        end = register_date(cell_value(sheet, workbook_type, row, columns['end']), workbook_type, workbook)
+        if not (first or last) or start is None:
+            continue
+        end = end if end and end >= start else start
+        days = {}
+        day = start
+        while day < end:
+            days[day] = 'n'
+            day = date.fromordinal(day.toordinal() + 1)
+        days[end] = 'on'
+        yield {
+            'name': f'{first} {last}'.strip(),
+            'days': days,
+            'nights': len(days) - 1,
+            'nawacht': 0,
+            'notes': None,
+            'diet': None,
+        }
+
+
+def read_register(workbook, workbook_type: str):
+    register = get_register_sheet(workbook, workbook_type)
+    if register is None:
+        return None
+    sheet, header_row, columns = register
+    participants = list(register_rows(workbook, sheet, workbook_type, header_row, columns))
+    if not participants:
+        raise ValueError('volunteer register without participants')
+    all_days = sorted({day for person in participants for day in person['days']})
+    return dict(enumerate(all_days)), participants
+
+
 def read_participants(workbook, workbook_type: str, year: int):
     """Return (date_columns, participants) for whichever layout the workbook has."""
     sheet = get_camp_sheet(workbook, workbook_type)
@@ -695,6 +794,9 @@ def read_participants(workbook, workbook_type: str, year: int):
     # The 2015-2018 overviews: a camp sheet in the older form's shape.
     legacy = (sheet, *header) if sheet is not None else get_legacy_sheet(workbook, workbook_type)
     if legacy is None:
+        register = read_register(workbook, workbook_type)
+        if register is not None:
+            return register
         raise ValueError(
             f'neither sheet {SHEET_NAME!r} nor a {LEGACY_SHEET_NAME!r} sheet '
             f'with a {LEGACY_NAME_HEADER!r} header'

@@ -596,3 +596,76 @@ def test_main_dry_run_writes_unmatched_file(tmp_path, monkeypatch):
     assert Connection.rolled_back and Connection.closed
     data = json.loads((tmp_path / 'camp.local.json').read_text(encoding='utf-8'))
     assert [p['name'] for p in data['people']] == ['Onbekend Persoon']
+
+
+# --- volunteer register (2010) ---------------------------------------------
+
+def register_workbook(path: Path, rows, header_row=1):
+    """The register for the authorities: names, ID numbers, dates; fictitious."""
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    sheet.title = 'gegevens vrijwilligers'
+    headers = ['Naam\xa0(Verplicht)', 'Voornamen', 'Voornaam', 'Rijksregisternummer/BSN/ ',
+               'Nummer identiteitskaart:\xa0', 'Geboortedatum:\xa0(Verplicht',
+               'Begindatum:\xa0(Verplicht)', 'Einddatum\xa0(Verplicht)']
+    for column, label in enumerate(headers, start=1):
+        sheet.cell(row=header_row, column=column, value=label)
+    for index, values in enumerate(rows, start=header_row + 1):
+        for column, value in enumerate(values, start=1):
+            sheet.cell(row=index, column=column, value=value)
+    workbook.create_sheet('Sheet2')
+    workbook.save(path)
+    return path
+
+
+def test_register_reads_names_and_days_only(tmp_path):
+    from datetime import datetime
+    path = register_workbook(tmp_path / 'r.xlsx', [
+        ['Fictief', 'Joris Pieter', 'Joop', '999999990', 'XX1234567', datetime(1970, 1, 2),
+         datetime(2010, 7, 10), datetime(2010, 7, 13)],
+        ['van Voorbeeld', 'Karel', 'Karel', '999999991', 'YY7654321', datetime(1980, 3, 4),
+         '12-07-2010', '12-07-2010'],
+        ['Leeg', 'Leeg', 'Leeg', '999999992', 'ZZ1', None, None, None],
+        [None, None, None, None, None, None, None, None],
+    ])
+    workbook, kind = open_sheet(path)
+    dates, people = camps.read_participants(workbook, kind, 2010)
+    assert [p['name'] for p in people] == ['Joop Fictief', 'Karel van Voorbeeld']
+    assert people[0]['days'] == {date(2010, 7, 10): 'n', date(2010, 7, 11): 'n',
+                                 date(2010, 7, 12): 'n', date(2010, 7, 13): 'on'}
+    assert people[0]['nights'] == 3
+    assert people[1]['days'] == {date(2010, 7, 12): 'on'} and people[1]['nights'] == 0
+    assert min(dates.values()) == date(2010, 7, 10) and max(dates.values()) == date(2010, 7, 13)
+    # Nothing from the ID, identity card or birth date columns comes along.
+    flat = repr((dates, people))
+    for secret in ('999999990', 'XX1234567', '1970', 'Joris Pieter'):
+        assert secret not in flat
+
+
+def test_register_headings_and_errors(tmp_path):
+    assert camps.register_heading('Begindatum:\xa0(Verplicht)') == 'begindatum'
+    assert camps.register_heading('Naam\xa0(Verplicht)') == 'naam'
+    assert camps.register_date('31/12/2010', 'openpyxl', None) == date(2010, 12, 31)
+    assert camps.register_date('onbekend', 'openpyxl', None) is None
+    assert camps.register_date(date(2010, 1, 1), 'openpyxl', None) == date(2010, 1, 1)
+    # Headers but nobody with a start date.
+    path = register_workbook(tmp_path / 'e.xlsx', [['Fictief', 'A', 'A', '1', '2', None, None, None]])
+    workbook, kind = open_sheet(path)
+    with pytest.raises(ValueError, match='without participants'):
+        camps.read_participants(workbook, kind, 2010)
+
+
+def test_register_end_before_start_counts_one_day(tmp_path):
+    from datetime import datetime
+    path = register_workbook(tmp_path / 'b.xlsx', [
+        ['Fictief', 'L', 'Lot', '', '', None, datetime(2010, 7, 14), datetime(2010, 7, 12)],
+    ], header_row=2)
+    workbook, kind = open_sheet(path)
+    _, people = camps.read_participants(workbook, kind, 2010)
+    assert people[0]['days'] == {date(2010, 7, 14): 'on'}
+
+
+def test_register_with_xlrd_serial_dates():
+    class Book:
+        datemode = 0
+    assert camps.register_date(40369.0, 'xlrd', Book()) == date(2010, 7, 10)
