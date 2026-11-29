@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit; // @codeCoverageIgnore -- only runs when the file is opened directly
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 /**
  * Who may do what with a mailing list: whoever has the Paginarechten page

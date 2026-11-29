@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit; // @codeCoverageIgnore -- only runs when the file is opened directly
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 /**
  * Sending a mailing (AVPVH_Mailings): fixing its recipients, then one mail

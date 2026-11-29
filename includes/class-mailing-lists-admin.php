@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit; // @codeCoverageIgnore -- only runs when the file is opened directly
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 /**
  * The Verzendlijsten handlers of the Mailings page (AVPVH_Mailings_Admin):

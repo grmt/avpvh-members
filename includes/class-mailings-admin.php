@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit; // @codeCoverageIgnore -- only runs when the file is opened directly
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 /**
  * The Mailings admin page (AV-PvH Leden → Mailings): drafts, preview, test,
@@ -40,7 +40,8 @@ class AVPVH_Mailings_Admin {
     /** The old Nieuwsbrief page's address leads to Mailings. */
     public static function redirect_old_page(): void {
         wp_safe_redirect(self::url());
-        exit; // @codeCoverageIgnore -- the tests' redirect stops before this
+        // The tests' redirect stub throws before exit.
+        exit; // @codeCoverageIgnore
     }
 
     public static function url(array $args = []): string {
@@ -93,7 +94,8 @@ class AVPVH_Mailings_Admin {
 
     public static function back(array $args): void {
         wp_safe_redirect(self::url($args));
-        exit; // @codeCoverageIgnore -- the tests' redirect stops before this
+        // The tests' redirect stub throws before exit.
+        exit; // @codeCoverageIgnore
     }
 
     // ------------------------------------------------------------------
@@ -115,7 +117,8 @@ class AVPVH_Mailings_Admin {
             self::back(['view' => 'edit', 'id' => $id, 'mailing_error' => 'html']);
         }
         if ($name !== '' && !empty($upload['tmp_name']) && is_uploaded_file((string) $upload['tmp_name'])) {
-            // @codeCoverageIgnoreStart -- is_uploaded_file() is only true for a real HTTP upload
+            // is_uploaded_file() is only true for a real HTTP upload.
+            // @codeCoverageIgnoreStart
             $data['body'] = AVPVH_Mailings::html_from_upload((string) file_get_contents((string) $upload['tmp_name'])); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- an uploaded temp file
             // @codeCoverageIgnoreEnd
         }
