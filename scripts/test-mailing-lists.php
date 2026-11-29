@@ -118,6 +118,14 @@ AVPVH_Mailing_Lists::exclude($practical, 3, '');
 $resolved = AVPVH_Mailing_Lists::resolve(AVPVH_Mailing_Lists::get_list($practical));
 check('practical list: participants plus a picked person, minus the excluded',
     array_map(static fn($m) => (int) $m->id, $resolved['recipients']) === [2] && count($resolved['skipped']) === 2);
+$book = make_list('Boekpresentatie', 'practical', ['boek'], ['boek'], [], [['book_order', 'attend_presentation']]);
+$resolved = AVPVH_Mailing_Lists::resolve(AVPVH_Mailing_Lists::get_list($book));
+$emails = array_column(array_map(static fn($m) => (array) $m, $resolved['recipients']), 'email', 'id');
+check('book order: a record without an address gets the newest one from the order form', $emails === [2 => 'bram@example.test', 4 => 'dien@example.test'] && $resolved['skipped'] === []);
+check('book order: a real address on the record is kept', AVPVH_Mailing_List_Sources::book_order_emails('attend_presentation')[2] === 'bram@example.test'
+    && AVPVH_DB::get_member(4)->email === 'dien.test@avpvh.local');
+check('book order: no addresses for an unknown column', AVPVH_Mailing_List_Sources::book_order_emails('member_id') === []);
+AVPVH_Mailing_Lists::delete_list($book);
 
 // --- Rights ----------------------------------------------------------------
 $list = AVPVH_Mailing_Lists::get_list($practical);

@@ -94,6 +94,32 @@ class AVPVH_Mailing_List_Sources {
         )) ?: []);
     }
 
+    /**
+     * The address each buyer typed into the order form, for people whose
+     * member record has none: an order is linked to an existing person,
+     * whose record may only hold a placeholder. The newest order wins.
+     *
+     * @return array<int, string> member id => e-mail address
+     */
+    public static function book_order_emails(string $choice): array {
+        global $wpdb;
+        if (!in_array($choice, AVPVH_Mailing_Lists::BOOK_CHOICES, true) || !self::book_orders_available()) {
+            return [];
+        }
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT member_id, email FROM {$wpdb->prefix}avb_orders WHERE %i = 1 AND member_id IS NOT NULL ORDER BY id",
+            $choice
+        )) ?: [];
+        $emails = [];
+        foreach ($rows as $row) {
+            $email = AVPVH_Mailing_Lists::real_email((string) $row->email);
+            if ($email !== '') {
+                $emails[(int) $row->member_id] = $email;
+            }
+        }
+        return $emails;
+    }
+
     /** @return array<string, string> */
     public static function book_choice_labels(): array {
         return [

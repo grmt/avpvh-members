@@ -227,12 +227,22 @@ class AVPVH_Mailing_Lists {
      */
     public static function resolve(object $list): array {
         $candidates = [];
+        $order_emails = [];
         foreach (self::get_sources((int) $list->id) as $source) {
             array_push($candidates, ...AVPVH_Mailing_List_Sources::member_ids($source));
+            if ($source->source_type === 'book_order') {
+                $order_emails += AVPVH_Mailing_List_Sources::book_order_emails((string) $source->source_value);
+            }
         }
         $members = [];
         foreach (AVPVH_DB::get_members() as $member) {
-            $members[(int) $member->id] = $member;
+            $id = (int) $member->id;
+            if (isset($order_emails[$id]) && self::real_email((string) ($member->email ?? '')) === '') {
+                // No real address on the record: the one from the order form.
+                $member = clone $member;
+                $member->email = $order_emails[$id];
+            }
+            $members[$id] = $member;
         }
         $consented = $list->kind === 'newsletter' ? AVPVH_Mailing_List_Sources::flag_member_ids(self::NEWSLETTER_FLAG) : [];
         return self::combine(
