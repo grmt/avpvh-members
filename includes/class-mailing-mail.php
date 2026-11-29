@@ -12,7 +12,7 @@ class AVPVH_Mailing_Mail {
     /** Where replies go, unless a list sets its own. */
     const DEFAULT_REPLY_TO = 'info@avphilipsvanhorne.nl';
     /** Reply address of a list that wants no replies. No mailbox: a reply bounces, and the mail says replies are not read. */
-    const NOREPLY_ADDRESS = 'noreply@avphilipsvanhorne.nl';
+    const NOREPLY_ADDRESS = 'no-reply@avphilipsvanhorne.nl';
 
     /**
      * The HTML mail as every recipient gets it: the body in a plain frame,

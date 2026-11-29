@@ -62,7 +62,7 @@ $own = (object) ['from_name' => 'Werkgroep "Boek" <x>', 'reply_to' => 'boek@exam
 $silent = (object) ['from_name' => '', 'reply_to' => AVPVH_Mailing_Lists::NOREPLY];
 check('defaults: club name and secretaris', AVPVH_Mailing_Mail::from_name([$plain]) === 'AV Philips van Horne' && AVPVH_Mailing_Mail::reply_to([$plain]) === 'info@avphilipsvanhorne.nl');
 check('a list of its own: its name (no header characters) and address', AVPVH_Mailing_Mail::from_name([$plain, $own]) === 'Werkgroep Boek x' && AVPVH_Mailing_Mail::reply_to([$plain, $own]) === 'boek@example.test');
-check('no replies: the noreply address, first list wins', AVPVH_Mailing_Mail::reply_to([$silent, $own]) === 'noreply@avphilipsvanhorne.nl');
+check('no replies: the noreply address, first list wins', AVPVH_Mailing_Mail::reply_to([$silent, $own]) === 'no-reply@avphilipsvanhorne.nl');
 check('a broken reply setting falls back to the default', AVPVH_Mailing_Mail::reply_to([(object) ['reply_to' => 'geen adres']]) === 'info@avphilipsvanhorne.nl');
 $html = AVPVH_Mailing_Mail::render((object) ['subject' => 'x', 'body' => ''], [(object) ['name' => 'Stil', 'kind' => 'practical', 'reply_to' => AVPVH_Mailing_Lists::NOREPLY]]);
 check('no-reply mail says replies are not read', str_contains($html, 'Antwoorden op deze e-mail worden niet gelezen.'));
