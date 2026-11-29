@@ -769,6 +769,7 @@ class AVPVH_Admin {
         $id = absint(wp_unslash($_POST['id'] ?? 0));
         $member_id = absint(wp_unslash($_POST['member_id'] ?? 0));
         $this->require_elevated_target_admin($member_id);
+        $this->require_old_address_right($member_id, $id);
         foreach (AVPVH_DB::get_addresses($member_id) as $address) {
             if ((int) $address->id === $id) {
                 AVPVH_Roles::require_address_household_admin($member_id, $address);
@@ -1064,6 +1065,7 @@ class AVPVH_Admin {
         $id = absint(wp_unslash($_POST['id'] ?? 0));
         $member_id = absint(wp_unslash($_POST['member_id'] ?? 0));
         $this->require_elevated_target_admin($member_id);
+        $this->require_old_address_right($member_id, $id);
         foreach (AVPVH_DB::get_addresses($member_id) as $address) {
             if ((int) $address->id === $id) {
                 AVPVH_Roles::require_address_household_admin($member_id, $address);
@@ -1096,6 +1098,19 @@ class AVPVH_Admin {
         exit;
     }
 
+    /** An ended address is changed or removed only with "Ledenbeheer: oude adressen". */
+    private function require_old_address_right(int $member_id, int $id): void {
+        if (AVPVH_Roles::can_view_address_history()) {
+            return;
+        }
+        $today = current_time('Y-m-d');
+        foreach (AVPVH_DB::get_addresses($member_id) as $address) {
+            if ((int) $address->id === $id && AVPVH_Roles::address_is_old($address, $today)) {
+                wp_die(esc_html__('Geen toegang tot oude adressen.', 'avpvh-members'), '', ['response' => 403]);
+            }
+        }
+    }
+
     public function handle_delete_address(): void {
         check_admin_referer('avpvh_delete_address');
         if (!$this->can_manage_members()) {
@@ -1104,6 +1119,7 @@ class AVPVH_Admin {
         $id = absint(wp_unslash($_POST['id'] ?? 0));
         $member_id = absint(wp_unslash($_POST['member_id'] ?? 0));
         $this->require_elevated_target_admin($member_id);
+        $this->require_old_address_right($member_id, $id);
         if ($id && $member_id) {
             AVPVH_DB::delete_address($id, $member_id);
         }

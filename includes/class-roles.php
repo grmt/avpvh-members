@@ -172,6 +172,7 @@ class AVPVH_Roles {
             'dmarc'          => __('DMARC-rapporten', 'avpvh-members'),
             'email_log'      => __('E-mail log', 'avpvh-members'),
             'merge_members'  => __('Leden samenvoegen', 'avpvh-members'),
+            'address_history' => __('Ledenbeheer: oude adressen', 'avpvh-members'),
         ];
     }
 
@@ -182,7 +183,9 @@ class AVPVH_Roles {
     // DMARC-rapporten is mail-server plumbing: IT-beheerder only. Leden
     // samenvoegen deletes an account and can't be undone: WP admins only
     // until the matrix grants it. E-mail log: the penningmeester checks
-    // that payment mails went out.
+    // that payment mails went out. Oude adressen: an ended address is
+    // nobody's business but the secretaris' (and IT's); Ledenbeheer without
+    // it shows the current address only.
     public static function get_default_page_permissions(): array {
         return [
             'members'        => ['secretaris', 'penningmeester', self::IT_ROLE],
@@ -192,6 +195,7 @@ class AVPVH_Roles {
             'dmarc'          => [self::IT_ROLE],
             'email_log'      => ['penningmeester', self::IT_ROLE],
             'merge_members'  => [],
+            'address_history' => ['secretaris', self::IT_ROLE],
         ];
     }
 
@@ -269,8 +273,33 @@ class AVPVH_Roles {
         return self::current_user_can_access_page('email_log');
     }
 
+    /** Merging and Adressen opschonen show both records' whole address history. */
     public static function can_merge_members(): bool {
-        return self::current_user_can_access_page('merge_members');
+        return self::current_user_can_access_page('merge_members') && self::can_view_address_history();
+    }
+
+    /** Ended addresses (Ledendetail's Adreshistorie); the current one stays with Ledenbeheer. */
+    public static function can_view_address_history(): bool {
+        return self::current_user_can_access_page('address_history');
+    }
+
+    /**
+     * The addresses the current user may see: all with Oude adressen, else
+     * the ones still running or yet to start.
+     *
+     * @param list<object> $addresses
+     * @return list<object>
+     */
+    public static function visible_addresses(array $addresses, string $today): array {
+        if (self::can_view_address_history()) {
+            return $addresses;
+        }
+        return array_values(array_filter($addresses, static fn(object $a): bool => !self::address_is_old($a, $today)));
+    }
+
+    /** True for an address that ended before today. */
+    public static function address_is_old(object $address, string $today): bool {
+        return !empty($address->valid_until) && (string) $address->valid_until < $today;
     }
 
     // Rollen & delegatie: real voorzitter (OpenLDAP group, not a temporary

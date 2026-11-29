@@ -249,7 +249,8 @@ class AVPVH_Member_Profile_Page {
             <input type="hidden" name="member_id" value="<?php echo esc_attr($member->id); ?>">
 
             <?php
-            self::render_personal_fields($member, $is_admin_edit);
+            $is_own = $own_member && (int) $own_member->id === (int) $member->id;
+            self::render_personal_fields($member, $is_admin_edit, $is_own);
             self::render_contact_fields($member);
             self::render_emergency_fields($member, $own_member);
             self::render_address_fields(self::current_address($member));
@@ -261,7 +262,7 @@ class AVPVH_Member_Profile_Page {
         <?php
     }
 
-    private static function render_personal_fields(object $member, bool $is_admin_edit): void {
+    private static function render_personal_fields(object $member, bool $is_admin_edit, bool $is_own = false): void {
         $mismatch = avpvh_initials_mismatch($member);
         ?>
         <fieldset class="avpvh-fields-grid">
@@ -310,6 +311,8 @@ class AVPVH_Member_Profile_Page {
 
             <?php if ($is_admin_edit) {
                 self::render_admin_personal_fields($member);
+            } elseif ($is_own) {
+                self::render_own_birth_details($member);
             } ?>
 
             <div class="form-group">
@@ -337,10 +340,34 @@ class AVPVH_Member_Profile_Page {
             <p class="avpvh-field-hint"><?php esc_html_e('Volledige datum (JJJJ-MM-DD), of alleen het geboortejaar als de exacte datum niet bekend is.', 'avpvh-members'); ?></p>
         </div>
         <div class="form-group">
+            <label for="birth_place"><?php esc_html_e('Geboorteplaats', 'avpvh-members'); ?></label>
+            <input type="text" id="birth_place" name="birth_place" maxlength="100"
+                value="<?php echo esc_attr($member->birth_place ?? ''); ?>">
+        </div>
+        <div class="form-group">
             <label for="is_student">
                 <input type="checkbox" id="is_student" name="is_student" value="1" <?php checked(!empty($member->is_student)); ?>>
                 <?php esc_html_e('Scholier/student', 'avpvh-members'); ?>
             </label>
+        </div>
+        <?php
+    }
+
+    /**
+     * The person's own birth date and birthplace, read-only: only Ledenbeheer
+     * changes them, and housemates don't see them.
+     */
+    private static function render_own_birth_details(object $member): void {
+        $birth = !empty($member->birth_date) ? (string) $member->birth_date : (string) ($member->birth_year ?? '');
+        $place = (string) ($member->birth_place ?? '');
+        if ($birth === '' && $place === '') {
+            return;
+        }
+        ?>
+        <div class="form-group">
+            <strong><?php esc_html_e('Geboortedatum en -plaats', 'avpvh-members'); ?></strong>
+            <p><?php echo esc_html(trim($birth . ($birth !== '' && $place !== '' ? ', ' : '') . $place)); ?></p>
+            <p class="avpvh-field-hint"><?php esc_html_e('Alleen zichtbaar voor jou en de ledenadministratie. Klopt het niet? Laat het de secretaris weten.', 'avpvh-members'); ?></p>
         </div>
         <?php
     }
