@@ -31,64 +31,132 @@
  * Lines show the member id only, plus the two values where they differ.
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
+
+const AVPVH_REGISTER_ISO_DATE = '/^\d{4}-\d{2}-\d{2}$/';
+// A postcode: "1234 AB", "1234AB", "3920", "B-3920", "52062".
+const AVPVH_REGISTER_POSTCODE = '/^(?:[A-Za-z]{1,2}-)?\d{4,5}(?:\s?[A-Za-z]{2})?$/';
 
 /**
  * "Kerkstraat 12, 1234 AB Plaats", "Rue 3, 4000, Liège, België",
- * "Weg 5 3920 Lommel" -> address fields, cleaned; null when there is no
+ * "Weg 5 3920 Plaats" -> address fields, cleaned; null when there is no
  * street or no place.
  *
  * @return array<string, string>|null
  */
 function avpvh_register_parse_address(string $line): ?array {
-    $line = trim((string) preg_replace('/\s+/u', ' ', str_replace("\u{a0}", ' ', $line)));
-    $postal = '/^((?:[A-Za-z]{1,2}-)?\d{4}\s?[A-Za-z]{2}|(?:[A-Za-z]{1,2}-)?\d{4,5})(?:\s+(\D.*))?$/u';
-    $parts = array_values(array_filter(array_map('trim', explode(',', $line)), static fn(string $p): bool => $p !== ''));
-    if (count($parts) === 1 && preg_match('/^(.*?\d\S*)\s+((?:[A-Za-z]{1,2}-)?\d{4}\s?[A-Za-z]{2}|(?:[A-Za-z]{1,2}-)?\d{4,5})\s+(\D.*)$/u', $line, $m)) {
-        $parts = [$m[1], $m[2] . ' ' . $m[3]];
-    }
+    $parts = avpvh_register_address_parts($line);
     if (count($parts) < 2) {
         return null;
     }
-    $street = array_shift($parts);
+    [$street, $number] = avpvh_register_street_number(array_shift($parts));
+    [$code, $city, $country] = avpvh_register_locality($parts);
+    if ($street === '' || $city === '') {
+        return null;
+    }
+    $fields = AVPVH_Address_Normalizer::clean([
+        'street' => $street, 'house_number' => $number, 'house_number_addition' => '',
+        'postal_code' => $code, 'city' => $city, 'country' => $country ?: avpvh_register_country_of($code),
+    ]);
+    return array_map('strval', $fields);
+}
+
+/**
+ * The line in parts: comma-separated, or for a line without commas the
+ * street (up to the postcode) and the rest.
+ *
+ * @return list<string>
+ */
+function avpvh_register_address_parts(string $line): array {
+    $line = trim((string) preg_replace('/\s+/u', ' ', str_replace("\u{a0}", ' ', $line)));
+    $parts = array_values(array_filter(array_map('trim', explode(',', $line)), static fn(string $p): bool => $p !== ''));
+    if (count($parts) !== 1) {
+        return $parts;
+    }
+    $words = explode(' ', $line);
+    foreach ($words as $index => $word) {
+        $pair = $word . ' ' . ($words[$index + 1] ?? '');
+        $length = preg_match(AVPVH_REGISTER_POSTCODE, $pair) ? 2 : (preg_match(AVPVH_REGISTER_POSTCODE, $word) ? 1 : 0);
+        if ($index > 1 && $length) {
+            return [implode(' ', array_slice($words, 0, $index)), implode(' ', array_slice($words, $index))];
+        }
+    }
+    return $parts;
+}
+
+/**
+ * "Kerkstraat 40-1" -> ['Kerkstraat', '40-1'], "Lei 123 bus 4" -> ['Lei',
+ * '123 bus 4']: the number starts at the first word that starts with a digit.
+ *
+ * @return array{0: string, 1: string}
+ */
+function avpvh_register_street_number(string $street): array {
+    $words = explode(' ', trim($street));
+    foreach ($words as $index => $word) {
+        if ($index > 0 && ctype_digit($word[0] ?? '')) {
+            return [implode(' ', array_slice($words, 0, $index)), implode(' ', array_slice($words, $index))];
+        }
+    }
+    return [trim($street), ''];
+}
+
+/**
+ * Postcode, place and country from the parts after the street.
+ *
+ * @param list<string> $parts
+ * @return array{0: string, 1: string, 2: string}
+ */
+function avpvh_register_locality(array $parts): array {
     $code = $city = $country = '';
     foreach ($parts as $part) {
-        if ($code === '' && preg_match($postal, $part, $m)) {
-            $code = $m[1];
-            $city = $city ?: trim($m[2] ?? '');
+        [$found, $rest] = $code === '' ? avpvh_register_postcode($part) : ['', $part];
+        if ($found !== '') {
+            [$code, $city] = [$found, $city ?: $rest];
         } elseif ($city === '') {
             $city = $part;
         } else {
             $country = $part;
         }
     }
-    // "Lommel België": a known country written after the place.
-    if ($country === '' && preg_match('/^(.+?)\s+(\S+)$/u', $city, $m)
-        && in_array(AVPVH_Address_Normalizer::canonical_country($m[2]), AVPVH_Address_Normalizer::COUNTRIES, true)) {
-        [$city, $country] = [$m[1], $m[2]];
+    // "Plaats België": a known country written after the place.
+    $last = strrpos($city, ' ');
+    if ($country === '' && $last !== false && avpvh_register_is_country(substr($city, $last + 1))) {
+        [$city, $country] = [substr($city, 0, $last), substr($city, $last + 1)];
     }
-    if ($street === '' || $city === '') {
-        return null;
+    return [$code, $city, $country];
+}
+
+/**
+ * The postcode at the start of a part, and what follows it.
+ *
+ * @return array{0: string, 1: string}
+ */
+function avpvh_register_postcode(string $part): array {
+    $words = explode(' ', $part);
+    foreach ([2, 1] as $length) {
+        $code = implode(' ', array_slice($words, 0, $length));
+        if (count($words) >= $length && preg_match(AVPVH_REGISTER_POSTCODE, $code)) {
+            return [$code, implode(' ', array_slice($words, $length))];
+        }
     }
-    if ($country === '') {
-        $digits = (string) preg_replace('/^[A-Za-z]{1,2}-/', '', $code);
-        $country = match (true) {
-            (bool) preg_match('/^\d{4}\s?[A-Za-z]{2}$/', $digits) => 'Nederland',
-            (bool) preg_match('/^\d{5}$/', $digits) => 'Duitsland',
-            (bool) preg_match('/^\d{4}$/', $digits) => 'België',
-            default => '',
-        };
+    return ['', $part];
+}
+
+function avpvh_register_is_country(string $word): bool {
+    return in_array(AVPVH_Address_Normalizer::canonical_country($word), AVPVH_Address_Normalizer::COUNTRIES, true);
+}
+
+/** The country a postcode's shape points to, when the line names none. */
+function avpvh_register_country_of(string $code): string {
+    $code = (string) preg_replace('/^[A-Za-z]{1,2}-/', '', $code);
+    if (preg_match('/[A-Za-z]/', $code)) {
+        return 'Nederland';
     }
-    // The number with its addition ("40-1", "12a", "123 bus 4") off the street.
-    $number = '';
-    if (preg_match('/^(.*?\D)\s+(\d+[\w\/-]*(?:\s+(?:bus|bte)\s*\w+)?)$/iu', $street, $m)) {
-        [$street, $number] = [trim($m[1]), $m[2]];
-    }
-    $fields = AVPVH_Address_Normalizer::clean([
-        'street' => $street, 'house_number' => $number, 'house_number_addition' => '',
-        'postal_code' => $code, 'city' => $city, 'country' => $country,
-    ]);
-    return array_map('strval', $fields);
+    return match (strlen($code)) {
+        5 => 'Duitsland',
+        4 => 'België',
+        default => '',
+    };
 }
 
 /**
@@ -105,11 +173,9 @@ function avpvh_apply_register_details(array $people, bool $apply): array {
             continue;
         }
         $id = (int) $member->id;
-        foreach ([avpvh_register_birth($member, $person, $apply), avpvh_register_address($member, $person, $apply)] as $outcomes) {
-            foreach ($outcomes as [$outcome, $message]) {
-                $result[$outcome]++;
-                $result['lines'][] = "[{$index}] member_id {$id}: {$message}";
-            }
+        foreach ([...avpvh_register_birth($member, $person, $apply), ...avpvh_register_address($member, $person, $apply)] as [$outcome, $message]) {
+            $result[$outcome]++;
+            $result['lines'][] = "[{$index}] member_id {$id}: {$message}";
         }
     }
     return $result;
@@ -121,32 +187,10 @@ function avpvh_apply_register_details(array $people, bool $apply): array {
  * @return list<array{0: string, 1: string}>
  */
 function avpvh_register_birth(object $member, array $person, bool $apply): array {
-    $out = [];
-    $data = [];
-    $date = (string) ($person['birth_date'] ?? '');
-    if ($date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
-        $known = (string) ($member->birth_date ?? '');
-        $year = (int) ($member->birth_year ?? 0);
-        if ($known === $date) {
-            $out[] = ['same', 'geboortedatum klopt al.'];
-        } elseif ($known !== '' || ($year && $year !== (int) substr($date, 0, 4))) {
-            $out[] = ['differ', 'geboortedatum verschilt: geregistreerd ' . ($known ?: $year) . ", register {$date}; niet gewijzigd."];
-        } else {
-            $data['birth_date'] = $date;
-            $data['birth_year'] = null;
-        }
-    }
-    $place = trim((string) ($person['birth_place'] ?? ''));
-    if ($place !== '') {
-        $known = trim((string) ($member->birth_place ?? ''));
-        if ($known === '') {
-            $data['birth_place'] = mb_substr($place, 0, 100);
-        } elseif (AVPVH_Address_Normalizer::fold($known) === AVPVH_Address_Normalizer::fold($place)) {
-            $out[] = ['same', 'geboorteplaats klopt al.'];
-        } else {
-            $out[] = ['differ', "geboorteplaats verschilt: geregistreerd {$known}, register {$place}; niet gewijzigd."];
-        }
-    }
+    [$out, $data] = avpvh_register_birth_date($member, (string) ($person['birth_date'] ?? ''));
+    [$place_out, $place_data] = avpvh_register_birth_place($member, trim((string) ($person['birth_place'] ?? '')));
+    $out = [...$out, ...$place_out];
+    $data += $place_data;
     if ($data) {
         if ($apply) {
             AVPVH_DB::update_member_with_audit((int) $member->id, $data, array_fill(0, count($data), '%s'));
@@ -157,34 +201,60 @@ function avpvh_register_birth(object $member, array $person, bool $apply): array
 }
 
 /**
+ * The register's birth date against the record: a date or a year alone
+ * already recorded wins; an empty record or a year that matches is filled.
+ *
+ * @return array{0: list<array{0: string, 1: string}>, 1: array<string, mixed>}
+ */
+function avpvh_register_birth_date(object $member, string $date): array {
+    if (!preg_match(AVPVH_REGISTER_ISO_DATE, $date)) {
+        return [[], []];
+    }
+    $known = (string) ($member->birth_date ?? '');
+    $year = (int) ($member->birth_year ?? 0);
+    if ($known === $date) {
+        return [[['same', 'geboortedatum klopt al.']], []];
+    }
+    if ($known !== '' || ($year && $year !== (int) substr($date, 0, 4))) {
+        return [[['differ', 'geboortedatum verschilt: geregistreerd ' . ($known ?: $year) . ", register {$date}; niet gewijzigd."]], []];
+    }
+    return [[], ['birth_date' => $date, 'birth_year' => null]];
+}
+
+/**
+ * @return array{0: list<array{0: string, 1: string}>, 1: array<string, string>}
+ */
+function avpvh_register_birth_place(object $member, string $place): array {
+    $known = trim((string) ($member->birth_place ?? ''));
+    if ($place === '') {
+        return [[], []];
+    }
+    if ($known === '') {
+        return [[], ['birth_place' => mb_substr($place, 0, 100)]];
+    }
+    return AVPVH_Address_Normalizer::fold($known) === AVPVH_Address_Normalizer::fold($place)
+        ? [[['same', 'geboorteplaats klopt al.']], []]
+        : [[['differ', "geboorteplaats verschilt: geregistreerd {$known}, register {$place}; niet gewijzigd."]], []];
+}
+
+/**
  * The register's address as an old address, valid during the camp.
  *
  * @return list<array{0: string, 1: string}>
  */
 function avpvh_register_address(object $member, array $person, bool $apply): array {
     $line = trim((string) ($person['address'] ?? ''));
-    if ($line === '') {
-        return [];
-    }
-    $address = avpvh_register_parse_address($line);
-    if ($address === null) {
-        return [['errors', 'adres niet te lezen; niet toegevoegd.']];
-    }
+    $address = $line === '' ? null : avpvh_register_parse_address($line);
     $start = (string) ($person['camp_start'] ?? '');
     $end = (string) ($person['camp_end'] ?? $start);
-    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $start) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $end)) {
-        return [['errors', 'kampdatums ontbreken; adres niet toegevoegd.']];
-    }
-    foreach (AVPVH_DB::get_addresses((int) $member->id) as $row) {
-        if (AVPVH_Address_Matcher::same($address, $row)) {
-            return [['same', 'adres was al bekend.']];
-        }
-    }
-    foreach (AVPVH_DB::get_addresses((int) $member->id) as $row) {
-        $covers = !empty($row->valid_from) && $row->valid_from <= $start && (empty($row->valid_until) || $row->valid_until >= $start);
-        if ($covers) {
-            return [['differ', 'in die tijd stond een ander adres; register: ' . AVPVH_Address_Normalizer::format_street_line((object) $address) . ", {$address['city']}; niet toegevoegd."]];
-        }
+    $problem = match (true) {
+        $line === '' => null,
+        $address === null => ['errors', 'adres niet te lezen; niet toegevoegd.'],
+        !preg_match(AVPVH_REGISTER_ISO_DATE, $start) || !preg_match(AVPVH_REGISTER_ISO_DATE, $end) => ['errors', 'kampdatums ontbreken; adres niet toegevoegd.'],
+        default => avpvh_register_address_conflict((int) $member->id, $address, $start),
+    };
+    if ($line === '' || $problem !== null) {
+        return $problem === null ? [] : [$problem];
     }
     if ($apply) {
         global $wpdb;
@@ -194,10 +264,27 @@ function avpvh_register_address(object $member, array $person, bool $apply): arr
 }
 
 /**
- * Read and check the details file.
+ * Why the address is not added: already known (any period), or another
+ * recorded address with a known start covers the camp. Null: add it.
  *
- * @return array<int, mixed>|string the people, or an error message
+ * @param array<string, string> $address
+ * @return array{0: string, 1: string}|null
  */
+function avpvh_register_address_conflict(int $member_id, array $address, string $start): ?array {
+    $rows = AVPVH_DB::get_addresses($member_id);
+    foreach ($rows as $row) {
+        if (AVPVH_Address_Matcher::same($address, $row)) {
+            return ['same', 'adres was al bekend.'];
+        }
+    }
+    foreach ($rows as $row) {
+        if (!empty($row->valid_from) && $row->valid_from <= $start && (empty($row->valid_until) || $row->valid_until >= $start)) {
+            return ['differ', 'in die tijd stond een ander adres; register: ' . AVPVH_Address_Normalizer::format_street_line((object) $address) . ", {$address['city']}; niet toegevoegd."];
+        }
+    }
+    return null;
+}
+
 function avpvh_register_details_load(string $file): array|string {
     $input = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
     if (!is_file($file)) {
@@ -208,7 +295,6 @@ function avpvh_register_details_load(string $file): array|string {
     }
     return $input['people'];
 }
-
 /** Print the outcome; returns the exit status. */
 function avpvh_register_details_report(array $result, bool $apply): int {
     echo $apply ? "=== GEGEVENS AANVULLEN ===\n" : "=== DRY-RUN GEGEVENS ===\n";
@@ -224,12 +310,17 @@ function avpvh_register_details_report(array $result, bool $apply): int {
     return $result['errors'] ? 1 : 0;
 }
 
-if (!defined('AVPVH_REGISTER_DETAILS_NO_RUN')) {
-    $avpvh_apply = getenv('AVPVH_REGISTER_DETAILS_APPLY') === '1';
-    $avpvh_people = avpvh_register_details_load(getenv('AVPVH_REGISTER_DETAILS_FILE') ?: __DIR__ . '/register-details.local.json');
-    if (is_string($avpvh_people)) {
-        fwrite(STDERR, $avpvh_people . "\n");
-        exit(1);
+/** Read the file named in the environment, apply or dry-run, print; returns the exit status. */
+function avpvh_register_details_main(string $default_file): int {
+    $apply = getenv('AVPVH_REGISTER_DETAILS_APPLY') === '1';
+    $people = avpvh_register_details_load(getenv('AVPVH_REGISTER_DETAILS_FILE') ?: $default_file);
+    if (is_string($people)) {
+        fwrite(STDERR, $people . "\n");
+        return 1;
     }
-    exit(avpvh_register_details_report(avpvh_apply_register_details($avpvh_people, $avpvh_apply), $avpvh_apply));
+    return avpvh_register_details_report(avpvh_apply_register_details($people, $apply), $apply);
+}
+
+if (!defined('AVPVH_REGISTER_DETAILS_NO_RUN')) {
+    exit(avpvh_register_details_main(__DIR__ . '/register-details.local.json')); // @codeCoverageIgnore
 }

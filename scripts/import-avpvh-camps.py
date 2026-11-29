@@ -532,6 +532,33 @@ def replace_participation_days(cursor, participation_id: int,
         )
 
 
+def note_unmatched(unknown: dict, name: str, path: Path) -> None:
+    entry = unknown.setdefault(normalized_full_name(name), {'name': name, 'camps': set()})
+    entry['camps'].add(path.parent.name)
+
+
+def person_details(member_id: int, name: str, path: Path, participant: dict) -> dict:
+    """One --details-out entry: who, which camp and when, and the register's details."""
+    return {
+        'member_id': member_id,
+        'name': name,
+        'camp': path.parent.name,
+        'camp_start': min(participant['days']).isoformat(),
+        'camp_end': max(participant['days']).isoformat(),
+        **participant['details'],
+    }
+
+
+def save_attendance(cursor, member_id: int, activity_id: int, participant: dict) -> None:
+    participation_id = save_participation(cursor, member_id, activity_id, {
+        'nights': participant['nights'],
+        'nawacht': participant['nawacht'],
+        'diet': participant['diet'],
+        'notes': participant['notes'],
+    })
+    replace_participation_days(cursor, participation_id, participant['days'])
+
+
 def participant_rows(sheet, workbook_type: str, date_columns: dict[int, date]):
     """Yield actual people while ignoring the grid's summary/category rows."""
     for row in range(FIRST_PARTICIPANT_ROW, LAST_PARTICIPANT_ROW + 1):
@@ -725,21 +752,30 @@ def register_heading(text: str) -> str:
     return text.strip(' :').casefold()
 
 
+def all_sheets(workbook, workbook_type: str) -> list:
+    if workbook_type == 'openpyxl':
+        return list(workbook.worksheets)
+    return [workbook.sheet_by_index(index) for index in range(workbook.nsheets)]
+
+
+def register_columns(sheet, workbook_type: str, row: int) -> dict[str, int]:
+    """{field: column} for the register headings found in one row (first one wins)."""
+    _, columns = sheet_size(sheet, workbook_type)
+    found = {}
+    for column in range(1, columns + 1):
+        heading = register_heading(cell_text(sheet, workbook_type, row, column))
+        field = REGISTER_HEADERS.get(heading) or REGISTER_DETAIL_HEADERS.get(heading)
+        if field:
+            found.setdefault(field, column)
+    return found
+
+
 def get_register_sheet(workbook, workbook_type: str):
     """Return (sheet, header_row, {field: column}) of a volunteer register."""
-    if workbook_type == 'openpyxl':
-        sheets = workbook.worksheets
-    else:
-        sheets = [workbook.sheet_by_index(index) for index in range(workbook.nsheets)]
-    for sheet in sheets:
-        rows, columns = sheet_size(sheet, workbook_type)
+    for sheet in all_sheets(workbook, workbook_type):
+        rows, _ = sheet_size(sheet, workbook_type)
         for row in range(1, min(rows, REGISTER_HEADER_SEARCH_ROWS) + 1):
-            found = {}
-            for column in range(1, columns + 1):
-                heading = register_heading(cell_text(sheet, workbook_type, row, column))
-                field = REGISTER_HEADERS.get(heading) or REGISTER_DETAIL_HEADERS.get(heading)
-                if field and field not in found:
-                    found[field] = column
+            found = register_columns(sheet, workbook_type, row)
             if all(field in found for field in REGISTER_HEADERS.values()):
                 return sheet, row, found
     return None
@@ -770,13 +806,7 @@ def register_rows(workbook, sheet, workbook_type: str, header_row: int,
         end = register_date(cell_value(sheet, workbook_type, row, columns['end']), workbook_type, workbook)
         if not (first or last) or start is None:
             continue
-        end = end if end and end >= start else start
-        days = {}
-        day = start
-        while day < end:
-            days[day] = 'n'
-            day = date.fromordinal(day.toordinal() + 1)
-        days[end] = 'on'
+        days = register_days(start, end)
         person = {
             'name': f'{first} {last}'.strip(),
             'days': days,
@@ -785,19 +815,35 @@ def register_rows(workbook, sheet, workbook_type: str, header_row: int,
             'notes': None,
             'diet': None,
         }
-        details = {}
-        for field in REGISTER_DETAIL_HEADERS.values():
-            if field not in columns:
-                continue
-            value = cell_value(sheet, workbook_type, row, columns[field])
-            if field == 'birth_date':
-                born = register_date(value, workbook_type, workbook)
-                details[field] = born.isoformat() if born else ''
-            else:
-                details[field] = cell_text(sheet, workbook_type, row, columns[field])
+        details = register_details(workbook, sheet, workbook_type, row, columns)
         if any(details.values()):
             person['details'] = details
         yield person
+
+
+def register_days(start: date, end: date | None) -> dict[date, str]:
+    """Each night from the start date "n", the end date "on"; an end before the start is the start."""
+    end = end if end and end >= start else start
+    days = {}
+    day = start
+    while day < end:
+        days[day] = 'n'
+        day = date.fromordinal(day.toordinal() + 1)
+    days[end] = 'on'
+    return days
+
+
+def register_details(workbook, sheet, workbook_type: str, row: int,
+                     columns: dict[str, int]) -> dict[str, str]:
+    """Address, birth date (ISO) and birthplace of one row, for the columns present."""
+    details = {}
+    for field in REGISTER_DETAIL_HEADERS.values():
+        if field == 'birth_date' and field in columns:
+            born = register_date(cell_value(sheet, workbook_type, row, columns[field]), workbook_type, workbook)
+            details[field] = born.isoformat() if born else ''
+        elif field in columns:
+            details[field] = cell_text(sheet, workbook_type, row, columns[field])
+    return details
 
 
 def read_register(workbook, workbook_type: str):
@@ -875,32 +921,13 @@ def import_file(cursor, matcher: MemberMatcher, path: Path,
             unmatched += result == 'unmatched'
             ambiguous += result == 'ambiguous'
             if result == 'unmatched' and unknown is not None:
-                entry = unknown.setdefault(
-                    normalized_full_name(name),
-                    {'name': name, 'camps': set()},
-                )
-                entry['camps'].add(path.parent.name)
+                note_unmatched(unknown, name, path)
             continue
 
         if details is not None and participant.get('details'):
-            details[member_id] = {
-                'member_id': member_id,
-                'name': name,
-                'camp': path.parent.name,
-                'camp_start': min(participant['days']).isoformat(),
-                'camp_end': max(participant['days']).isoformat(),
-                **participant['details'],
-            }
+            details[member_id] = person_details(member_id, name, path, participant)
         if not dry_run and activity_id is not None:
-            participation_id = save_participation(cursor, member_id, activity_id, {
-                'nights': participant['nights'],
-                'nawacht': participant['nawacht'],
-                'diet': participant['diet'],
-                'notes': participant['notes'],
-            })
-            replace_participation_days(
-                cursor, participation_id, participant['days']
-            )
+            save_attendance(cursor, member_id, activity_id, participant)
         imported += 1
 
     print(f'  imported/updated={imported} unmatched={unmatched} ambiguous={ambiguous}')

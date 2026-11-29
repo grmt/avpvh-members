@@ -634,8 +634,10 @@ def test_register_reads_names_and_days_only(tmp_path):
     assert people[0]['days'] == {date(2010, 7, 10): 'n', date(2010, 7, 11): 'n',
                                  date(2010, 7, 12): 'n', date(2010, 7, 13): 'on'}
     assert people[0]['nights'] == 3
-    assert people[1]['days'] == {date(2010, 7, 12): 'on'} and people[1]['nights'] == 0
-    assert min(dates.values()) == date(2010, 7, 10) and max(dates.values()) == date(2010, 7, 13)
+    assert people[1]['days'] == {date(2010, 7, 12): 'on'}
+    assert people[1]['nights'] == 0
+    assert min(dates.values()) == date(2010, 7, 10)
+    assert max(dates.values()) == date(2010, 7, 13)
     assert people[0]['details'] == {'address': 'Proeflaan 1, 1234 AB Teststad',
                                     'birth_date': '1970-01-02', 'birth_place': 'Teststad'}
     assert people[1]['details'] == {'address': '', 'birth_date': '1980-03-04', 'birth_place': ''}

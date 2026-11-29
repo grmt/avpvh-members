@@ -59,6 +59,10 @@ check('no commas', $nocomma['street'] === 'Laantje' && $nocomma['house_number'] 
 $trailing = $parse('Pad 5, 3999 Proefdorp België');
 check('country after the place', $trailing['city'] === 'Proefdorp' && $trailing['country'] === 'België');
 check('unreadable lines', $parse('onbekend') === null && $parse('') === null && $parse(', 1234 AB') === null);
+check('a postcode without a place is not an address', $parse('Straat 1, 1234 AB') === null);
+$plain = $parse('Testweg 3, Proefdorp');
+check('no postcode or country: country left empty', $plain['city'] === 'Proefdorp' && $plain['country'] === '' && $plain['house_number'] === '3');
+check('a line with one comma-less word is not an address', $parse('Straat') === null);
 
 // --- Applying -------------------------------------------------------------------
 $camp = ['camp' => '2010 Proefdorp', 'camp_start' => '2010-07-10', 'camp_end' => '2010-07-24'];
@@ -110,6 +114,9 @@ check('another address covering the camp is reported, not overwritten', (bool) a
 check('unreadable address and unknown member are errors', in_array('[3] member_id 4: adres niet te lezen; niet toegevoegd.', $done['lines'], true)
     && in_array('[4] FOUT: lid niet gevonden.', $done['lines'], true));
 
+check('the same birth date is not filled again', avpvh_register_birth((object) ['id' => 2, 'birth_date' => '1970-01-02'], ['birth_date' => '1970-01-02'], false) === [['same', 'geboortedatum klopt al.']]);
+check('no address in the register: nothing to do', avpvh_register_address((object) ['id' => 1], ['camp_start' => '2010-07-10'], true) === []);
+check('no birth details: nothing to do', avpvh_register_birth((object) ['id' => 1], [], true) === []);
 $missing = avpvh_register_address((object) ['id' => 1], ['address' => 'Fictieve Laan 12, 1234 AB Teststad'], false);
 check('without camp dates no address', $missing === [['errors', 'kampdatums ontbreken; adres niet toegevoegd.']]);
 
@@ -128,6 +135,18 @@ check('report: counts, dry-run note, exit status for errors', $status === 1 && s
 ob_start();
 avpvh_register_details_report(['changed' => 1, 'same' => 0, 'differ' => 0, 'errors' => 0, 'lines' => []], true);
 check('report when applying', str_contains((string) ob_get_clean(), 'Aangevuld: 1'));
+
+// --- Running it ------------------------------------------------------------------
+$file = tempnam(sys_get_temp_dir(), 'avpvh_details_');
+file_put_contents($file, json_encode(['people' => [['member_id' => 99]]]));
+putenv('AVPVH_REGISTER_DETAILS_FILE=' . $file);
+ob_start();
+$status = avpvh_register_details_main('/nonexistent/default.local.json');
+$out = (string) ob_get_clean();
+check('main: the file from the environment, a dry-run unless asked', $status === 1 && str_contains($out, 'DRY-RUN') && str_contains($out, 'lid niet gevonden'));
+unlink($file);
+putenv('AVPVH_REGISTER_DETAILS_FILE');
+check('main: missing default file', avpvh_register_details_main('/nonexistent/default.local.json') === 1);
 
 echo $failures ? "FAIL: $failures\n" : "Register details tests: OK\n";
 exit($failures ? 1 : 0);
