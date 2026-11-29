@@ -105,8 +105,13 @@ class AVPVH_Member_Profile_Form {
         try {
             // Save language preference if provided
             if (isset($_POST['user_locale'])) {
-                $chosen_locale = sanitize_text_field(wp_unslash($_POST['user_locale']));
-                if (array_key_exists($chosen_locale, AVPVH_I18n::get_supported_locales())) {
+                $requested = sanitize_text_field(wp_unslash($_POST['user_locale']));
+                // The locale is taken from the supported list, not from the
+                // request, so the cookie and user meta only ever get a known value.
+                $supported = array_keys(AVPVH_I18n::get_supported_locales());
+                $index = array_search($requested, $supported, true);
+                if ($index !== false) {
+                    $chosen_locale = $supported[$index];
                     $target_wp_uid = !empty($member->wp_user_id) ? (int) $member->wp_user_id : get_current_user_id();
                     update_user_meta($target_wp_uid, 'locale', $chosen_locale);
                     if ($target_wp_uid === get_current_user_id()) {
