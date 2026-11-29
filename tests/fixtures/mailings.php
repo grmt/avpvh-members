@@ -183,7 +183,15 @@ final class Test_Mailings_Wpdb {
             $this->tables['wp_avm_members'][$id] = ['id' => $id, 'first_name' => $first, 'suffix' => '', 'last_name' => $last, 'lldap_user_id' => $uid];
         }
         $this->tables['wp_avm_activity_participation'] = [1 => ['member_id' => 2, 'activity_id' => 30], 2 => ['member_id' => 3, 'activity_id' => 30]];
-        $this->tables['wp_avb_orders'] = [1 => ['member_id' => 2, 'attend_presentation' => 1, 'keep_updated' => 0], 2 => ['member_id' => 3, 'attend_presentation' => 0, 'keep_updated' => 1], 3 => ['member_id' => null, 'attend_presentation' => 1, 'keep_updated' => 1]];
+        $this->tables['wp_avb_orders'] = [
+            1 => ['member_id' => 2, 'email' => 'bram@example.test', 'attend_presentation' => 1, 'keep_updated' => 0],
+            2 => ['member_id' => 3, 'email' => 'cor@example.test', 'attend_presentation' => 0, 'keep_updated' => 1],
+            3 => ['member_id' => null, 'email' => 'los@example.test', 'attend_presentation' => 1, 'keep_updated' => 1],
+            // Dien's record only has a placeholder; the order form has her address.
+            4 => ['member_id' => 4, 'email' => 'dien.oud@example.test', 'attend_presentation' => 1, 'keep_updated' => 0],
+            5 => ['member_id' => 4, 'email' => 'dien@example.test', 'attend_presentation' => 1, 'keep_updated' => 0],
+            6 => ['member_id' => 4, 'email' => 'geen-adres', 'attend_presentation' => 1, 'keep_updated' => 0],
+        ];
     }
 
     public function esc_like(string $text): string { return $text; }
@@ -277,6 +285,9 @@ final class Test_Mailings_Wpdb {
         }
         if (preg_match("/^SELECT id, email FROM (\S+) WHERE mailing_id = (\d+) AND status = 'pending' ORDER BY id LIMIT (\d+)/", $sql, $m)) {
             return $objects(array_slice($this->rows($m[1], ['mailing_id' => $m[2], 'status' => 'pending']), 0, (int) $m[3]));
+        }
+        if (preg_match('/^SELECT member_id, email FROM wp_avb_orders WHERE `(\w+)` = 1/', $sql, $m)) {
+            return $objects(array_values(array_filter($this->tables['wp_avb_orders'], static fn(array $r): bool => $r[$m[1]] && $r['member_id'] !== null)));
         }
         if (preg_match('/^SELECT status, COUNT\(\*\) AS n FROM (\S+) WHERE mailing_id = (\d+)/', $sql, $m)) {
             $counts = [];
