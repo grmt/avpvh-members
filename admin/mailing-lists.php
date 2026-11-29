@@ -4,8 +4,8 @@ defined('ABSPATH') || exit;
 // phpcs:disable WordPress.Security.NonceVerification.Recommended -- view selection, search and notices from the query string only
 
 $view = sanitize_key(wp_unslash($_GET['view'] ?? ''));
-$manager = AVPVH_Mailing_Lists::current_user_is_manager();
-$known_groups = AVPVH_Mailings_Admin::known_groups();
+$manager = AVPVH_Mailing_List_Rights::current_user_is_manager();
+$known_groups = AVPVH_Mailing_Lists_Admin::known_groups();
 $kind_labels = [
     'newsletter' => __('Nieuwsbrief (alleen wie de nieuwsbrief heeft aangevinkt)', 'avpvh-members'),
     'practical'  => __('Praktisch (geen aanmelding nodig)', 'avpvh-members'),
@@ -67,7 +67,7 @@ $list_errors = [
     <?php endif; ?>
 
 <?php if ($view === 'list') :
-    $list = AVPVH_Mailings_Admin::require_list(absint($_GET['id'] ?? 0), 'send');
+    $list = AVPVH_Mailing_Lists_Admin::require_list(absint($_GET['id'] ?? 0), 'send');
     $own = $list->rights['own'];
     $resolved = AVPVH_Mailing_Lists::resolve($list);
     $exclusions = AVPVH_Mailing_Lists::get_exclusions($list->id);
@@ -89,7 +89,7 @@ $list_errors = [
             <summary><strong><?php esc_html_e('Instellingen wijzigen', 'avpvh-members'); ?></strong></summary>
             <form method="post" action="<?php echo esc_url($post_url); ?>">
                 <?php $hidden('avpvh_mailing_list_save', $list->id); ?>
-                <table class="form-table" role="presentation">
+                <table class="form-table">
                     <?php if ($manager) : ?>
                         <tr><th scope="row"><label for="avpvh-list-name"><?php esc_html_e('Naam', 'avpvh-members'); ?></label></th>
                             <td><input type="text" id="avpvh-list-name" name="name" class="regular-text" maxlength="100" value="<?php echo esc_attr($list->name); ?>"></td></tr>
@@ -137,7 +137,7 @@ $list_errors = [
         <?php endif; ?>
         <?php foreach ($sources as $source) : ?>
             <tr>
-                <td><?php echo esc_html(AVPVH_Mailing_Lists::source_label($source)); ?></td>
+                <td><?php echo esc_html(AVPVH_Mailing_List_Sources::label($source)); ?></td>
                 <?php if ($own) : ?>
                     <td style="text-align:right;">
                         <form method="post" action="<?php echo esc_url($post_url); ?>">
@@ -160,7 +160,7 @@ $list_errors = [
                 <option value="flag"><?php esc_html_e('Kenmerk', 'avpvh-members'); ?></option>
                 <option value="status"><?php esc_html_e('Status', 'avpvh-members'); ?></option>
                 <option value="activity"><?php esc_html_e('Activiteit', 'avpvh-members'); ?></option>
-                <?php if (AVPVH_Mailing_Lists::book_orders_available()) : ?>
+                <?php if (AVPVH_Mailing_List_Sources::book_orders_available()) : ?>
                     <option value="book_order"><?php esc_html_e('Boekbestelling', 'avpvh-members'); ?></option>
                 <?php endif; ?>
             </select>
@@ -182,10 +182,10 @@ $list_errors = [
                     <option value="<?php echo (int) $activity->id; ?>"><?php echo esc_html(trim($activity->name . ' ' . substr((string) $activity->start_date, 0, 4))); ?></option>
                 <?php endforeach; ?>
             </select>
-            <?php if (AVPVH_Mailing_Lists::book_orders_available()) : ?>
+            <?php if (AVPVH_Mailing_List_Sources::book_orders_available()) : ?>
                 <select name="source_value_book_order" aria-label="<?php esc_attr_e('Boekbestelling', 'avpvh-members'); ?>">
                     <option value=""><?php esc_html_e('— boekbestelling —', 'avpvh-members'); ?></option>
-                    <?php foreach (AVPVH_Mailing_Lists::book_choice_labels() as $choice => $label) : ?><option value="<?php echo esc_attr($choice); ?>"><?php echo esc_html($label); ?></option><?php endforeach; ?>
+                    <?php foreach (AVPVH_Mailing_List_Sources::book_choice_labels() as $choice => $label) : ?><option value="<?php echo esc_attr($choice); ?>"><?php echo esc_html($label); ?></option><?php endforeach; ?>
                 </select>
             <?php endif; ?>
             <button type="submit" class="button"><?php esc_html_e('Toevoegen', 'avpvh-members'); ?></button>
@@ -298,7 +298,7 @@ $list_errors = [
     <?php endif; ?>
 
 <?php else :
-    $lists = $manager ? AVPVH_Mailing_Lists::get_lists() : AVPVH_Mailing_Lists::lists_for_current_user();
+    $lists = $manager ? AVPVH_Mailing_Lists::get_lists() : AVPVH_Mailing_List_Rights::lists_for_current_user();
     ?>
     <p class="description"><?php esc_html_e('Een verzendlijst is een selectie uit de ledenadministratie. Het bestuur maakt lijsten aan; de eigenaars van een lijst wijzigen hem, wie mag versturen kan ernaar mailen en ziet wie erop staat.', 'avpvh-members'); ?></p>
     <table class="widefat striped">
@@ -327,7 +327,7 @@ $list_errors = [
         <h2><?php esc_html_e('Nieuwe verzendlijst', 'avpvh-members'); ?></h2>
         <form method="post" action="<?php echo esc_url($post_url); ?>">
             <?php $hidden('avpvh_mailing_list_save', 0); ?>
-            <table class="form-table" role="presentation">
+            <table class="form-table">
                 <tr><th scope="row"><label for="avpvh-new-list-name"><?php esc_html_e('Naam', 'avpvh-members'); ?></label></th>
                     <td><input type="text" id="avpvh-new-list-name" name="name" class="regular-text" maxlength="100" required></td></tr>
                 <tr><th scope="row"><label for="avpvh-new-list-description"><?php esc_html_e('Omschrijving', 'avpvh-members'); ?></label></th>

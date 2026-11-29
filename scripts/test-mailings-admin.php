@@ -16,7 +16,8 @@ function as_boek(): void { $GLOBALS['test']['manager'] = false; $GLOBALS['test']
 function as_member(): void { $GLOBALS['test']['manager'] = false; $GLOBALS['test']['groups'] = ['leden']; }
 function post(string $method, array $post): string {
     $_POST = $post;
-    return run_handler([AVPVH_Mailings_Admin::class, $method]);
+    $class = str_starts_with($method, 'handle_list_') ? AVPVH_Mailing_Lists_Admin::class : AVPVH_Mailings_Admin::class;
+    return run_handler([$class, $method]);
 }
 
 test_reset();
@@ -178,6 +179,6 @@ check('menu item for a sender', $GLOBALS['test']['menu'] === ['avpvh-mailings', 
 as_member();
 AVPVH_Mailings_Admin::register_menu();
 check('menu item hidden for others', $GLOBALS['test']['menu'] === ['avpvh-mailings', 'manage_options']);
-check('known groups come from the directory', AVPVH_Mailings_Admin::known_groups() === AVPVH_Directory::PVH_GROUPS);
+check('known groups come from the directory', AVPVH_Mailing_Lists_Admin::known_groups() === AVPVH_Directory::PVH_GROUPS);
 
 finish_tests('Mailings admin');

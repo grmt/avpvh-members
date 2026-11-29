@@ -53,22 +53,22 @@ check('exclusion can be undone', AVPVH_Mailing_Lists::get_exclusions($id) === []
 
 // --- Who a source names ---------------------------------------------------
 $source = static fn(string $type, string $value): object => (object) ['source_type' => $type, 'source_value' => $value];
-check('group: members of the group', AVPVH_Mailing_Lists::source_member_ids($source('group', 'boek')) === [2]);
-check('group bestuur includes the officers', AVPVH_Mailing_Lists::source_member_ids($source('group', 'bestuur')) === [1]);
-check('group without members', AVPVH_Mailing_Lists::source_member_ids($source('group', 'secretaris')) === []);
-check('kenmerk: members with the flag', AVPVH_Mailing_Lists::source_member_ids($source('flag', 'nieuwsbrief')) === [1, 2, 5]);
-check('unknown kenmerk: nobody', AVPVH_Mailing_Lists::source_member_ids($source('flag', 'onbekend')) === []);
-check('status: members with that status', AVPVH_Mailing_Lists::source_member_ids($source('status', 'inactive')) === [3, 6]);
-check('unknown status: nobody', AVPVH_Mailing_Lists::source_member_ids($source('status', 'deleted')) === []);
-check('activity: its participants', AVPVH_Mailing_Lists::source_member_ids($source('activity', '30')) === [2, 3]);
-check('book order: who ticked the choice, members only', AVPVH_Mailing_Lists::source_member_ids($source('book_order', 'keep_updated')) === [3]);
-check('book order: unknown column is refused', AVPVH_Mailing_Lists::source_member_ids($source('book_order', 'member_id')) === []);
-check('one person', AVPVH_Mailing_Lists::source_member_ids($source('member', '4')) === [4]);
-check('unknown source type: nobody', AVPVH_Mailing_Lists::source_member_ids($source('email', 'x')) === []);
-check('book orders available when the table exists', AVPVH_Mailing_Lists::book_orders_available());
+check('group: members of the group', AVPVH_Mailing_List_Sources::member_ids($source('group', 'boek')) === [2]);
+check('group bestuur includes the officers', AVPVH_Mailing_List_Sources::member_ids($source('group', 'bestuur')) === [1]);
+check('group without members', AVPVH_Mailing_List_Sources::member_ids($source('group', 'secretaris')) === []);
+check('kenmerk: members with the flag', AVPVH_Mailing_List_Sources::member_ids($source('flag', 'nieuwsbrief')) === [1, 2, 5]);
+check('unknown kenmerk: nobody', AVPVH_Mailing_List_Sources::member_ids($source('flag', 'onbekend')) === []);
+check('status: members with that status', AVPVH_Mailing_List_Sources::member_ids($source('status', 'inactive')) === [3, 6]);
+check('unknown status: nobody', AVPVH_Mailing_List_Sources::member_ids($source('status', 'deleted')) === []);
+check('activity: its participants', AVPVH_Mailing_List_Sources::member_ids($source('activity', '30')) === [2, 3]);
+check('book order: who ticked the choice, members only', AVPVH_Mailing_List_Sources::member_ids($source('book_order', 'keep_updated')) === [3]);
+check('book order: unknown column is refused', AVPVH_Mailing_List_Sources::member_ids($source('book_order', 'member_id')) === []);
+check('one person', AVPVH_Mailing_List_Sources::member_ids($source('member', '4')) === [4]);
+check('unknown source type: nobody', AVPVH_Mailing_List_Sources::member_ids($source('email', 'x')) === []);
+check('book orders available when the table exists', AVPVH_Mailing_List_Sources::book_orders_available());
 unset($GLOBALS['wpdb']->tables['wp_avb_orders']);
-check('no book-order table: no book-order source', !AVPVH_Mailing_Lists::book_orders_available()
-    && AVPVH_Mailing_Lists::source_member_ids($source('book_order', 'keep_updated')) === []);
+check('no book-order table: no book-order source', !AVPVH_Mailing_List_Sources::book_orders_available()
+    && AVPVH_Mailing_List_Sources::member_ids($source('book_order', 'keep_updated')) === []);
 
 // --- Combining: who gets the mail and why not ----------------------------
 $members = [];
@@ -108,27 +108,27 @@ check('practical list: participants plus a picked person, minus the excluded',
 
 // --- Rights ----------------------------------------------------------------
 $list = AVPVH_Mailing_Lists::get_list($practical);
-check('manager: owns and sends every list', AVPVH_Mailing_Lists::rights($list, [], true) === ['own' => true, 'send' => true]);
-check('owner group: owns and sends', AVPVH_Mailing_Lists::rights($list, ['leden', 'boek'], false) === ['own' => true, 'send' => true]);
+check('manager: owns and sends every list', AVPVH_Mailing_List_Rights::rights($list, [], true) === ['own' => true, 'send' => true]);
+check('owner group: owns and sends', AVPVH_Mailing_List_Rights::rights($list, ['leden', 'boek'], false) === ['own' => true, 'send' => true]);
 $news = AVPVH_Mailing_Lists::get_list($newsletter);
-check('sender group: sends, does not own', AVPVH_Mailing_Lists::rights($news, ['secretaris'], false) === ['own' => false, 'send' => true]);
-check('other member: nothing', AVPVH_Mailing_Lists::rights($news, ['leden'], false) === ['own' => false, 'send' => false]);
+check('sender group: sends, does not own', AVPVH_Mailing_List_Rights::rights($news, ['secretaris'], false) === ['own' => false, 'send' => true]);
+check('other member: nothing', AVPVH_Mailing_List_Rights::rights($news, ['leden'], false) === ['own' => false, 'send' => false]);
 
 $GLOBALS['test']['groups'] = ['leden', 'boek'];
-$mine = AVPVH_Mailing_Lists::lists_for_current_user();
+$mine = AVPVH_Mailing_List_Rights::lists_for_current_user();
 check('boek member sees only the list for boek', count($mine) === 1 && $mine[0]->name === 'Opgraving' && $mine[0]->rights['own']);
-check('boek member has access to Mailings', AVPVH_Mailing_Lists::current_user_has_access());
+check('boek member has access to Mailings', AVPVH_Mailing_List_Rights::current_user_has_access());
 $GLOBALS['test']['groups'] = ['leden'];
-check('ordinary member has no access', !AVPVH_Mailing_Lists::current_user_has_access());
+check('ordinary member has no access', !AVPVH_Mailing_List_Rights::current_user_has_access());
 $GLOBALS['test']['manager'] = true;
-check('manager has access and sees all lists', AVPVH_Mailing_Lists::current_user_has_access() && count(AVPVH_Mailing_Lists::lists_for_current_user()) === 2);
+check('manager has access and sees all lists', AVPVH_Mailing_List_Rights::current_user_has_access() && count(AVPVH_Mailing_List_Rights::lists_for_current_user()) === 2);
 $GLOBALS['test']['user_id'] = 0;
-check('logged out: no groups', AVPVH_Mailing_Lists::current_user_groups() === []);
+check('logged out: no groups', AVPVH_Mailing_List_Rights::current_user_groups() === []);
 $GLOBALS['test']['user_id'] = 1;
 
 // --- Labels ------------------------------------------------------------------
 check('every skip reason has a label', count(AVPVH_Mailing_Lists::skip_labels()) === 5);
-$label = static fn(string $type, string $value): string => AVPVH_Mailing_Lists::source_label($source($type, $value));
+$label = static fn(string $type, string $value): string => AVPVH_Mailing_List_Sources::label($source($type, $value));
 check('labels per source type',
     $label('group', 'boek') === 'Groep: boek'
     && $label('flag', 'nieuwsbrief') === 'Kenmerk: nieuwsbrief'

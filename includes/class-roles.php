@@ -70,7 +70,7 @@ class AVPVH_Roles {
             || self::current_user_has_role('bestuur')
             || self::can_manage_members()
             || self::can_manage_activities()
-            || (class_exists('AVPVH_Mailing_Lists') && AVPVH_Mailing_Lists::current_user_has_access())
+            || (class_exists('AVPVH_Mailing_Lists') && AVPVH_Mailing_List_Rights::current_user_has_access())
             || self::can_view_login_attempts()
             || self::can_view_dmarc()
             || self::can_view_email_log()

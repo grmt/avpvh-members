@@ -23,6 +23,7 @@ class AVPVH_Mailing_Lists {
     const STATUSES = ['active', 'inactive', 'visitor'];
     const NEWSLETTER_FLAG = 'nieuwsbrief';
     const PAGE = 'mailing_lists';
+    const SELECT_ALL = 'SELECT * FROM ';
 
     /** Book-order columns (avpvh-bookkeeping) a list can draw from. */
     const BOOK_CHOICES = ['attend_presentation', 'keep_updated'];
@@ -55,13 +56,13 @@ class AVPVH_Mailing_Lists {
     /** @return list<object> every list, by name, with decoded group and status arrays */
     public static function get_lists(): array {
         global $wpdb;
-        $rows = $wpdb->get_results('SELECT * FROM ' . self::lists_table() . ' ORDER BY name') ?: []; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed table name
+        $rows = $wpdb->get_results(self::SELECT_ALL . self::lists_table() . ' ORDER BY name') ?: []; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed table name
         return array_map([self::class, 'decode'], $rows);
     }
 
     public static function get_list(int $id): ?object {
         global $wpdb;
-        $row = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . self::lists_table() . ' WHERE id = %d', $id)); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed table name
+        $row = $wpdb->get_row($wpdb->prepare(self::SELECT_ALL . self::lists_table() . ' WHERE id = %d', $id)); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed table name
         return $row ? self::decode($row) : null;
     }
 
@@ -129,7 +130,7 @@ class AVPVH_Mailing_Lists {
     public static function get_sources(int $list_id): array {
         global $wpdb;
         return $wpdb->get_results($wpdb->prepare(
-            'SELECT * FROM ' . self::sources_table() . ' WHERE list_id = %d ORDER BY source_type, id', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed table name
+            self::SELECT_ALL . self::sources_table() . ' WHERE list_id = %d ORDER BY source_type, id', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed table name
             $list_id
         )) ?: [];
     }
@@ -163,7 +164,7 @@ class AVPVH_Mailing_Lists {
     public static function get_exclusions(int $list_id): array {
         global $wpdb;
         $rows = $wpdb->get_results($wpdb->prepare(
-            'SELECT * FROM ' . self::exclusions_table() . ' WHERE list_id = %d', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed table name
+            self::SELECT_ALL . self::exclusions_table() . ' WHERE list_id = %d', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed table name
             $list_id
         )) ?: [];
         $by_member = [];
@@ -203,13 +204,13 @@ class AVPVH_Mailing_Lists {
     public static function resolve(object $list): array {
         $candidates = [];
         foreach (self::get_sources((int) $list->id) as $source) {
-            array_push($candidates, ...self::source_member_ids($source));
+            array_push($candidates, ...AVPVH_Mailing_List_Sources::member_ids($source));
         }
         $members = [];
         foreach (AVPVH_DB::get_members() as $member) {
             $members[(int) $member->id] = $member;
         }
-        $consented = $list->kind === 'newsletter' ? self::flag_member_ids(self::NEWSLETTER_FLAG) : [];
+        $consented = $list->kind === 'newsletter' ? AVPVH_Mailing_List_Sources::flag_member_ids(self::NEWSLETTER_FLAG) : [];
         return self::combine(
             $candidates,
             $members,
@@ -272,141 +273,6 @@ class AVPVH_Mailing_Lists {
         return $email === '' || str_ends_with(strtolower($email), '@avpvh.local') || !is_email($email) ? '' : $email;
     }
 
-    /** @return int[] member ids a source names, in a stable order */
-    public static function source_member_ids(object $source): array {
-        $value = (string) $source->source_value;
-        return match ($source->source_type) {
-            'group'      => self::group_member_ids($value),
-            'flag'       => self::flag_member_ids($value),
-            'status'     => self::status_member_ids($value),
-            'activity'   => self::activity_member_ids((int) $value),
-            'book_order' => self::book_order_member_ids($value),
-            'member'     => [(int) $value],
-            default      => [],
-        };
-    }
-
-    /**
-     * Members of a directory group. 'bestuur' includes the officers, whose
-     * board membership is implied by their own group.
-     *
-     * @return int[]
-     */
-    public static function group_member_ids(string $group): array {
-        global $wpdb;
-        $wanted = $group === 'bestuur' ? array_merge(['bestuur'], AVPVH_Roles::OFFICER_ROLES) : [$group];
-        $uids = [];
-        foreach (AVPVH_Directory::cached_all_group_memberships() as $uid => $groups) {
-            if (array_intersect($wanted, array_map('strtolower', (array) $groups))) {
-                $uids[] = strtolower((string) $uid);
-            }
-        }
-        if (!$uids) {
-            return [];
-        }
-        $placeholders = implode(',', array_fill(0, count($uids), '%s'));
-        return array_map('intval', $wpdb->get_col($wpdb->prepare(
-            "SELECT id FROM {$wpdb->prefix}avm_members WHERE LOWER(lldap_user_id) IN ($placeholders) ORDER BY last_name, first_name", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only
-            $uids
-        )) ?: []);
-    }
-
-    /** @return int[] */
-    public static function flag_member_ids(string $slug): array {
-        foreach (AVPVH_DB::get_all_flags() as $flag) {
-            if ($flag->slug === $slug) {
-                return array_map(static fn($m): int => (int) $m->id, AVPVH_DB::get_members(['flag_id' => (int) $flag->id]));
-            }
-        }
-        return [];
-    }
-
-    /** @return int[] */
-    public static function status_member_ids(string $status): array {
-        if (!in_array($status, self::STATUSES, true)) {
-            return [];
-        }
-        return array_map(static fn($m): int => (int) $m->id, AVPVH_DB::get_members(['status' => $status]));
-    }
-
-    /** @return int[] */
-    public static function activity_member_ids(int $activity_id): array {
-        global $wpdb;
-        return array_map('intval', $wpdb->get_col($wpdb->prepare(
-            "SELECT p.member_id FROM {$wpdb->prefix}avm_activity_participation p
-             JOIN {$wpdb->prefix}avm_members m ON m.id = p.member_id
-             WHERE p.activity_id = %d ORDER BY m.last_name, m.first_name",
-            $activity_id
-        )) ?: []);
-    }
-
-    /** Whether avpvh-bookkeeping's order table is there (it is optional). */
-    public static function book_orders_available(): bool {
-        global $wpdb;
-        $table = $wpdb->prefix . 'avb_orders';
-        return $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) === $table;
-    }
-
-    /** @return int[] members whose book order has the choice ticked */
-    public static function book_order_member_ids(string $choice): array {
-        global $wpdb;
-        if (!in_array($choice, self::BOOK_CHOICES, true) || !self::book_orders_available()) {
-            return [];
-        }
-        return array_map('intval', $wpdb->get_col(
-            "SELECT DISTINCT member_id FROM {$wpdb->prefix}avb_orders WHERE {$choice} = 1 AND member_id IS NOT NULL ORDER BY member_id" // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $choice is one of BOOK_CHOICES
-        ) ?: []);
-    }
-
-    // ------------------------------------------------------------------
-    // Rights
-
-    /**
-     * What a user may do with a list: own (change it) and send (send to it,
-     * see who is on it). Managers may do both on every list; an owner may
-     * also send.
-     *
-     * @param string[] $user_groups
-     * @return array{own: bool, send: bool}
-     */
-    public static function rights(object $list, array $user_groups, bool $manager): array {
-        $own = $manager || (bool) array_intersect($list->owner_groups, $user_groups);
-        return ['own' => $own, 'send' => $own || (bool) array_intersect($list->sender_groups, $user_groups)];
-    }
-
-    public static function current_user_is_manager(): bool {
-        return AVPVH_Roles::current_user_can_access_page(self::PAGE);
-    }
-
-    /** The current user's effective groups (directory groups, delegations, implied bestuur). */
-    public static function current_user_groups(): array {
-        return is_user_logged_in() ? AVPVH_Roles::user_filelist_groups([], get_current_user_id()) : [];
-    }
-
-    /** @return array{own: bool, send: bool} */
-    public static function current_user_rights(object $list): array {
-        return self::rights($list, self::current_user_groups(), self::current_user_is_manager());
-    }
-
-    /** @return list<object> lists the current user may send to or own, each with ->rights */
-    public static function lists_for_current_user(): array {
-        $groups = self::current_user_groups();
-        $manager = self::current_user_is_manager();
-        $lists = [];
-        foreach (self::get_lists() as $list) {
-            $list->rights = self::rights($list, $groups, $manager);
-            if ($list->rights['send']) {
-                $lists[] = $list;
-            }
-        }
-        return $lists;
-    }
-
-    /** Whether the Mailings page is for the current user at all. */
-    public static function current_user_has_access(): bool {
-        return self::current_user_is_manager() || (bool) self::lists_for_current_user();
-    }
-
     // ------------------------------------------------------------------
     // Labels
 
@@ -421,38 +287,4 @@ class AVPVH_Mailing_Lists {
         ];
     }
 
-    /** @return array<string, string> */
-    public static function book_choice_labels(): array {
-        return [
-            'attend_presentation' => __('Boekbestelling: aanwezig bij de boekpresentatie', 'avpvh-members'),
-            'keep_updated'        => __('Boekbestelling: op de hoogte houden', 'avpvh-members'),
-        ];
-    }
-
-    public static function source_label(object $source): string {
-        $value = (string) $source->source_value;
-        switch ($source->source_type) {
-            case 'group':
-                /* translators: %s: directory group */
-                return sprintf(__('Groep: %s', 'avpvh-members'), $value);
-            case 'flag':
-                /* translators: %s: kenmerk */
-                return sprintf(__('Kenmerk: %s', 'avpvh-members'), $value);
-            case 'status':
-                /* translators: %s: status label */
-                return sprintf(__('Status: %s', 'avpvh-members'), AVPVH_Roles::STATUS_LABELS[$value] ?? $value);
-            case 'activity':
-                $activity = AVPVH_DB::get_activity((int) $value);
-                $name = $activity ? trim($activity->name . ' ' . substr((string) $activity->start_date, 0, 4)) : '#' . $value;
-                /* translators: %s: activity name and year */
-                return sprintf(__('Activiteit: %s', 'avpvh-members'), $name);
-            case 'book_order':
-                return self::book_choice_labels()[$value] ?? $value;
-            case 'member':
-                $member = AVPVH_DB::get_member((int) $value);
-                /* translators: %s: person name */
-                return sprintf(__('Persoon: %s', 'avpvh-members'), $member ? avpvh_format_name($member) : '#' . $value);
-        }
-        return $value;
-    }
 }

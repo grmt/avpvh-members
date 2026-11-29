@@ -307,8 +307,13 @@ final class Test_Mailings_Wpdb {
 }
 
 require_once AVPVH_PLUGIN_DIR . 'includes/class-mailing-lists.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-mailing-list-sources.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-mailing-list-rights.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-mailing-mail.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-mailings.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-mailing-sender.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-mailings-admin.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-mailing-lists-admin.php';
 
 $GLOBALS['test_failures'] = 0;
 function check(string $label, bool $ok): void {

@@ -4,8 +4,8 @@ defined('ABSPATH') || exit;
 // phpcs:disable WordPress.Security.NonceVerification.Recommended -- view selection and notices from the query string only
 
 $view = sanitize_key(wp_unslash($_GET['view'] ?? ''));
-$manager = AVPVH_Mailing_Lists::current_user_is_manager();
-$sendable_lists = AVPVH_Mailing_Lists::lists_for_current_user();
+$manager = AVPVH_Mailing_List_Rights::current_user_is_manager();
+$sendable_lists = AVPVH_Mailing_List_Rights::lists_for_current_user();
 $sendable_ids = array_map(static fn(object $l): int => $l->id, $sendable_lists);
 $status_labels = [
     'draft'   => __('Concept', 'avpvh-members'),
@@ -74,7 +74,7 @@ $list_names = static function (object $mailing): string {
             <?php wp_nonce_field('avpvh_mailing_save'); ?>
             <input type="hidden" name="action" value="avpvh_mailing_save">
             <input type="hidden" name="id" value="<?php echo (int) $mailing->id; ?>">
-            <table class="form-table" role="presentation">
+            <table class="form-table">
                 <tr>
                     <th scope="row"><?php esc_html_e('Verzendlijsten', 'avpvh-members'); ?></th>
                     <td><fieldset>
@@ -175,7 +175,7 @@ $list_names = static function (object $mailing): string {
 
     <h3><?php esc_html_e('Zo ziet de e-mail eruit', 'avpvh-members'); ?></h3>
     <iframe title="<?php esc_attr_e('Voorbeeld van de e-mail', 'avpvh-members'); ?>" sandbox="" style="width:100%;max-width:720px;height:560px;border:1px solid #c3c4c7;background:#fff;"
-        srcdoc="<?php echo esc_attr(AVPVH_Mailings::render_email($mailing, $lists)); ?>"></iframe>
+        srcdoc="<?php echo esc_attr(AVPVH_Mailing_Mail::render($mailing, $lists)); ?>"></iframe>
 
     <?php if ($mailing->status === 'draft') : ?>
         <h3><?php
