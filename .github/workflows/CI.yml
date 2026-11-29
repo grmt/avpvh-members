@@ -33,7 +33,7 @@ jobs:
   plugin-checks:
     name: "Shared"
     needs: build
-    uses: grmt/wp-plugin-ci/.github/workflows/plugin-checks.yml@feature/psalm-taint
+    uses: grmt/wp-plugin-ci/.github/workflows/plugin-checks.yml@main
     with:
       slug: avpvh-members
       artifact: build-artifact
