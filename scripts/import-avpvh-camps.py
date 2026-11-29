@@ -801,7 +801,7 @@ def register_rows(workbook, sheet, workbook_type: str, header_row: int,
     rows, _ = sheet_size(sheet, workbook_type)
     for row in range(header_row + 1, rows + 1):
         first = cell_text(sheet, workbook_type, row, columns['first_name'])
-        last = cell_text(sheet, workbook_type, row, columns['last_name'])
+        last = register_surname(cell_text(sheet, workbook_type, row, columns['last_name']))
         start = register_date(cell_value(sheet, workbook_type, row, columns['start']), workbook_type, workbook)
         end = register_date(cell_value(sheet, workbook_type, row, columns['end']), workbook_type, workbook)
         if not (first or last) or start is None:
@@ -819,6 +819,12 @@ def register_rows(workbook, sheet, workbook_type: str, header_row: int,
         if any(details.values()):
             person['details'] = details
         yield person
+
+
+def register_surname(value: str) -> str:
+    """"Horen, van" -> "van Horen": the register puts the tussenvoegsel after a comma."""
+    surname, _, prefix = value.partition(',')
+    return f'{prefix.strip()} {surname.strip()}'.strip()
 
 
 def register_days(start: date, end: date | None) -> dict[date, str]:

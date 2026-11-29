@@ -660,6 +660,17 @@ def test_register_without_detail_columns_has_no_details(tmp_path):
     assert 'details' not in people[0]
 
 
+def test_register_surname_with_prefix_after_a_comma(tmp_path):
+    from datetime import datetime
+    assert camps.register_surname('Voorbeeld, van der') == 'van der Voorbeeld'
+    assert camps.register_surname('Fictief') == 'Fictief'
+    path = register_workbook(tmp_path / 's.xlsx', [
+        ['Proef, ter', 'Anna', 'Anna', '', '', None, datetime(2010, 7, 10), datetime(2010, 7, 11)],
+    ])
+    _, people = camps.read_participants(*open_sheet(path), 2010)
+    assert people[0]['name'] == 'Anna ter Proef'
+
+
 def test_register_headings_and_errors(tmp_path):
     assert camps.register_heading('Begindatum:\xa0(Verplicht)') == 'begindatum'
     assert camps.register_heading('Naam\xa0(Verplicht)') == 'naam'
