@@ -157,6 +157,20 @@ $id = AVPVH_Mailings::save_draft(['subject' => 'Stil', 'body' => '<p>x</p>', 'li
 AVPVH_Mailing_Sender::queue($id);
 check('copy switched off: only the recipient', count($GLOBALS['test']['mails']) === 1 && AVPVH_Mailings::get_mailing($id)->copies === '');
 
+// --- Sending address ---------------------------------------------------------
+test_reset();
+check('without FluentSMTP: no sending addresses, site default', AVPVH_Mailing_Mail::sender_addresses() === [] && AVPVH_Mailing_Mail::from_email([(object) ['from_email' => 'boek@example.test']]) === '');
+$GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['Penningmeester@example.test' => 'a', 'boek@example.test' => 'b', 'info@avphilipsvanhorne.nl' => 'c', 'kapot' => 'd']];
+check('sending addresses: FluentSMTP connections, lower case, valid only', AVPVH_Mailing_Mail::sender_addresses() === ['boek@example.test', 'info@avphilipsvanhorne.nl', 'penningmeester@example.test']);
+check('own sending address wins', AVPVH_Mailing_Mail::from_email([(object) ['from_email' => 'Penningmeester@example.test', 'reply_to' => 'boek@example.test']]) === 'penningmeester@example.test');
+check('else the reply address when the site can send from it', AVPVH_Mailing_Mail::from_email([(object) ['from_email' => '', 'reply_to' => 'boek@example.test']]) === 'boek@example.test'
+    && AVPVH_Mailing_Mail::from_email([(object) ['reply_to' => '']]) === 'info@avphilipsvanhorne.nl');
+check('an address without connection falls back to the site default', AVPVH_Mailing_Mail::from_email([(object) ['from_email' => 'weg@example.test', 'reply_to' => 'elders@example.test']]) === '');
+AVPVH_Mailing_Mail::send('x@example.test', (object) ['subject' => 's'], '<p>x</p>', [(object) ['from_email' => '', 'reply_to' => 'boek@example.test']]);
+check('send uses the sending address, filters removed afterwards', $GLOBALS['test']['mails'][0]['from'] === 'boek@example.test' && apply_filters('wp_mail_from', 'site@example.test') === 'site@example.test');
+AVPVH_Mailing_Mail::send('x@example.test', (object) ['subject' => 's'], '<p>x</p>', [(object) ['reply_to' => 'elders@example.test']]);
+check('no sendable address: the site default stays', $GLOBALS['test']['mails'][1]['from'] === 'site@example.test');
+
 check('progress treats sending as not done', AVPVH_Mailings::progress([(object) ['status' => 'sending'], (object) ['status' => 'failed']]) === ['sent' => 0, 'failed' => 1, 'pending' => 1]);
 
 finish_tests('Mailing');

@@ -25,6 +25,10 @@ check('clean: trimmed name, unknown kind becomes practical', $clean['name'] === 
 check('clean: only known groups, lower case', $clean['owner_groups'] === ['bestuur'] && $clean['sender_groups'] === ['boek']);
 check('clean: only real statuses', $clean['statuses'] === ['active']);
 check('clean: default replies and no own name', $clean['reply_to'] === '' && $clean['from_name'] === '');
+check('clean: sending address only one the site can send from',
+    AVPVH_Mailing_Lists::clean_list_data(['name' => 'x', 'from_email' => ' Boek@example.test '], $groups, ['boek@example.test'])['from_email'] === 'boek@example.test'
+    && AVPVH_Mailing_Lists::clean_list_data(['name' => 'x', 'from_email' => 'ander@example.test'], $groups, ['boek@example.test'])->get_error_code() === 'from_email'
+    && AVPVH_Mailing_Lists::clean_list_data(['name' => 'x'], $groups)['from_email'] === '');
 check('clean: group copy on unless the form says 0', $clean['group_copy'] === 1
     && AVPVH_Mailing_Lists::clean_list_data(['name' => 'x', 'group_copy' => '0'], $groups)['group_copy'] === 0
     && AVPVH_Mailing_Lists::clean_list_data(['name' => 'x', 'group_copy' => '1'], $groups)['group_copy'] === 1);

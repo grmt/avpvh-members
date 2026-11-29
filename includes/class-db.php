@@ -6,7 +6,7 @@ require_once __DIR__ . '/class-db-migrations.php';
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.37';
+    const SCHEMA_VERSION = '2.38';
 
     /**
      * Table holding uid/email/display_name for JOINs: the plugin's cache of
@@ -320,6 +320,7 @@ class AVPVH_DB {
             sender_groups TEXT NOT NULL,
             statuses TEXT NOT NULL,
             from_name VARCHAR(100) NOT NULL DEFAULT '',
+            from_email VARCHAR(255) NOT NULL DEFAULT '',
             reply_to VARCHAR(255) NOT NULL DEFAULT '',
             group_copy TINYINT(1) UNSIGNED NOT NULL DEFAULT 1,
             created_by BIGINT UNSIGNED NULL,
@@ -711,6 +712,8 @@ class AVPVH_DB {
                 self::install();
                 self::book_lists_reply_to_boek();
             },
+            // Mailing lists: sending address, one FluentSMTP can send from.
+            '2.38' => $install,
         ];
     }
 

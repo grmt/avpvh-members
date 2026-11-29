@@ -33,6 +33,7 @@ function test_reset(): void {
         'nonces'      => [],
         'user_email'  => 'beheerder@example.test',
         'member'      => (object) ['id' => 1, 'email' => 'anna@example.test'],
+        'options'     => [],
     ];
     $GLOBALS['wpdb'] = new Test_Mailings_Wpdb();
     $_GET = [];
@@ -65,6 +66,8 @@ function number_format_i18n($n) { return (string) $n; }
 function mysql2date($format, $date) { return (string) $date; }
 function checked($a, $b = true, $echo = true) { $out = $a == $b ? ' checked="checked"' : ''; if ($echo) { echo $out; } return $out; }
 function disabled($a, $b = true, $echo = true) { $out = $a == $b ? ' disabled="disabled"' : ''; if ($echo) { echo $out; } return $out; }
+function selected($a, $b = true, $echo = true) { $out = (string) $a === (string) $b ? ' selected="selected"' : ''; if ($echo) { echo $out; } return $out; }
+function get_option($name, $default = false) { return $GLOBALS['test']['options'][$name] ?? $default; }
 function wp_nonce_field($action) { echo '<input type="hidden" name="_wpnonce" value="' . $action . '">'; }
 function check_admin_referer($action) { $GLOBALS['test']['nonces'][] = $action; return true; }
 function admin_url($path = '') { return 'https://club.example.test/wp-admin/' . $path; }
@@ -92,7 +95,7 @@ function do_action($hook, ...$args) { foreach ($GLOBALS['test']['actions'][$hook
 function wp_next_scheduled($hook, $args = []) { return $GLOBALS['test']['scheduled'][$hook . json_encode($args)] ?? false; }
 function wp_schedule_single_event($time, $hook, $args = []) { $GLOBALS['test']['scheduled'][$hook . json_encode($args)] = $time; return true; }
 function wp_mail($to, $subject, $body, $headers = []) {
-    $GLOBALS['test']['mails'][] = ['to' => $to, 'subject' => $subject, 'body' => $body, 'headers' => $headers, 'from_name' => apply_filters('wp_mail_from_name', 'WordPress')];
+    $GLOBALS['test']['mails'][] = ['to' => $to, 'subject' => $subject, 'body' => $body, 'headers' => $headers, 'from_name' => apply_filters('wp_mail_from_name', 'WordPress'), 'from' => apply_filters('wp_mail_from', 'site@example.test')];
     if (!$GLOBALS['test']['mail_ok']) {
         do_action('wp_mail_failed', new WP_Error('wp_mail_failed', 'SMTP weigert'));
     }

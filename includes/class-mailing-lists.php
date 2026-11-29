@@ -79,9 +79,9 @@ class AVPVH_Mailing_Lists {
     /**
      * Cleans what the list form posted.
      *
-     * @return array{name: string, description: string, kind: string, owner_groups: string[], sender_groups: string[], statuses: string[], from_name: string, reply_to: string, group_copy: int}|\WP_Error
+     * @return array{name: string, description: string, kind: string, owner_groups: string[], sender_groups: string[], statuses: string[], from_name: string, reply_to: string, from_email: string, group_copy: int}|\WP_Error
      */
-    public static function clean_list_data(array $data, array $known_groups): array|\WP_Error {
+    public static function clean_list_data(array $data, array $known_groups, array $sender_addresses = []): array|\WP_Error {
         $name = trim((string) ($data['name'] ?? ''));
         if ($name === '') {
             return new \WP_Error('name', __('Geef de verzendlijst een naam.', 'avpvh-members'));
@@ -101,6 +101,10 @@ class AVPVH_Mailing_Lists {
         if ($mode === 'address' && self::real_email($reply_to) === '') {
             return new \WP_Error('reply_to', __('Antwoorden naar: vul een geldig e-mailadres in.', 'avpvh-members'));
         }
+        $from_email = strtolower(trim((string) ($data['from_email'] ?? '')));
+        if ($from_email !== '' && !in_array($from_email, $sender_addresses, true)) {
+            return new \WP_Error('from_email', __('Verzendadres: kies een adres waarvoor de site een verbinding heeft.', 'avpvh-members'));
+        }
         return [
             'name'          => mb_substr($name, 0, 100),
             'description'   => mb_substr(trim((string) ($data['description'] ?? '')), 0, 255),
@@ -110,6 +114,7 @@ class AVPVH_Mailing_Lists {
             'statuses'      => array_values(array_intersect(self::STATUSES, array_map('strval', (array) ($data['statuses'] ?? [])))),
             'from_name'     => mb_substr(trim(str_replace(["\r", "\n", '<', '>', '"'], '', (string) ($data['from_name'] ?? ''))), 0, 100),
             'reply_to'      => mb_substr($reply_to, 0, 255),
+            'from_email'    => $from_email,
             // The form posts a hidden 0 before the checkbox; absent means on.
             'group_copy'    => (string) ($data['group_copy'] ?? '1') === '1' ? 1 : 0,
         ];
@@ -127,6 +132,7 @@ class AVPVH_Mailing_Lists {
             'statuses'      => wp_json_encode($clean['statuses']),
             'from_name'     => $clean['from_name'] ?? '',
             'reply_to'      => $clean['reply_to'] ?? '',
+            'from_email'    => $clean['from_email'] ?? '',
             'group_copy'    => $clean['group_copy'] ?? 1,
         ];
         if ($id > 0) {

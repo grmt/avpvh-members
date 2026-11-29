@@ -46,6 +46,15 @@ $sender_rows = static function (object $list): void {
     <tr><th scope="row"><label for="avpvh-from-name-<?php echo (int) $list->id; ?>"><?php esc_html_e('Afzendernaam', 'avpvh-members'); ?></label></th>
         <td><input type="text" id="avpvh-from-name-<?php echo (int) $list->id; ?>" name="from_name" class="regular-text" maxlength="100" value="<?php echo esc_attr((string) ($list->from_name ?? '')); ?>" placeholder="<?php echo esc_attr(AVPVH_Mailing_Mail::DEFAULT_FROM_NAME); ?>">
             <p class="description"><?php esc_html_e('Leeg: de standaardnaam. Het verzendadres zelf blijft het e-mailaccount van de site.', 'avpvh-members'); ?></p></td></tr>
+    <tr><th scope="row"><label for="avpvh-from-email-<?php echo (int) $list->id; ?>"><?php esc_html_e('Verzendadres', 'avpvh-members'); ?></label></th><td>
+        <select id="avpvh-from-email-<?php echo (int) $list->id; ?>" name="from_email">
+            <option value=""><?php esc_html_e('automatisch: het antwoordadres als de site daarvandaan kan versturen, anders het standaardadres', 'avpvh-members'); ?></option>
+            <?php foreach (AVPVH_Mailing_Mail::sender_addresses() as $address) : ?>
+                <option value="<?php echo esc_attr($address); ?>" <?php selected(strtolower((string) ($list->from_email ?? '')), $address); ?>><?php echo esc_html($address); ?></option>
+            <?php endforeach; ?>
+        </select>
+        <p class="description"><?php esc_html_e('Alleen adressen waarvoor FluentSMTP een verbinding heeft. Een nieuw adres voeg je toe in Google (Send mail as) en in FluentSMTP.', 'avpvh-members'); ?></p>
+    </td></tr>
     <tr><th scope="row"><?php esc_html_e('Antwoorden naar', 'avpvh-members'); ?></th><td>
         <label style="display:block;"><input type="radio" name="reply_mode" value="default" <?php checked($mode, 'default'); ?>> <?php
             /* translators: %s: default reply address */
@@ -75,6 +84,7 @@ $notices = [
 $list_errors = [
     'name'     => __('Geef de verzendlijst een naam.', 'avpvh-members'),
     'reply_to' => __('Antwoorden naar: vul een geldig e-mailadres in.', 'avpvh-members'),
+    'from_email' => __('Verzendadres: kies een adres waarvoor de site een verbinding heeft.', 'avpvh-members'),
     'source' => __('Die bron kon niet worden toegevoegd (leeg, onbekend of staat er al).', 'avpvh-members'),
 ];
 ?>
@@ -104,7 +114,10 @@ $list_errors = [
         <?php echo esc_html($kind_labels[$list->kind] ?? $list->kind); ?>.
         <?php esc_html_e('Eigenaars:', 'avpvh-members'); ?> <?php echo esc_html($list->owner_groups ? implode(', ', $list->owner_groups) : __('alleen het bestuur', 'avpvh-members')); ?>.
         <?php esc_html_e('Mag versturen:', 'avpvh-members'); ?> <?php echo esc_html($list->sender_groups ? implode(', ', $list->sender_groups) : '—'); ?>.
-        <?php esc_html_e('Afzender:', 'avpvh-members'); ?> <?php echo esc_html(AVPVH_Mailing_Mail::from_name([$list])); ?>,
+        <?php esc_html_e('Afzender:', 'avpvh-members'); ?> <?php
+            $from_email = AVPVH_Mailing_Mail::from_email([$list]);
+            echo esc_html(AVPVH_Mailing_Mail::from_name([$list]) . ' <' . ($from_email !== '' ? $from_email : __('standaardadres van de site', 'avpvh-members')) . '>');
+        ?>,
         <?php esc_html_e('antwoorden naar', 'avpvh-members'); ?> <?php echo esc_html(AVPVH_Mailing_Mail::reply_to([$list])); ?><?php
         $copy_to = AVPVH_Mailing_Mail::copy_addresses([$list]);
         echo esc_html($copy_to ? ', ' . __('kopie naar', 'avpvh-members') . ' ' . implode(', ', $copy_to) : ', ' . __('geen kopie', 'avpvh-members')); ?>.

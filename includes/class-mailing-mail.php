@@ -58,13 +58,55 @@ class AVPVH_Mailing_Mail {
     public static function send(string $to, object $mailing, string $html, array $lists): bool {
         $name = self::from_name($lists);
         $set_name = static fn(): string => $name;
+        $email = self::from_email($lists);
+        $set_email = static fn(string $current): string => $email !== '' ? $email : $current;
         add_filter('wp_mail_from_name', $set_name, 100);
+        add_filter('wp_mail_from', $set_email, 100);
         $ok = wp_mail($to, $mailing->subject, $html, [
             'Content-Type: text/html; charset=UTF-8',
             'Reply-To: ' . self::reply_to($lists),
         ]);
         remove_filter('wp_mail_from_name', $set_name, 100);
+        remove_filter('wp_mail_from', $set_email, 100);
         return $ok;
+    }
+
+    /**
+     * The addresses the site can send from: FluentSMTP's sender addresses,
+     * one per connection. Empty without FluentSMTP.
+     *
+     * @return string[]
+     */
+    public static function sender_addresses(): array {
+        $settings = get_option('fluentmail-settings', []);
+        $mappings = is_array($settings) && isset($settings['mappings']) && is_array($settings['mappings']) ? array_keys($settings['mappings']) : [];
+        $addresses = array_filter(array_map(static fn($email): string => strtolower(AVPVH_Mailing_Lists::real_email((string) $email)), $mappings));
+        sort($addresses);
+        return array_values(array_unique($addresses));
+    }
+
+    /**
+     * The sending address: the first list's own choice that can still be
+     * sent from, else the first list's reply address if the site can send
+     * from it; '' leaves the site's default (FluentSMTP's default connection).
+     *
+     * @param list<object> $lists
+     */
+    public static function from_email(array $lists): string {
+        $sendable = self::sender_addresses();
+        foreach ($lists as $list) {
+            $own = strtolower(trim((string) ($list->from_email ?? '')));
+            if ($own !== '' && in_array($own, $sendable, true)) {
+                return $own;
+            }
+        }
+        foreach ($lists as $list) {
+            $reply = strtolower(self::reply_to([$list]));
+            if (in_array($reply, $sendable, true)) {
+                return $reply;
+            }
+        }
+        return '';
     }
 
     /** @param list<object> $lists the first list with its own name wins */

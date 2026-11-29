@@ -47,7 +47,7 @@ class AVPVH_Mailing_Lists_Admin {
         if (!$list && !$manager) {
             wp_die(esc_html__('Alleen het bestuur maakt verzendlijsten aan.', 'avpvh-members'), '', ['response' => 403]);
         }
-        $clean = AVPVH_Mailing_Lists::clean_list_data(wp_unslash($_POST), self::known_groups());
+        $clean = AVPVH_Mailing_Lists::clean_list_data(wp_unslash($_POST), self::known_groups(), AVPVH_Mailing_Mail::sender_addresses());
         if (is_wp_error($clean)) {
             AVPVH_Mailings_Admin::back(['view' => $list ? 'list' : 'lists', 'id' => $id, 'list_error' => $clean->get_error_code()]);
         }
