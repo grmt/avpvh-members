@@ -81,7 +81,6 @@ final class AVPVH_Roles extends Test_Empty_Stub {
     const STATUS_GROUPS = ['active' => 'leden', 'inactive' => 'ex-leden', 'visitor' => null];
     const OFFICER_ROLES = ['voorzitter', 'secretaris', 'penningmeester'];
     public static function can_manage_members() { return true; }
-    public static function can_send_newsletter() { return true; }
     public static function can_view_roles_page() { return true; }
     public static function can_manage_roles() { return true; }
     public static function can_appoint_officers() { return true; }
@@ -158,8 +157,6 @@ ob_start(); $admin->render_settings(); $settings = (string) ob_get_clean();
 check('flag removal confirms through an escaped data attribute', str_contains($settings, 'data-avpvh-confirm=') && str_contains($settings, '&quot;kenmerk') && !str_contains($settings, 'onsubmit='));
 ob_start(); $admin->render_roles(); $roles = (string) ob_get_clean();
 check('role and delegation actions use shared confirmations', substr_count($roles, 'data-avpvh-confirm=') >= 3 && !str_contains($roles, 'onclick='));
-ob_start(); $admin->render_newsletter(); $newsletter = (string) ob_get_clean();
-check('newsletter sending uses the shared confirmation', str_contains($newsletter, 'data-avpvh-confirm=') && !str_contains($newsletter, 'onsubmit='));
 
 // --- Saving the groups form ----------------------------------------------------
 $_POST = ['member_id' => '7', 'groups' => ['ex-leden', 'bloggers']];

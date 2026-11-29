@@ -3,7 +3,7 @@
  * Plugin Name: AV-PvH Members
  * Plugin URI:  https://github.com/grmt/avpvh-members
  * Description: Member login, access control, fee tracking and admin for AV Philips van Horne.
- * Version:     1.0.137
+ * Version:     1.0.138
  * Author:      grmt
  * Author URI:  https://github.com/grmt/avpvh-members
  * Text Domain: avpvh-members
@@ -79,6 +79,14 @@ require_once AVPVH_PLUGIN_DIR . 'includes/class-bestuur-page.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-activity-participation-form.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-directory-consent.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-newsletter-consent.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-mailing-lists.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-mailing-list-sources.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-mailing-list-rights.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-mailing-mail.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-mailings.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-mailing-sender.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-mailings-admin.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-mailing-lists-admin.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-admin.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-member-status.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-fees-admin.php';
@@ -146,6 +154,8 @@ $avpvh_member_profile_form = new AVPVH_Member_Profile_Form();
 AVPVH_Address_Entry_Check::init();
 $avpvh_admin = new AVPVH_Admin();
 AVPVH_Member_Status::init();
+AVPVH_Mailing_Sender::init();
+AVPVH_Mailings_Admin::init();
 $avpvh_fees_admin = new AVPVH_Fees_Admin();
 $avpvh_media_protection = new AVPVH_Media_Protection();
 $avpvh_media_token = new AVPVH_Media_Token();

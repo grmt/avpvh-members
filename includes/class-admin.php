@@ -37,7 +37,6 @@ class AVPVH_Admin {
         add_action('admin_post_avpvh_save_member_flags',  [$this, 'handle_save_member_flags']);
         add_action('admin_post_avpvh_create_flag',        [$this, 'handle_create_flag']);
         add_action('admin_post_avpvh_delete_flag',        [$this, 'handle_delete_flag']);
-        add_action('admin_post_avpvh_send_newsletter',    [$this, 'handle_send_newsletter']);
         add_action('admin_post_avpvh_merge_members',      [$this, 'handle_merge_members']);
         add_action('admin_post_avpvh_set_death_date',     [$this, 'handle_set_death_date']);
         add_action('admin_post_avpvh_address_cleanup',    [$this, 'handle_address_cleanup']);
@@ -129,7 +128,6 @@ class AVPVH_Admin {
         // already used below for can_manage_roles()/'Rollen & delegatie'.
         $members_cap = $this->can_manage_members() ? 'read' : 'manage_options';
         $activities_cap = AVPVH_Roles::can_manage_activities() ? 'read' : 'manage_options';
-        $newsletter_cap = AVPVH_Roles::can_send_newsletter() ? 'read' : 'manage_options';
         $login_attempts_cap = AVPVH_Roles::can_view_login_attempts() ? 'read' : 'manage_options';
         $dmarc_cap = AVPVH_Roles::can_view_dmarc() ? 'read' : 'manage_options';
         $email_log_cap = AVPVH_Roles::can_view_email_log() ? 'read' : 'manage_options';
@@ -222,10 +220,6 @@ class AVPVH_Admin {
         add_submenu_page(
             'avpvh-members', __('E-mail log', 'avpvh-members'), __('E-mail log', 'avpvh-members'), $email_log_cap,
             'avpvh-email-log', [$this, 'render_email_log']
-        );
-        add_submenu_page(
-            'avpvh-members', __('Nieuwsbrief', 'avpvh-members'), __('Nieuwsbrief', 'avpvh-members'), $newsletter_cap,
-            'avpvh-newsletter', [$this, 'render_newsletter']
         );
         add_submenu_page(
             'avpvh-members', __('Instellingen', 'avpvh-members'), __('Instellingen', 'avpvh-members'), 'manage_options',
@@ -330,10 +324,6 @@ class AVPVH_Admin {
 
     public function render_dmarc(): void {
         require_once AVPVH_PLUGIN_DIR . 'admin/dmarc.php';
-    }
-
-    public function render_newsletter(): void {
-        require_once AVPVH_PLUGIN_DIR . 'admin/newsletter.php';
     }
 
     public function render_activity_participation_list(): void {
@@ -768,49 +758,6 @@ class AVPVH_Admin {
         }
 
         wp_safe_redirect(add_query_arg(['page' => 'avpvh-settings', 'flag_deleted' => '1'], admin_url('admin.php')));
-        exit;
-    }
-
-    /**
-     * Sends individually (not one big BCC) so nobody sees the rest of the
-     * recipient list, to every active member with the 'nieuwsbrief' flag —
-     * see AVPVH_DB's "Member flags" section and
-     * AVPVH_Newsletter_Consent for the self-service opt-in checkbox.
-     * No send history/log is kept — this is intentionally a thin, direct
-     * "send it now" tool, not a mailing campaign manager.
-     */
-    public function handle_send_newsletter(): void {
-        check_admin_referer('avpvh_send_newsletter');
-        if (!AVPVH_Roles::can_send_newsletter()) {
-            wp_die(esc_html__('Geen toegang.', 'avpvh-members'), 403);
-        }
-
-        $subject = sanitize_text_field(wp_unslash($_POST['subject'] ?? ''));
-        $body    = sanitize_textarea_field(wp_unslash($_POST['body'] ?? ''));
-        if (!$subject || !$body) {
-            wp_safe_redirect(add_query_arg(['page' => 'avpvh-newsletter', 'newsletter_error' => '1'], admin_url('admin.php')));
-            exit;
-        }
-
-        $flags = AVPVH_DB::get_all_flags();
-        $flag_id = 0;
-        foreach ($flags as $flag) {
-            if ($flag->slug === 'nieuwsbrief') {
-                $flag_id = (int) $flag->id;
-                break;
-            }
-        }
-
-        $sent = 0;
-        if ($flag_id) {
-            foreach (AVPVH_DB::get_members(['status' => 'active', 'flag_id' => $flag_id]) as $member) {
-                if ($member->email && wp_mail($member->email, $subject, $body)) {
-                    $sent++;
-                }
-            }
-        }
-
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-newsletter', 'newsletter_sent' => $sent], admin_url('admin.php')));
         exit;
     }
 

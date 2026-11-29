@@ -6,7 +6,7 @@ require_once __DIR__ . '/class-db-migrations.php';
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.34';
+    const SCHEMA_VERSION = '2.38';
 
     /**
      * Table holding uid/email/display_name for JOINs: the plugin's cache of
@@ -309,6 +309,76 @@ class AVPVH_DB {
             KEY lowercase_email (lowercase_email)
         ) $charset;");
 
+        // Mailings and mailing lists (AVPVH_Mailings, AVPVH_Mailing_Lists).
+        // Group and status columns hold JSON arrays of names.
+        dbDelta("CREATE TABLE {$wpdb->prefix}avm_mailing_lists (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            name VARCHAR(100) NOT NULL,
+            description VARCHAR(255) NOT NULL DEFAULT '',
+            kind ENUM('newsletter','practical') NOT NULL DEFAULT 'practical',
+            owner_groups TEXT NOT NULL,
+            sender_groups TEXT NOT NULL,
+            statuses TEXT NOT NULL,
+            from_name VARCHAR(100) NOT NULL DEFAULT '',
+            from_email VARCHAR(255) NOT NULL DEFAULT '',
+            reply_to VARCHAR(255) NOT NULL DEFAULT '',
+            group_copy TINYINT(1) UNSIGNED NOT NULL DEFAULT 1,
+            created_by BIGINT UNSIGNED NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (id)
+        ) $charset;");
+        dbDelta("CREATE TABLE {$wpdb->prefix}avm_mailing_list_sources (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            list_id INT UNSIGNED NOT NULL,
+            source_type VARCHAR(20) NOT NULL,
+            source_value VARCHAR(100) NOT NULL,
+            created_by BIGINT UNSIGNED NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY list_id (list_id)
+        ) $charset;");
+        dbDelta("CREATE TABLE {$wpdb->prefix}avm_mailing_list_exclusions (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            list_id INT UNSIGNED NOT NULL,
+            member_id INT UNSIGNED NOT NULL,
+            reason VARCHAR(255) NOT NULL DEFAULT '',
+            created_by BIGINT UNSIGNED NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY list_member (list_id, member_id)
+        ) $charset;");
+        dbDelta("CREATE TABLE {$wpdb->prefix}avm_mailings (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            subject VARCHAR(255) NOT NULL DEFAULT '',
+            body LONGTEXT NOT NULL,
+            list_ids VARCHAR(255) NOT NULL DEFAULT '[]',
+            status ENUM('draft','sending','sent') NOT NULL DEFAULT 'draft',
+            recipient_count INT UNSIGNED NOT NULL DEFAULT 0,
+            failed_count INT UNSIGNED NOT NULL DEFAULT 0,
+            copies VARCHAR(255) NOT NULL DEFAULT '',
+            created_by BIGINT UNSIGNED NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            sent_by BIGINT UNSIGNED NULL,
+            sent_at DATETIME NULL,
+            finished_at DATETIME NULL,
+            PRIMARY KEY (id),
+            KEY status (status)
+        ) $charset;");
+        dbDelta("CREATE TABLE {$wpdb->prefix}avm_mailing_recipients (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            mailing_id INT UNSIGNED NOT NULL,
+            member_id INT UNSIGNED NOT NULL,
+            email VARCHAR(255) NOT NULL DEFAULT '',
+            status ENUM('pending','sending','sent','failed') NOT NULL DEFAULT 'pending',
+            error VARCHAR(255) NOT NULL DEFAULT '',
+            sent_at DATETIME NULL,
+            PRIMARY KEY (id),
+            UNIQUE KEY mailing_member (mailing_id, member_id),
+            KEY mailing_status (mailing_id, status)
+        ) $charset;");
+
         // Note: avm_registrations / avm_registration_attendance /
         // avm_sync_conflicts (a never-launched Google-Forms-based signup +
         // sync system, unlinked to real members) were removed in favour of
@@ -341,7 +411,56 @@ class AVPVH_DB {
         self::append_activity_types();
         self::seed_relationship_labels();
         self::seed_member_flags();
+        self::seed_mailing_lists();
         update_option('avpvh_db_version', self::SCHEMA_VERSION);
+    }
+
+    /**
+     * The first mailing lists (only when there are none yet). The
+     * Nieuwsbrief list's senders are the groups whose roles could use the
+     * old Nieuwsbrief page (Paginarechten 'newsletter').
+     */
+    private static function seed_mailing_lists(): void {
+        global $wpdb;
+        $table = "{$wpdb->prefix}avm_mailing_lists";
+        if ((int) $wpdb->get_var("SELECT COUNT(*) FROM {$table}")) {
+            return;
+        }
+        $saved = get_option('avpvh_role_page_permissions', []);
+        $roles = is_array($saved) && isset($saved['newsletter']) && is_array($saved['newsletter']) ? $saved['newsletter'] : ['secretaris', 'it_beheerder'];
+        $newsletter_senders = array_values(array_unique(array_map(static fn($role): string => $role === 'it_beheerder' ? 'it-beheer' : (string) $role, $roles)));
+        $lists = [
+            ['Nieuwsbrief', 'Leden die de nieuwsbrief willen ontvangen.', 'newsletter', ['bestuur'], $newsletter_senders, ['active'], [['status', 'active']]],
+            ['Bestuur', 'Alle bestuursleden.', 'practical', ['bestuur'], ['bestuur'], ['active'], [['group', 'bestuur']]],
+            ['Boekpresentatie: aanwezig', 'Wie bij het bestellen van het jubileumboek aangaf bij de presentatie te willen zijn.', 'practical', ['boek'], ['boek'], [], [['book_order', 'attend_presentation']]],
+            ['Jubileumboek: op de hoogte', 'Wie bij het bestellen van het jubileumboek op de hoogte gehouden wil worden.', 'practical', ['boek'], ['boek'], [], [['book_order', 'keep_updated']]],
+        ];
+        $book_reply_to = 'boek@avphilipsvanhorne.nl';
+        foreach ($lists as [$name, $description, $kind, $owners, $senders, $statuses, $sources]) {
+            $wpdb->insert($table, [
+                'name' => $name, 'description' => $description, 'kind' => $kind,
+                'owner_groups' => wp_json_encode($owners), 'sender_groups' => wp_json_encode($senders), 'statuses' => wp_json_encode($statuses),
+                'reply_to' => $sources[0][0] === 'book_order' ? $book_reply_to : '',
+            ]);
+            $list_id = (int) $wpdb->insert_id;
+            foreach ($sources as [$type, $value]) {
+                $wpdb->insert("{$wpdb->prefix}avm_mailing_list_sources", ['list_id' => $list_id, 'source_type' => $type, 'source_value' => $value]);
+            }
+        }
+    }
+
+    /**
+     * 2.37: lists drawn from book orders that still use the default reply
+     * address get boek@ (the seeded book lists on sites that had 2.35).
+     */
+    private static function book_lists_reply_to_boek(): void {
+        global $wpdb;
+        $wpdb->query(
+            "UPDATE {$wpdb->prefix}avm_mailing_lists l
+             SET l.reply_to = 'boek@avphilipsvanhorne.nl'
+             WHERE l.reply_to = ''
+               AND EXISTS (SELECT 1 FROM {$wpdb->prefix}avm_mailing_list_sources s WHERE s.list_id = l.id AND s.source_type = 'book_order')"
+        );
     }
 
     /** The relationship labels and their inverses (idempotent). */
@@ -578,6 +697,23 @@ class AVPVH_DB {
             // avm_members.archive_access: the board lets an ex-member see
             // the posts and photos of their membership years. Off for all.
             '2.34' => $install,
+            // Mailings and mailing lists replace the Nieuwsbrief page; the
+            // first lists take over who could send the newsletter.
+            '2.35' => static function (): void {
+                self::install();
+                self::seed_mailing_lists();
+            },
+            // Mailing lists: sender name and reply address per list (empty:
+            // "AV Philips van Horne" and info@, AVPVH_Mailing_Mail).
+            '2.36' => $install,
+            // One copy per mailing to the list's group (on by default), and
+            // the book lists' replies and copies to boek@.
+            '2.37' => static function (): void {
+                self::install();
+                self::book_lists_reply_to_boek();
+            },
+            // Mailing lists: sending address, one FluentSMTP can send from.
+            '2.38' => $install,
         ];
     }
 

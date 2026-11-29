@@ -1,0 +1,176 @@
+<?php
+defined('ABSPATH') || exit; // @codeCoverageIgnore
+
+/**
+ * The e-mail of a mailing (AVPVH_Mailings) as every recipient gets it, and
+ * sending one copy.
+ */
+class AVPVH_Mailing_Mail {
+
+    /** What recipients see as sender, unless a list sets its own. */
+    const DEFAULT_FROM_NAME = 'AV Philips van Horne';
+    /** Where replies go, unless a list sets its own. */
+    const DEFAULT_REPLY_TO = 'info@avphilipsvanhorne.nl';
+    /** Reply address of a list that wants no replies. No mailbox: a reply bounces, and the mail says replies are not read. */
+    const NOREPLY_ADDRESS = 'no-reply@avphilipsvanhorne.nl';
+
+    /**
+     * The HTML mail as every recipient gets it: the body in a plain frame,
+     * with a footer saying why they get it (and, for a newsletter, how to
+     * stop it).
+     *
+     * @param list<object> $lists
+     */
+    public static function render(object $mailing, array $lists): string {
+        $names = implode(', ', array_map(static fn(object $l): string => '“' . $l->name . '”', $lists));
+        $footer = sprintf(
+            /* translators: %s: names of the mailing lists */
+            esc_html__('Je ontvangt deze e-mail van de Archeologische Vereniging Philips van Horne omdat je op de verzendlijst %s staat.', 'avpvh-members'),
+            esc_html($names)
+        );
+        if (self::reply_to($lists) === self::NOREPLY_ADDRESS) {
+            $footer .= ' ' . esc_html__('Antwoorden op deze e-mail worden niet gelezen.', 'avpvh-members');
+        }
+        if (array_filter($lists, static fn(object $l): bool => $l->kind === 'newsletter')) {
+            $footer .= ' ' . sprintf(
+                /* translators: %s: link to the profile page */
+                __('Geen nieuwsbrief meer ontvangen? Zet het vinkje uit op %s.', 'avpvh-members'),
+                '<a href="' . esc_url(AVPVH_Nav_Auth::profile_url()) . '">' . esc_html__('je profiel', 'avpvh-members') . '</a>'
+            );
+        }
+        return '<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+            . '<title>' . esc_html($mailing->subject) . '</title></head>'
+            . '<body style="margin:0;padding:0;background:#f4f4f4;">'
+            . '<div style="max-width:640px;margin:0 auto;padding:24px;background:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#222;">'
+            . wp_kses_post($mailing->body)
+            . '<hr style="border:0;border-top:1px solid #ddd;margin:32px 0 12px;">'
+            . '<p style="font-size:12px;color:#666;">' . $footer . '</p>'
+            . '</div></body></html>';
+    }
+
+    /**
+     * Sends one copy. The sending address is the site's mail account
+     * (FluentSMTP); only the sender name and the reply address follow the
+     * lists.
+     *
+     * @param list<object> $lists
+     */
+    public static function send(string $to, object $mailing, string $html, array $lists): bool {
+        $name = self::from_name($lists);
+        $set_name = static fn(): string => $name;
+        $email = self::from_email($lists);
+        $set_email = static fn(string $current): string => $email !== '' ? $email : $current;
+        add_filter('wp_mail_from_name', $set_name, 100);
+        add_filter('wp_mail_from', $set_email, 100);
+        $ok = wp_mail($to, $mailing->subject, $html, [
+            'Content-Type: text/html; charset=UTF-8',
+            'Reply-To: ' . self::reply_to($lists),
+        ]);
+        remove_filter('wp_mail_from_name', $set_name, 100);
+        remove_filter('wp_mail_from', $set_email, 100);
+        return $ok;
+    }
+
+    /**
+     * The addresses the site can send from: FluentSMTP's sender addresses,
+     * one per connection. Empty without FluentSMTP.
+     *
+     * @return string[]
+     */
+    public static function sender_addresses(): array {
+        $settings = get_option('fluentmail-settings', []);
+        $mappings = is_array($settings) && isset($settings['mappings']) && is_array($settings['mappings']) ? array_keys($settings['mappings']) : [];
+        $addresses = array_filter(array_map(static fn($email): string => strtolower(AVPVH_Mailing_Lists::real_email((string) $email)), $mappings));
+        sort($addresses);
+        return array_values(array_unique($addresses));
+    }
+
+    /**
+     * The sending address: the first list's own choice that can still be
+     * sent from, else the first list's reply address if the site can send
+     * from it; '' leaves the site's default (FluentSMTP's default connection).
+     *
+     * @param list<object> $lists
+     */
+    public static function from_email(array $lists): string {
+        $sendable = self::sender_addresses();
+        foreach ($lists as $list) {
+            $own = strtolower(trim((string) ($list->from_email ?? '')));
+            if ($own !== '' && in_array($own, $sendable, true)) {
+                return $own;
+            }
+        }
+        foreach ($lists as $list) {
+            $reply = strtolower(self::reply_to([$list]));
+            if (in_array($reply, $sendable, true)) {
+                return $reply;
+            }
+        }
+        return '';
+    }
+
+    /** @param list<object> $lists the first list with its own name wins */
+    public static function from_name(array $lists): string {
+        foreach ($lists as $list) {
+            $name = trim((string) ($list->from_name ?? ''));
+            if ($name !== '') {
+                return str_replace(["\r", "\n", '<', '>', '"'], '', $name);
+            }
+        }
+        return self::DEFAULT_FROM_NAME;
+    }
+
+    /**
+     * Where the copy of a mailing goes: per list that keeps one (on by
+     * default), its reply address, or the default one for a list that
+     * wants no replies. Each address once.
+     *
+     * @param list<object> $lists
+     * @return string[]
+     */
+    public static function copy_addresses(array $lists): array {
+        $addresses = [];
+        foreach ($lists as $list) {
+            if ((int) ($list->group_copy ?? 1)) {
+                $address = self::reply_to([$list]);
+                $addresses[] = $address === self::NOREPLY_ADDRESS ? self::DEFAULT_REPLY_TO : $address;
+            }
+        }
+        return array_values(array_unique($addresses));
+    }
+
+    /**
+     * The copy for the group: the same mail, with a line on top saying
+     * which lists it went to, how many people and who sent it when.
+     *
+     * @param list<object> $lists
+     */
+    public static function render_copy(object $mailing, array $lists, int $count, string $sender): string {
+        $note = sprintf(
+            /* translators: 1: list names, 2: number of people, 3: sender, 4: date and time */
+            esc_html__('Kopie van de mailing aan %1$s (%2$s ontvangers), verstuurd door %3$s op %4$s.', 'avpvh-members'),
+            esc_html(implode(', ', array_map(static fn(object $l): string => '“' . $l->name . '”', $lists))),
+            esc_html((string) $count),
+            esc_html($sender),
+            esc_html((string) current_time('mysql'))
+        );
+        $copy = clone $mailing;
+        $copy->body = '<p style="padding:8px 12px;background:#f0f6fc;border-left:4px solid #2271b1;font-size:13px;">' . $note . '</p>' . $mailing->body;
+        return self::render($copy, $lists);
+    }
+
+    /** @param list<object> $lists the first list with its own setting wins */
+    public static function reply_to(array $lists): string {
+        foreach ($lists as $list) {
+            $setting = (string) ($list->reply_to ?? '');
+            if ($setting === AVPVH_Mailing_Lists::NOREPLY) {
+                return self::NOREPLY_ADDRESS;
+            }
+            $email = AVPVH_Mailing_Lists::real_email($setting);
+            if ($email !== '') {
+                return $email;
+            }
+        }
+        return self::DEFAULT_REPLY_TO;
+    }
+}
