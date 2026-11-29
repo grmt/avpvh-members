@@ -74,7 +74,14 @@ function wp_die($message = '', $title = '', $args = []) { throw new Test_Die((st
 function wp_editor($content, $id, $settings = []) { echo '<textarea id="' . $id . '" name="' . $settings['textarea_name'] . '">' . esc_html($content) . '</textarea>'; }
 function submit_button($text = '', $type = '', $name = '', $wrap = true) { echo '<button type="submit">' . esc_html($text) . '</button>'; }
 function get_userdata($id) { return (object) ['display_name' => 'Gebruiker ' . $id]; }
-function apply_filters($hook, $value) { return $value; }
+function apply_filters($hook, $value, ...$args) {
+    foreach ($GLOBALS['test']['actions'][$hook] ?? [] as $callback) {
+        $value = $callback($value, ...$args);
+    }
+    return $value;
+}
+function add_filter($hook, $callback, $priority = 10, $args = 1) { add_action($hook, $callback, $priority, $args); }
+function remove_filter($hook, $callback, $priority = 10) { remove_action($hook, $callback); }
 function wp_get_current_user() { return (object) ['user_email' => $GLOBALS['test']['user_email']]; }
 function avpvh_get_member_by_wp_user($id) { return $GLOBALS['test']['member']; }
 function add_action($hook, $callback, $priority = 10, $args = 1) { $GLOBALS['test']['actions'][$hook][] = $callback; }
@@ -85,7 +92,7 @@ function do_action($hook, ...$args) { foreach ($GLOBALS['test']['actions'][$hook
 function wp_next_scheduled($hook, $args = []) { return $GLOBALS['test']['scheduled'][$hook . json_encode($args)] ?? false; }
 function wp_schedule_single_event($time, $hook, $args = []) { $GLOBALS['test']['scheduled'][$hook . json_encode($args)] = $time; return true; }
 function wp_mail($to, $subject, $body, $headers = []) {
-    $GLOBALS['test']['mails'][] = ['to' => $to, 'subject' => $subject, 'body' => $body, 'headers' => $headers];
+    $GLOBALS['test']['mails'][] = ['to' => $to, 'subject' => $subject, 'body' => $body, 'headers' => $headers, 'from_name' => apply_filters('wp_mail_from_name', 'WordPress')];
     if (!$GLOBALS['test']['mail_ok']) {
         do_action('wp_mail_failed', new WP_Error('wp_mail_failed', 'SMTP weigert'));
     }

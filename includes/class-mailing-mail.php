@@ -7,6 +7,13 @@ defined('ABSPATH') || exit;
  */
 class AVPVH_Mailing_Mail {
 
+    /** What recipients see as sender, unless a list sets its own. */
+    const DEFAULT_FROM_NAME = 'AV Philips van Horne';
+    /** Where replies go, unless a list sets its own. */
+    const DEFAULT_REPLY_TO = 'info@avphilipsvanhorne.nl';
+    /** Reply address of a list that wants no replies. No mailbox: a reply bounces, and the mail says replies are not read. */
+    const NOREPLY_ADDRESS = 'noreply@avphilipsvanhorne.nl';
+
     /**
      * The HTML mail as every recipient gets it: the body in a plain frame,
      * with a footer saying why they get it (and, for a newsletter, how to
@@ -21,6 +28,9 @@ class AVPVH_Mailing_Mail {
             esc_html__('Je ontvangt deze e-mail van de Archeologische Vereniging Philips van Horne omdat je op de verzendlijst %s staat.', 'avpvh-members'),
             esc_html($names)
         );
+        if (self::reply_to($lists) === self::NOREPLY_ADDRESS) {
+            $footer .= ' ' . esc_html__('Antwoorden op deze e-mail worden niet gelezen.', 'avpvh-members');
+        }
         if (array_filter($lists, static fn(object $l): bool => $l->kind === 'newsletter')) {
             $footer .= ' ' . sprintf(
                 /* translators: %s: link to the profile page */
@@ -38,7 +48,48 @@ class AVPVH_Mailing_Mail {
             . '</div></body></html>';
     }
 
-    public static function send(string $to, object $mailing, string $html): bool {
-        return wp_mail($to, $mailing->subject, $html, ['Content-Type: text/html; charset=UTF-8']);
+    /**
+     * Sends one copy. The sending address is the site's mail account
+     * (FluentSMTP); only the sender name and the reply address follow the
+     * lists.
+     *
+     * @param list<object> $lists
+     */
+    public static function send(string $to, object $mailing, string $html, array $lists): bool {
+        $name = self::from_name($lists);
+        $set_name = static fn(): string => $name;
+        add_filter('wp_mail_from_name', $set_name, 100);
+        $ok = wp_mail($to, $mailing->subject, $html, [
+            'Content-Type: text/html; charset=UTF-8',
+            'Reply-To: ' . self::reply_to($lists),
+        ]);
+        remove_filter('wp_mail_from_name', $set_name, 100);
+        return $ok;
+    }
+
+    /** @param list<object> $lists the first list with its own name wins */
+    public static function from_name(array $lists): string {
+        foreach ($lists as $list) {
+            $name = trim((string) ($list->from_name ?? ''));
+            if ($name !== '') {
+                return str_replace(["\r", "\n", '<', '>', '"'], '', $name);
+            }
+        }
+        return self::DEFAULT_FROM_NAME;
+    }
+
+    /** @param list<object> $lists the first list with its own setting wins */
+    public static function reply_to(array $lists): string {
+        foreach ($lists as $list) {
+            $setting = (string) ($list->reply_to ?? '');
+            if ($setting === AVPVH_Mailing_Lists::NOREPLY) {
+                return self::NOREPLY_ADDRESS;
+            }
+            $email = AVPVH_Mailing_Lists::real_email($setting);
+            if ($email !== '') {
+                return $email;
+            }
+        }
+        return self::DEFAULT_REPLY_TO;
     }
 }

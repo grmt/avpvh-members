@@ -49,7 +49,7 @@ class AVPVH_Mailing_Lists_Admin {
         }
         $clean = AVPVH_Mailing_Lists::clean_list_data(wp_unslash($_POST), self::known_groups());
         if (is_wp_error($clean)) {
-            AVPVH_Mailings_Admin::back(['view' => $list ? 'list' : 'lists', 'id' => $id, 'list_error' => 'name']);
+            AVPVH_Mailings_Admin::back(['view' => $list ? 'list' : 'lists', 'id' => $id, 'list_error' => $clean->get_error_code()]);
         }
         // Owners may change the description and the senders; who owns the
         // list, its kind and the statuses it allows are the bestuur's.

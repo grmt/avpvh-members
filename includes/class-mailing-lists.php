@@ -23,6 +23,8 @@ class AVPVH_Mailing_Lists {
     const STATUSES = ['active', 'inactive', 'visitor'];
     const NEWSLETTER_FLAG = 'nieuwsbrief';
     const PAGE = 'mailing_lists';
+    /** Stored as reply_to: replies are not wanted. */
+    const NOREPLY = 'noreply';
 
     /** Book-order columns (avpvh-bookkeeping) a list can draw from. */
     const BOOK_CHOICES = ['attend_presentation', 'keep_updated'];
@@ -77,7 +79,7 @@ class AVPVH_Mailing_Lists {
     /**
      * Cleans what the list form posted.
      *
-     * @return array{name: string, description: string, kind: string, owner_groups: string[], sender_groups: string[], statuses: string[]}|\WP_Error
+     * @return array{name: string, description: string, kind: string, owner_groups: string[], sender_groups: string[], statuses: string[], from_name: string, reply_to: string}|\WP_Error
      */
     public static function clean_list_data(array $data, array $known_groups): array|\WP_Error {
         $name = trim((string) ($data['name'] ?? ''));
@@ -89,6 +91,16 @@ class AVPVH_Mailing_Lists {
             array_map('strtolower', array_map('strval', (array) $value))
         ));
         $kind = in_array($data['kind'] ?? '', self::KINDS, true) ? $data['kind'] : 'practical';
+        // reply_mode: 'default' (info@), 'address' (reply_to) or 'noreply'.
+        $mode = (string) ($data['reply_mode'] ?? 'default');
+        $reply_to = match ($mode) {
+            'noreply' => self::NOREPLY,
+            'address' => trim((string) ($data['reply_to'] ?? '')),
+            default   => '',
+        };
+        if ($mode === 'address' && self::real_email($reply_to) === '') {
+            return new \WP_Error('reply_to', __('Antwoorden naar: vul een geldig e-mailadres in.', 'avpvh-members'));
+        }
         return [
             'name'          => mb_substr($name, 0, 100),
             'description'   => mb_substr(trim((string) ($data['description'] ?? '')), 0, 255),
@@ -96,6 +108,8 @@ class AVPVH_Mailing_Lists {
             'owner_groups'  => $groups($data['owner_groups'] ?? []),
             'sender_groups' => $groups($data['sender_groups'] ?? []),
             'statuses'      => array_values(array_intersect(self::STATUSES, array_map('strval', (array) ($data['statuses'] ?? [])))),
+            'from_name'     => mb_substr(trim(str_replace(["\r", "\n", '<', '>', '"'], '', (string) ($data['from_name'] ?? ''))), 0, 100),
+            'reply_to'      => mb_substr($reply_to, 0, 255),
         ];
     }
 
@@ -109,6 +123,8 @@ class AVPVH_Mailing_Lists {
             'owner_groups'  => wp_json_encode($clean['owner_groups']),
             'sender_groups' => wp_json_encode($clean['sender_groups']),
             'statuses'      => wp_json_encode($clean['statuses']),
+            'from_name'     => $clean['from_name'] ?? '',
+            'reply_to'      => $clean['reply_to'] ?? '',
         ];
         if ($id > 0) {
             $wpdb->update(self::lists_table(), $row, ['id' => $id]);

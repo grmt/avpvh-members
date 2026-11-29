@@ -78,20 +78,22 @@ class AVPVH_Mailing_Sender {
         if (!$mailing || $mailing->status !== 'sending') {
             return;
         }
-        $html = AVPVH_Mailing_Mail::render($mailing, AVPVH_Mailings::lists_of($mailing));
+        $lists = AVPVH_Mailings::lists_of($mailing);
+        $html = AVPVH_Mailing_Mail::render($mailing, $lists);
         $rows = $wpdb->get_results($wpdb->prepare(
             "SELECT id, email FROM {$wpdb->prefix}avm_mailing_recipients WHERE mailing_id = %d AND status = 'pending' ORDER BY id LIMIT %d",
             $mailing_id,
             self::BATCH_SIZE
         )) ?: [];
         foreach ($rows as $row) {
-            self::send_row($row, $mailing, $html);
+            self::send_row($row, $mailing, $html, $lists);
         }
         self::finish_or_continue($mailing_id);
     }
 
     /** Claims one recipient row, sends its mail and records the outcome. */
-    private static function send_row(object $row, object $mailing, string $html): void {
+    /** @param list<object> $lists */
+    private static function send_row(object $row, object $mailing, string $html, array $lists): void {
         global $wpdb;
         $table = AVPVH_Mailings::recipients_table();
         if (!$wpdb->update($table, ['status' => 'sending'], ['id' => (int) $row->id, 'status' => 'pending'])) {
@@ -104,7 +106,7 @@ class AVPVH_Mailing_Sender {
             }
         };
         add_action('wp_mail_failed', $capture);
-        $ok = AVPVH_Mailing_Mail::send((string) $row->email, $mailing, $html);
+        $ok = AVPVH_Mailing_Mail::send((string) $row->email, $mailing, $html, $lists);
         remove_action('wp_mail_failed', $capture);
         $wpdb->update($table, [
             'status'  => $ok ? 'sent' : 'failed',

@@ -56,6 +56,17 @@ check('mail: body, subject escaped, why you get it', str_contains($html, '<p>Tek
 check('practical mail: no newsletter unsubscribe line', !str_contains($html, 'Geen nieuwsbrief meer'));
 $html = AVPVH_Mailing_Mail::render((object) ['subject' => 'x', 'body' => ''], [AVPVH_Mailing_Lists::get_list($news)]);
 check('newsletter mail: how to stop it, with the profile link', str_contains($html, 'Geen nieuwsbrief meer ontvangen?') && str_contains($html, 'https://club.example.test/leden/profiel/'));
+// --- Sender name and replies ------------------------------------------------
+$plain = (object) ['from_name' => '', 'reply_to' => ''];
+$own = (object) ['from_name' => 'Werkgroep "Boek" <x>', 'reply_to' => 'boek@example.test'];
+$silent = (object) ['from_name' => '', 'reply_to' => AVPVH_Mailing_Lists::NOREPLY];
+check('defaults: club name and secretaris', AVPVH_Mailing_Mail::from_name([$plain]) === 'AV Philips van Horne' && AVPVH_Mailing_Mail::reply_to([$plain]) === 'info@avphilipsvanhorne.nl');
+check('a list of its own: its name (no header characters) and address', AVPVH_Mailing_Mail::from_name([$plain, $own]) === 'Werkgroep Boek x' && AVPVH_Mailing_Mail::reply_to([$plain, $own]) === 'boek@example.test');
+check('no replies: the noreply address, first list wins', AVPVH_Mailing_Mail::reply_to([$silent, $own]) === 'noreply@avphilipsvanhorne.nl');
+check('a broken reply setting falls back to the default', AVPVH_Mailing_Mail::reply_to([(object) ['reply_to' => 'geen adres']]) === 'info@avphilipsvanhorne.nl');
+$html = AVPVH_Mailing_Mail::render((object) ['subject' => 'x', 'body' => ''], [(object) ['name' => 'Stil', 'kind' => 'practical', 'reply_to' => AVPVH_Mailing_Lists::NOREPLY]]);
+check('no-reply mail says replies are not read', str_contains($html, 'Antwoorden op deze e-mail worden niet gelezen.'));
+check('other mails do not', !str_contains(AVPVH_Mailing_Mail::render((object) ['subject' => 'x', 'body' => ''], [(object) ['name' => 'x', 'kind' => 'practical', 'reply_to' => '']]), 'niet gelezen'));
 check('lists of a mailing skip deleted lists', count(AVPVH_Mailings::lists_of((object) ['list_ids' => [$news, 999]])) === 1);
 
 // --- Queueing: refusals --------------------------------------------------------
@@ -71,7 +82,9 @@ $mailing = AVPVH_Mailings::get_mailing($id);
 check('queue: recipients fixed and counted', $sent === 3 && (int) $mailing->recipient_count === 3 && (int) $mailing->sent_by === 1);
 check('first batch sent in the request: one mail per person, HTML', count($GLOBALS['test']['mails']) === 3
     && array_column($GLOBALS['test']['mails'], 'to') === ['bram@example.test', 'cor@example.test', 'anna@example.test']
-    && $GLOBALS['test']['mails'][0]['headers'] === ['Content-Type: text/html; charset=UTF-8']);
+    && $GLOBALS['test']['mails'][0]['headers'] === ['Content-Type: text/html; charset=UTF-8', 'Reply-To: info@avphilipsvanhorne.nl']
+    && $GLOBALS['test']['mails'][0]['from_name'] === 'AV Philips van Horne');
+check('the sender name filter is removed after each mail', apply_filters('wp_mail_from_name', 'WordPress') === 'WordPress');
 check('all sent: mailing marked sent', $mailing->status === 'sent' && $mailing->finished_at !== null && (int) $mailing->failed_count === 0);
 $rows = AVPVH_Mailings::get_recipients($id);
 check('each recipient row: sent with time and name', count($rows) === 3 && $rows[0]->status === 'sent' && $rows[0]->sent_at !== null && $rows[0]->last_name === 'Proef');

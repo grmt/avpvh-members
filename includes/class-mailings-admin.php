@@ -131,10 +131,12 @@ class AVPVH_Mailings_Admin {
         check_admin_referer('avpvh_mailing_test');
         $mailing = self::require_mailing(absint(wp_unslash($_POST['id'] ?? 0)));
         $to = self::test_address();
+        $lists = AVPVH_Mailings::lists_of($mailing);
         $ok = $to !== '' && AVPVH_Mailing_Mail::send(
             $to,
             (object) (['subject' => '[TEST] ' . $mailing->subject] + (array) $mailing),
-            AVPVH_Mailing_Mail::render($mailing, AVPVH_Mailings::lists_of($mailing))
+            AVPVH_Mailing_Mail::render($mailing, $lists),
+            $lists
         );
         self::back(['view' => 'mailing', 'id' => $mailing->id, $ok ? 'test_sent' : 'mailing_error' => $ok ? '1' : 'test']);
     }

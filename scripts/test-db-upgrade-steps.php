@@ -79,7 +79,7 @@ $before = static function (array $log, string $a, string $b): bool {
 
 $all = ['1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '2.0', '2.1', '2.2', '2.3', '2.4', '2.5', '2.6', '2.7', '2.8', '2.9',
     '2.10', '2.11', '2.12', '2.13', '2.14', '2.15', '2.16', '2.17', '2.18', '2.19', '2.21', '2.22', '2.23', '2.24', '2.25', '2.26',
-    '2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35'];
+    '2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36'];
 
 $log = upgrade_from('0', false);
 check('fresh install: straight to the schema version', $versions($log) === [AVPVH_DB::SCHEMA_VERSION] && !$has($log, 'ALTER TABLE'));
@@ -94,7 +94,7 @@ check('2.13: kenmerk exists, so location is not renamed', !$has($log, 'CHANGE lo
 check('2.14: camp tables renamed when present', $has($log, 'RENAME TABLE wp_avm_camps TO wp_avm_activities') && $has($log, 'share_activity_history'));
 check('2.15: verified_at exists, so no backfill', !$has($log, 'SET verified_at = created_at'));
 check('2.32: LLDAP settings removed', $has($log, 'delete_option avpvh_lldap_password'));
-check('2.35: mailing tables created', $has($log, 'CREATE TABLE wp_avm_mailing_lists') && $has($log, 'CREATE TABLE wp_avm_mailing_recipients'));
+check('2.35: mailing tables created', $has($log, 'from_name VARCHAR(100)') && $has($log, 'CREATE TABLE wp_avm_mailing_lists') && $has($log, 'CREATE TABLE wp_avm_mailing_recipients'));
 check('2.35: lists already there, none seeded', !$has($log, 'insert wp_avm_mailing_lists'));
 
 $log = upgrade_from('1.0', false);

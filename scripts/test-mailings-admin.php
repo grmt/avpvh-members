@@ -37,6 +37,7 @@ $url = post('handle_list_save', ['id' => 0, 'name' => 'Werkgroep', 'kind' => 'pr
 $new = (int) (preg_match('/id=(\d+)/', $url, $m) ? $m[1] : 0);
 check('the bestuur creates a list', str_contains($url, 'list_saved=1') && AVPVH_Mailing_Lists::get_list($new)->name === 'Werkgroep');
 check('a list without a name is refused', str_contains(post('handle_list_save', ['id' => 0, 'name' => '']), 'list_error=name'));
+check('an invalid reply address is refused', str_contains(post('handle_list_save', ['id' => 0, 'name' => 'x', 'reply_mode' => 'address', 'reply_to' => 'nee']), 'list_error=reply_to'));
 
 as_boek();
 post('handle_list_save', ['id' => $new, 'name' => 'Gekaapt', 'description' => 'Nieuwe omschrijving', 'kind' => 'newsletter', 'owner_groups' => ['leden'], 'sender_groups' => ['secretaris', 'boek'], 'statuses' => ['active']]);
@@ -143,6 +144,7 @@ check('the bestuur may use every list', str_contains($html, 'value="' . $news . 
 // --- List pages ---------------------------------------------------------------
 as_manager();
 $html = render_page(['view' => 'lists', 'list_saved' => '1']);
+check('create form: sender name and the three reply choices', str_contains($html, 'name="from_name"') && substr_count($html, 'name="reply_mode"') === 3);
 check('lists overview for the bestuur: all lists and the create form', str_contains($html, 'Nieuwsbrief') && str_contains($html, 'Werkgroep') && str_contains($html, 'Nieuwe verzendlijst'));
 AVPVH_Mailing_Lists::exclude($news, 5, 'dubbel');
 $html = render_page(['view' => 'list', 'id' => $news]);

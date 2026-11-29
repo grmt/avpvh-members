@@ -39,6 +39,27 @@ $hidden = static function (string $action, int $id, array $extra = []): void {
         echo '<input type="hidden" name="' . esc_attr($name) . '" value="' . esc_attr((string) $value) . '">';
     }
 };
+$sender_rows = static function (object $list): void {
+    $reply = (string) ($list->reply_to ?? '');
+    $mode = $reply === AVPVH_Mailing_Lists::NOREPLY ? 'noreply' : ($reply === '' ? 'default' : 'address');
+    ?>
+    <tr><th scope="row"><label for="avpvh-from-name-<?php echo (int) $list->id; ?>"><?php esc_html_e('Afzendernaam', 'avpvh-members'); ?></label></th>
+        <td><input type="text" id="avpvh-from-name-<?php echo (int) $list->id; ?>" name="from_name" class="regular-text" maxlength="100" value="<?php echo esc_attr((string) ($list->from_name ?? '')); ?>" placeholder="<?php echo esc_attr(AVPVH_Mailing_Mail::DEFAULT_FROM_NAME); ?>">
+            <p class="description"><?php esc_html_e('Leeg: de standaardnaam. Het verzendadres zelf blijft het e-mailaccount van de site.', 'avpvh-members'); ?></p></td></tr>
+    <tr><th scope="row"><?php esc_html_e('Antwoorden naar', 'avpvh-members'); ?></th><td>
+        <label style="display:block;"><input type="radio" name="reply_mode" value="default" <?php checked($mode, 'default'); ?>> <?php
+            /* translators: %s: default reply address */
+            echo esc_html(sprintf(__('standaard (%s)', 'avpvh-members'), AVPVH_Mailing_Mail::DEFAULT_REPLY_TO));
+        ?></label>
+        <label style="display:block;"><input type="radio" name="reply_mode" value="address" <?php checked($mode, 'address'); ?>> <?php esc_html_e('dit adres:', 'avpvh-members'); ?>
+            <input type="email" name="reply_to" class="regular-text" value="<?php echo esc_attr($mode === 'address' ? $reply : ''); ?>" aria-label="<?php esc_attr_e('Antwoordadres', 'avpvh-members'); ?>"></label>
+        <label style="display:block;"><input type="radio" name="reply_mode" value="noreply" <?php checked($mode, 'noreply'); ?>> <?php
+            /* translators: %s: no-reply address */
+            echo esc_html(sprintf(__('geen antwoorden (%s; de e-mail zegt dat antwoorden niet gelezen worden)', 'avpvh-members'), AVPVH_Mailing_Mail::NOREPLY_ADDRESS));
+        ?></label>
+    </td></tr>
+    <?php
+};
 $notices = [
     'list_saved'     => __('Verzendlijst opgeslagen.', 'avpvh-members'),
     'list_deleted'   => __('Verzendlijst verwijderd.', 'avpvh-members'),
@@ -48,7 +69,8 @@ $notices = [
     'included'       => __('Uitsluiting opgeheven.', 'avpvh-members'),
 ];
 $list_errors = [
-    'name'   => __('Geef de verzendlijst een naam.', 'avpvh-members'),
+    'name'     => __('Geef de verzendlijst een naam.', 'avpvh-members'),
+    'reply_to' => __('Antwoorden naar: vul een geldig e-mailadres in.', 'avpvh-members'),
     'source' => __('Die bron kon niet worden toegevoegd (leeg, onbekend of staat er al).', 'avpvh-members'),
 ];
 ?>
@@ -105,6 +127,7 @@ $list_errors = [
                         <tr><th scope="row"><?php esc_html_e('Eigenaars (mogen de lijst wijzigen)', 'avpvh-members'); ?></th><td><?php $group_boxes('owner_groups', $list->owner_groups); ?></td></tr>
                     <?php endif; ?>
                     <tr><th scope="row"><?php esc_html_e('Mogen versturen', 'avpvh-members'); ?></th><td><?php $group_boxes('sender_groups', $list->sender_groups); ?></td></tr>
+                    <?php $sender_rows($list); ?>
                     <?php if ($manager) : ?>
                         <tr><th scope="row"><?php esc_html_e('Alleen met status', 'avpvh-members'); ?></th><td>
                             <?php $status_boxes($list->statuses); ?>
@@ -339,6 +362,7 @@ $list_errors = [
                 </td></tr>
                 <tr><th scope="row"><?php esc_html_e('Eigenaars (mogen de lijst wijzigen)', 'avpvh-members'); ?></th><td><?php $group_boxes('owner_groups', ['bestuur']); ?></td></tr>
                 <tr><th scope="row"><?php esc_html_e('Mogen versturen', 'avpvh-members'); ?></th><td><?php $group_boxes('sender_groups', ['bestuur']); ?></td></tr>
+                <?php $sender_rows((object) ['id' => 0, 'from_name' => '', 'reply_to' => '']); ?>
                 <tr><th scope="row"><?php esc_html_e('Alleen met status', 'avpvh-members'); ?></th><td>
                     <?php $status_boxes([]); ?>
                     <p class="description"><?php esc_html_e('Niets aangevinkt: iedere status.', 'avpvh-members'); ?></p>

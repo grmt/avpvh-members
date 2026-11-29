@@ -6,7 +6,7 @@ require_once __DIR__ . '/class-db-migrations.php';
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.35';
+    const SCHEMA_VERSION = '2.36';
 
     /**
      * Table holding uid/email/display_name for JOINs: the plugin's cache of
@@ -319,6 +319,8 @@ class AVPVH_DB {
             owner_groups TEXT NOT NULL,
             sender_groups TEXT NOT NULL,
             statuses TEXT NOT NULL,
+            from_name VARCHAR(100) NOT NULL DEFAULT '',
+            reply_to VARCHAR(255) NOT NULL DEFAULT '',
             created_by BIGINT UNSIGNED NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -682,6 +684,9 @@ class AVPVH_DB {
                 self::install();
                 self::seed_mailing_lists();
             },
+            // Mailing lists: sender name and reply address per list (empty:
+            // "AV Philips van Horne" and info@, AVPVH_Mailing_Mail).
+            '2.36' => $install,
         ];
     }
 
