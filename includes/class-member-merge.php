@@ -469,7 +469,7 @@ class AVPVH_Member_Merge {
         }
         self::check($wpdb->update("{$wpdb->prefix}avm_members", $updates, ['id' => (int) $keep->id]), 'lidgegevens bijwerken');
         foreach ($updates as $column => $value) {
-            AVPVH_DB::log_member_change((int) $keep->id, $column, self::str($keep->$column), self::str($value));
+            AVPVH_DB::log_member_change((int) $keep->id, $column, self::str($keep->$column ?? null), self::str($value));
         }
     }
 
@@ -854,7 +854,7 @@ class AVPVH_Member_Merge {
             'emergency_contact' => self::emergency_display($member),
             default      => str_starts_with($field, 'share_')
                 ? ((int) $member->$field ? 'ja' : 'nee')
-                : self::str($member->$field),
+                : self::str($member->$field ?? null),
         };
     }
 
@@ -892,7 +892,7 @@ class AVPVH_Member_Merge {
             return $rank[$remove->status] > $rank[$keep->status] ? 'remove' : 'keep';
         }
         foreach (self::field_columns($field) as $column) {
-            if (!self::is_empty($keep->$column)) {
+            if (!self::is_empty($keep->$column ?? null)) {
                 return 'keep';
             }
         }
