@@ -1,7 +1,7 @@
 <?php
 defined('ABSPATH') || exit;
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- single-execution admin template (AVPVH_Mailings_Admin::render()); its variables are function-local in practice
-// phpcs:disable WordPress.Security.NonceVerification.Recommended -- view selection and notices from the query string only
+// phpcs:disable WordPress.Security.NonceVerification.Recommended -- the query string only picks the view, the mailing to show (rights checked by require_mailing()) and notices; nothing is changed
 
 $view = sanitize_key(wp_unslash($_GET['view'] ?? ''));
 $manager = AVPVH_Mailing_List_Rights::current_user_is_manager();

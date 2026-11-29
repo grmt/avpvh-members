@@ -180,7 +180,7 @@ class AVPVH_Admin {
             null, __('Deelname bewerken', 'avpvh-members'), __('Deelname bewerken', 'avpvh-members'), $activities_cap,
             'avpvh-activity-participation-detail', [$this, 'render_activity_participation_detail']
         );
-        $login_attempts_hook = add_submenu_page(
+        $login_attempts_hook = add_submenu_page( // NOSONAR -- add_submenu_page() returns the page hook (string|false); Sonar's stub says void
             'avpvh-members', __('Loginpogingen', 'avpvh-members'), __('Loginpogingen', 'avpvh-members'), $login_attempts_cap,
             'avpvh-login-attempts', [$this, 'render_login_attempts']
         );
