@@ -638,12 +638,13 @@ def test_register_reads_names_and_days_only(tmp_path):
     assert people[1]['nights'] == 0
     assert min(dates.values()) == date(2010, 7, 10)
     assert max(dates.values()) == date(2010, 7, 13)
-    assert people[0]['details'] == {'address': 'Proeflaan 1, 1234 AB Teststad',
-                                    'birth_date': '1970-01-02', 'birth_place': 'Teststad'}
-    assert people[1]['details'] == {'address': '', 'birth_date': '1980-03-04', 'birth_place': ''}
+    assert people[0]['details'] == {'address': 'Proeflaan 1, 1234 AB Teststad', 'birth_date': '1970-01-02',
+                                    'birth_place': 'Teststad', 'passport_name': 'Joris Pieter'}
+    assert people[1]['details'] == {'address': '', 'birth_date': '1980-03-04', 'birth_place': '',
+                                    'passport_name': 'Karel'}
     # Nothing from the ID or identity card columns comes along.
     flat = repr((dates, people))
-    for secret in ('999999990', 'XX1234567', 'Joris Pieter'):
+    for secret in ('999999990', 'XX1234567'):
         assert secret not in flat
 
 
@@ -658,6 +659,37 @@ def test_register_without_detail_columns_has_no_details(tmp_path):
     workbook.save(tmp_path / 'n.xlsx')
     _, people = camps.read_participants(*open_sheet(tmp_path / 'n.xlsx'), 2010)
     assert 'details' not in people[0]
+
+
+def test_register_surname_with_prefix_after_a_comma(tmp_path):
+    from datetime import datetime
+    assert camps.register_surname('Voorbeeld, van der') == 'van der Voorbeeld'
+    assert camps.register_surname('Fictief') == 'Fictief'
+    path = register_workbook(tmp_path / 's.xlsx', [
+        ['Proef, ter', 'Anna', 'Anna', '', '', None, datetime(2010, 7, 10), datetime(2010, 7, 11)],
+    ])
+    _, people = camps.read_participants(*open_sheet(path), 2010)
+    assert people[0]['name'] == 'Anna ter Proef'
+
+
+def test_register_passport_name_and_given_name_fallback(tmp_path, capsys):
+    from datetime import datetime
+    path = register_workbook(tmp_path / 'g.xlsx', [
+        # The usual way: official names in "Voornamen", the known name in "Voornaam".
+        ['Proef', 'Johanna Maria', 'Anna', '', '', None, datetime(2010, 7, 10), datetime(2010, 7, 11)],
+        # The other way round: the known name in "Voornamen".
+        ['Fictief, van', 'Bram', 'Abraham', '', '', None, datetime(2010, 7, 10), datetime(2010, 7, 11)],
+    ])
+    _, people = camps.read_participants(*open_sheet(path), 2010)
+    assert people[0]['details']['passport_name'] == 'Johanna Maria'
+    assert people[0]['alt_name'] == 'Johanna Proef'
+    assert people[1]['alt_name'] == 'Bram van Fictief'
+    assert people[1]['details']['passport_name'] == 'Bram'
+    cursor = FakeCursor(members=[(1, 'Bram', 'van', 'Fictief')])
+    counts = camps.import_participants(cursor, camps.MemberMatcher(cursor), tmp_path / '2010 Plaats' / 'r.xlsx',
+                                       None, people, True, None, None)
+    assert counts == (1, 1, 0)
+    assert 'recognised by the given names: Abraham van Fictief = Bram van Fictief' in capsys.readouterr().out
 
 
 def test_register_headings_and_errors(tmp_path):
@@ -730,5 +762,6 @@ def test_main_dry_run_writes_details_of_recognised_people_only(tmp_path, monkeyp
         'member_id': 1, 'name': 'Joop Fictief', 'camp': '2010 Plaats',
         'camp_start': '2010-07-10', 'camp_end': '2010-07-13',
         'address': 'Proeflaan 1, 1234 AB Teststad', 'birth_date': '1970-01-02', 'birth_place': 'Teststad',
+        'passport_name': 'Joris Pieter',
     }]}
     assert '999999990' not in out.read_text(encoding='utf-8')

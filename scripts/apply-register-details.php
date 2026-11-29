@@ -21,9 +21,10 @@
  * Delete the file afterwards: it holds personal data.
  *
  * Rules (what is already recorded always wins):
- * - Birth date and birthplace are filled in only when empty; a birth year
- *   alone is completed by a date in that year. A different value is
- *   reported, not overwritten. Changes go through the member audit log.
+ * - Birth date, birthplace and passport name are filled in only when
+ *   empty; a birth year alone is completed by a date in that year. A
+ *   different value is reported, not overwritten. Changes go through the
+ *   member audit log.
  * - The address is added as an old address, valid during the camp, unless
  *   it is already known (any period). When a recorded address with a known
  *   start date already covers the camp and differs, it is reported instead.
@@ -188,13 +189,15 @@ function avpvh_apply_register_details(array $people, bool $apply): array {
 function avpvh_register_birth(object $member, array $person, bool $apply): array {
     [$out, $data] = avpvh_register_birth_date($member, (string) ($person['birth_date'] ?? ''));
     [$place_out, $place_data] = avpvh_register_birth_place($member, trim((string) ($person['birth_place'] ?? '')));
-    $out = [...$out, ...$place_out];
-    $data += $place_data;
+    [$name_out, $name_data] = avpvh_register_passport_name($member, trim((string) ($person['passport_name'] ?? '')));
+    $out = [...$out, ...$place_out, ...$name_out];
+    $data += $place_data + $name_data;
     if ($data) {
         if ($apply) {
             AVPVH_DB::update_member_with_audit((int) $member->id, $data, array_fill(0, count($data), '%s'));
         }
-        $out[] = ['changed', ($apply ? 'ingevuld: ' : 'zou invullen: ') . implode(', ', array_keys($data)) . '.'];
+        $fields = array_diff(array_keys($data), ['birth_year']);
+        $out[] = ['changed', ($apply ? 'ingevuld: ' : 'zou invullen: ') . implode(', ', $fields) . '.'];
     }
     return $out;
 }
@@ -231,6 +234,26 @@ function avpvh_register_birth_place(object $member, string $place): array {
     return AVPVH_Address_Normalizer::fold($known) === AVPVH_Address_Normalizer::fold($place)
         ? [[['same', 'geboorteplaats klopt al.']], []]
         : [[['differ', "geboorteplaats verschilt: geregistreerd {$known}, register {$place}; niet gewijzigd."]], []];
+}
+
+/**
+ * The register's official given names, for "Naam in paspoort" (given
+ * names only, the surname is not part of it): filled when empty, a
+ * different recorded one is reported.
+ *
+ * @return array{0: list<array{0: string, 1: string}>, 1: array<string, string>}
+ */
+function avpvh_register_passport_name(object $member, string $name): array {
+    $known = trim((string) ($member->passport_name ?? ''));
+    if ($name === '') {
+        return [[], []];
+    }
+    if ($known === '') {
+        return [[], ['passport_name' => mb_substr($name, 0, 200)]];
+    }
+    return AVPVH_Address_Normalizer::fold($known) === AVPVH_Address_Normalizer::fold($name)
+        ? [[['same', 'paspoortnaam klopt al.']], []]
+        : [[['differ', "paspoortnaam verschilt: geregistreerd {$known}, register {$name}; niet gewijzigd."]], []];
 }
 
 /**

@@ -25,8 +25,11 @@ sheets.
 The 2010 camp only has the volunteer register for the authorities ("gegevens
 vrijwilligers"): one header row with "Naam", "Voornaam", "Begindatum" and
 "Einddatum", one person per row. Each night from the start date is "n", the
-end date "on". With --details-out, the "adres", "Geboortedatum" and
-"Geboorteplaats" columns of recognised people go to a local file for
+end date "on". Someone not found by "Voornaam" is tried by the first
+"Voornamen" too (some rows have the names the other way round). With
+--details-out, the "adres", "Geboortedatum" and
+"Geboorteplaats" columns of recognised people, and "Voornamen" as passport
+name (given names only, as the administration keeps it), go to a local file for
 scripts/apply-register-details.php. The register's national ID and identity
 card numbers, and its other columns, are never read. Pass that workbook as
 the source; a directory import does not pick it.
@@ -116,6 +119,9 @@ REGISTER_DETAIL_HEADERS = {
     'geboortedatum': 'birth_date',
     'geboorteplaats': 'birth_place',
 }
+# The official given names: a second chance to recognise someone whose
+# "Voornaam" is not the name they are known by, and their passport name.
+REGISTER_GIVEN_NAMES_HEADING = 'voornamen'
 REGISTER_HEADER_SEARCH_ROWS = 5
 
 DUTCH_MONTHS = {
@@ -765,6 +771,8 @@ def register_columns(sheet, workbook_type: str, row: int) -> dict[str, int]:
     for column in range(1, columns + 1):
         heading = register_heading(cell_text(sheet, workbook_type, row, column))
         field = REGISTER_HEADERS.get(heading) or REGISTER_DETAIL_HEADERS.get(heading)
+        if heading == REGISTER_GIVEN_NAMES_HEADING:
+            field = 'given_names'
         if field:
             found.setdefault(field, column)
     return found
@@ -801,7 +809,7 @@ def register_rows(workbook, sheet, workbook_type: str, header_row: int,
     rows, _ = sheet_size(sheet, workbook_type)
     for row in range(header_row + 1, rows + 1):
         first = cell_text(sheet, workbook_type, row, columns['first_name'])
-        last = cell_text(sheet, workbook_type, row, columns['last_name'])
+        last = register_surname(cell_text(sheet, workbook_type, row, columns['last_name']))
         start = register_date(cell_value(sheet, workbook_type, row, columns['start']), workbook_type, workbook)
         end = register_date(cell_value(sheet, workbook_type, row, columns['end']), workbook_type, workbook)
         if not (first or last) or start is None:
@@ -815,10 +823,21 @@ def register_rows(workbook, sheet, workbook_type: str, header_row: int,
             'notes': None,
             'diet': None,
         }
+        given = cell_text(sheet, workbook_type, row, columns['given_names']) if 'given_names' in columns else ''
+        if given and given.split()[0].casefold() != first.casefold():
+            person['alt_name'] = f'{given.split()[0]} {last}'.strip()
         details = register_details(workbook, sheet, workbook_type, row, columns)
+        if given:
+            details['passport_name'] = given
         if any(details.values()):
             person['details'] = details
         yield person
+
+
+def register_surname(value: str) -> str:
+    """"Horen, van" -> "van Horen": the register puts the tussenvoegsel after a comma."""
+    surname, _, prefix = value.partition(',')
+    return f'{prefix.strip()} {surname.strip()}'.strip()
 
 
 def register_days(start: date, end: date | None) -> dict[date, str]:
@@ -927,6 +946,12 @@ def import_participants(cursor, matcher: MemberMatcher, path: Path,
     for participant in participants:
         name = person_name(participant['name'])
         member_id, result = matcher.find(name)
+        if not member_id and participant.get('alt_name'):
+            member_id, alt_result = matcher.find(person_name(participant['alt_name']))
+            if member_id:
+                print(f'  recognised by the given names: {name} = {participant["alt_name"]}')
+            elif alt_result == 'ambiguous':
+                result = alt_result
         if not member_id:
             print(f'  {result.upper()}: {name}')
             unmatched += result == 'unmatched'

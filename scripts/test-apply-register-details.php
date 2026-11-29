@@ -99,7 +99,8 @@ $updates = [];
 foreach (AVPVH_DB::$updates as [$id, $data]) {
     $updates[$id] = $data;
 }
-check('empty birth date and birthplace filled', $updates[1] === ['birth_date' => '1975-05-06', 'birth_year' => null, 'birth_place' => 'Teststad']);
+check('empty birth date and birthplace filled', $updates[1] === ['birth_date' => '1975-05-06', 'birth_year' => null, 'birth_place' => 'Teststad']
+    && in_array('[0] member_id 1: ingevuld: birth_date, birth_place.', $done['lines'], true));
 check('a recorded birth date or birthplace wins, the difference reported', !isset($updates[2])
     && in_array('[1] member_id 2: geboortedatum verschilt: geregistreerd 1970-01-02, register 1970-01-03; niet gewijzigd.', $done['lines'], true)
     && in_array('[1] member_id 2: geboorteplaats verschilt: geregistreerd Oudplaats, register Anderplaats; niet gewijzigd.', $done['lines'], true));
@@ -121,6 +122,12 @@ check('unreadable address and unknown member are errors', in_array('[3] member_i
 check('the same birth date is not filled again', avpvh_register_birth((object) ['id' => 2, 'birth_date' => '1970-01-02'], ['birth_date' => '1970-01-02'], false) === [['same', 'geboortedatum klopt al.']]);
 check('no address in the register: nothing to do', avpvh_register_address((object) ['id' => 1], ['camp_start' => '2010-07-10'], true) === []);
 check('no birth details: nothing to do', avpvh_register_birth((object) ['id' => 1], [], true) === []);
+$before = count(AVPVH_DB::$updates);
+$out = avpvh_register_birth((object) ['id' => 5, 'passport_name' => ''], ['passport_name' => 'Anna Maria'], true);
+check('empty passport name filled from the register', AVPVH_DB::$updates[$before] === [5, ['passport_name' => 'Anna Maria']] && $out === [['changed', 'ingevuld: passport_name.']]);
+check('the same passport name is left alone', avpvh_register_birth((object) ['id' => 5, 'passport_name' => 'anna  maria'], ['passport_name' => 'Anna Maria'], false) === [['same', 'paspoortnaam klopt al.']]);
+check('a different passport name is reported, not changed', avpvh_register_birth((object) ['id' => 5, 'passport_name' => 'Anna'], ['passport_name' => 'Anna Maria'], false)
+    === [['differ', 'paspoortnaam verschilt: geregistreerd Anna, register Anna Maria; niet gewijzigd.']]);
 $missing = avpvh_register_address((object) ['id' => 1], ['address' => 'Fictieve Laan 12, 1234 AB Teststad'], false);
 check('without camp dates no address', $missing === [['errors', 'kampdatums ontbreken; adres niet toegevoegd.']]);
 
