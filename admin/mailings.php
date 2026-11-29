@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore -- only runs when the file is opened directly
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- single-execution admin template (AVPVH_Mailings_Admin::render()); its variables are function-local in practice
 // phpcs:disable WordPress.Security.NonceVerification.Recommended -- the query string only picks the view, the mailing to show (rights checked by require_mailing()) and notices; nothing is changed
 

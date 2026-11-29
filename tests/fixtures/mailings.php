@@ -226,7 +226,13 @@ final class Test_Mailings_Wpdb {
         return true;
     }
 
+    /** Tables where an update finds nothing, as if another process changed the row first. */
+    public array $refuse_updates = [];
+
     public function update(string $table, array $data, array $where) {
+        if (in_array($table, $this->refuse_updates, true)) {
+            return 0;
+        }
         $n = 0;
         foreach ($this->tables[$table] ?? [] as $id => $row) {
             if ($this->matches($row, $where)) {

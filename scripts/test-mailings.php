@@ -120,6 +120,24 @@ check('nothing pending any more: mailing sent', AVPVH_Mailings::get_mailing($id)
 AVPVH_Mailing_Sender::process_batch($id);
 check('a finished mailing is left alone', count($GLOBALS['test']['mails']) === 1);
 
+// Another run claims the row between reading the batch and sending it.
+test_reset();
+$boek = make_list('Boek', 'practical', ['boek'], ['boek'], [], []);
+$id = AVPVH_Mailings::save_draft(['subject' => 'Gelijktijdig', 'body' => '<p>x</p>', 'list_ids' => [$boek]]);
+$GLOBALS['wpdb']->update('wp_avm_mailings', ['status' => 'sending'], ['id' => $id]);
+$GLOBALS['wpdb']->insert('wp_avm_mailing_recipients', ['mailing_id' => $id, 'member_id' => 1, 'email' => 'p1@example.test', 'status' => 'pending']);
+$GLOBALS['wpdb']->refuse_updates = ['wp_avm_mailing_recipients'];
+AVPVH_Mailing_Sender::process_batch($id);
+check('a row claimed by another run in the meantime is skipped', $GLOBALS['test']['mails'] === []);
+
+// Another request sends the draft between reading and claiming it.
+test_reset();
+$boek = make_list('Boek', 'practical', ['boek'], ['boek'], [], [['member', 1]]);
+$id = AVPVH_Mailings::save_draft(['subject' => 'Dubbel', 'body' => '<p>x</p>', 'list_ids' => [$boek]]);
+$GLOBALS['wpdb']->refuse_updates = ['wp_avm_mailings'];
+$result = AVPVH_Mailing_Sender::queue($id);
+check('a draft claimed by another request is not queued twice', is_wp_error($result) && $result->get_error_code() === 'state' && $GLOBALS['test']['mails'] === []);
+
 test_reset();
 $boek = make_list('Boek', 'practical', ['boek'], ['boek'], [], []);
 $id = AVPVH_Mailings::save_draft(['subject' => 'Groot', 'body' => '<p>x</p>', 'list_ids' => [$boek]]);

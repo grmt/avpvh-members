@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore -- only runs when the file is opened directly
 
 /**
  * The sources of a mailing list (AVPVH_Mailing_Lists): who a directory

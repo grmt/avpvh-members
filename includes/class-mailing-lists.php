@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore -- only runs when the file is opened directly
 
 /**
  * Mailing lists (Verzendlijsten): a named selection of people from the

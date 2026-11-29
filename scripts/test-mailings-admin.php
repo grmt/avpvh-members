@@ -172,6 +172,25 @@ check('list page for an owner: change settings, no delete', str_contains($html, 
 as_member();
 check('an outsider cannot open a list', str_starts_with(render_page(['view' => 'list', 'id' => $boek]), 'die: Geen toegang'));
 
+// --- Notices, copies and sending addresses ------------------------------------
+as_boek();
+$html = render_page(['mailing_saved' => '1', 'deleted' => '1']);
+check('notices: draft saved and draft deleted', str_contains($html, 'Concept opgeslagen.') && str_contains($html, 'Concept verwijderd.'));
+$GLOBALS['wpdb']->update('wp_avm_mailings', ['failed_count' => 1, 'copies' => 'boek@example.test'], ['id' => $mailing_id]);
+$html = render_page([]);
+check('overview: no count for a draft, failures counted', str_contains($html, '<td>—</td>') && str_contains($html, '(1 mislukt)'));
+$html = render_page(['view' => 'mailing', 'id' => $mailing_id]);
+check('sent mailing: where the copy went', str_contains($html, 'Kopie naar:') && str_contains($html, 'boek@example.test'));
+$copy_list = make_list('Boekgroep', 'practical', ['boek'], ['boek'], [], [['member', 1]], 1, 'boek@example.test');
+$copy_draft = AVPVH_Mailings::save_draft(['subject' => 'Met kopie', 'body' => '<p>x</p>', 'list_ids' => [$copy_list]]);
+$html = render_page(['view' => 'mailing', 'id' => $copy_draft]);
+check('draft: where the copy will go', str_contains($html, 'Kopie gaat naar:') && str_contains($html, 'boek@example.test'));
+$GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['boek@example.test' => 'b']];
+$html = render_page(['view' => 'list', 'id' => $copy_list, 'list_error' => 'name']);
+check('list page: the sending addresses FluentSMTP has, and the error', str_contains($html, '<option value="boek@example.test"') && str_contains($html, 'notice-error'));
+$empty = make_list('Leeg', 'practical', ['boek'], ['boek'], [], []);
+check('a list without sources says so', str_contains(render_page(['view' => 'list', 'id' => $empty]), 'Nog geen bronnen.'));
+
 // --- Menu -------------------------------------------------------------------------
 function add_submenu_page($parent, $title, $menu, $cap, $slug, $callback) {
     if ($parent === null) {
@@ -190,5 +209,12 @@ as_member();
 AVPVH_Mailings_Admin::register_menu();
 check('menu item hidden for others', $GLOBALS['test']['menu'] === ['avpvh-mailings', 'manage_options']);
 check('known groups come from the directory', AVPVH_Mailing_Lists_Admin::known_groups() === AVPVH_Directory::PVH_GROUPS);
+
+// --- A fresh start: nothing yet -------------------------------------------------
+test_reset();
+as_manager();
+check('no mailings yet', str_contains(render_page([]), 'Nog geen mailings.'));
+check('no list to send to yet', str_contains(render_page(['view' => 'edit']), 'nog geen verzendlijst'));
+check('no lists yet', str_contains(render_page(['view' => 'lists']), 'Nog geen verzendlijsten.'));
 
 finish_tests('Mailings admin');

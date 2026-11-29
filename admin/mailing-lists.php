@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore -- only runs when the file is opened directly
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- single-execution admin template (AVPVH_Mailings_Admin::render()); its variables are function-local in practice
 // phpcs:disable WordPress.Security.NonceVerification.Recommended -- the query string only picks the view, the list to show (rights checked by require_list()), a name search and notices; nothing is changed
 
@@ -45,7 +45,7 @@ $sender_rows = static function (object $list): void {
     ?>
     <tr><th scope="row"><label for="avpvh-from-name-<?php echo (int) $list->id; ?>"><?php esc_html_e('Afzendernaam', 'avpvh-members'); ?></label></th>
         <td><input type="text" id="avpvh-from-name-<?php echo (int) $list->id; ?>" name="from_name" class="regular-text" maxlength="100" value="<?php echo esc_attr((string) ($list->from_name ?? '')); ?>" placeholder="<?php echo esc_attr(AVPVH_Mailing_Mail::DEFAULT_FROM_NAME); ?>">
-            <p class="description"><?php esc_html_e('Leeg: de standaardnaam. Het verzendadres zelf blijft het e-mailaccount van de site.', 'avpvh-members'); ?></p></td></tr>
+            <p class="description"><?php esc_html_e('Leeg: de standaardnaam.', 'avpvh-members'); ?></p></td></tr>
     <tr><th scope="row"><label for="avpvh-from-email-<?php echo (int) $list->id; ?>"><?php esc_html_e('Verzendadres', 'avpvh-members'); ?></label></th><td>
         <select id="avpvh-from-email-<?php echo (int) $list->id; ?>" name="from_email">
             <option value=""><?php esc_html_e('automatisch: het antwoordadres als de site daarvandaan kan versturen, anders het standaardadres', 'avpvh-members'); ?></option>

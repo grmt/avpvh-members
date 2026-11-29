@@ -180,7 +180,7 @@ class AVPVH_Admin {
             null, __('Deelname bewerken', 'avpvh-members'), __('Deelname bewerken', 'avpvh-members'), $activities_cap,
             'avpvh-activity-participation-detail', [$this, 'render_activity_participation_detail']
         );
-        $login_attempts_hook = add_submenu_page( // NOSONAR -- add_submenu_page() returns the page hook (string|false); Sonar's stub says void
+        $login_attempts_hook = add_submenu_page(
             'avpvh-members', __('Loginpogingen', 'avpvh-members'), __('Loginpogingen', 'avpvh-members'), $login_attempts_cap,
             'avpvh-login-attempts', [$this, 'render_login_attempts']
         );
@@ -761,14 +761,6 @@ class AVPVH_Admin {
         exit;
     }
 
-    /**
-     * Sends individually (not one big BCC) so nobody sees the rest of the
-     * recipient list, to every active member with the 'nieuwsbrief' flag —
-     * see AVPVH_DB's "Member flags" section and
-     * AVPVH_Newsletter_Consent for the self-service opt-in checkbox.
-     * No send history/log is kept — this is intentionally a thin, direct
-     * "send it now" tool, not a mailing campaign manager.
-     */
     public function handle_update_address(): void {
         check_admin_referer('avpvh_update_address');
         if (!$this->can_manage_members()) {
