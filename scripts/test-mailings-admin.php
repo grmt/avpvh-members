@@ -23,11 +23,8 @@ function post(string $method, array $post): string {
 test_reset();
 AVPVH_Mailings_Admin::init();
 check('every handler is registered', isset($GLOBALS['test']['actions']['admin_post_avpvh_mailing_send'], $GLOBALS['test']['actions']['admin_post_avpvh_mailing_list_exclude']));
-check('menu and old-page redirect are registered', isset($GLOBALS['test']['actions']['admin_menu'], $GLOBALS['test']['actions']['admin_init']));
-$_GET = ['page' => 'avpvh-newsletter'];
+check('the menu is registered', isset($GLOBALS['test']['actions']['admin_menu']));
 check('the old Nieuwsbrief page leads to Mailings', run_handler([AVPVH_Mailings_Admin::class, 'redirect_old_page']) === AVPVH_Mailings_Admin::url());
-$_GET = ['page' => 'avpvh-members'];
-check('other pages are not redirected', run_handler([AVPVH_Mailings_Admin::class, 'redirect_old_page']) === '');
 
 $news = make_list('Nieuwsbrief', 'newsletter', ['bestuur'], ['secretaris'], ['active'], [['status', 'active']]);
 $boek = make_list('Boek', 'practical', ['boek'], ['boek'], [], [['activity', 30]]);
@@ -172,10 +169,19 @@ as_member();
 check('an outsider cannot open a list', str_starts_with(render_page(['view' => 'list', 'id' => $boek]), 'die: Geen toegang'));
 
 // --- Menu -------------------------------------------------------------------------
-function add_submenu_page($parent, $title, $menu, $cap, $slug, $callback) { $GLOBALS['test']['menu'] = [$slug, $cap]; }
+function add_submenu_page($parent, $title, $menu, $cap, $slug, $callback) {
+    if ($parent === null) {
+        $GLOBALS['test']['hidden'] = $slug;
+        return 'admin_page_' . $slug;
+    }
+    $GLOBALS['test']['menu'] = [$slug, $cap];
+    return 'avpvh_page_' . $slug;
+}
 as_boek();
 AVPVH_Mailings_Admin::register_menu();
 check('menu item for a sender', $GLOBALS['test']['menu'] === ['avpvh-mailings', 'read']);
+check('the old page is a hidden page that redirects', $GLOBALS['test']['hidden'] === 'avpvh-newsletter'
+    && ($GLOBALS['test']['actions']['load-admin_page_avpvh-newsletter'][0] ?? null) === [AVPVH_Mailings_Admin::class, 'redirect_old_page']);
 as_member();
 AVPVH_Mailings_Admin::register_menu();
 check('menu item hidden for others', $GLOBALS['test']['menu'] === ['avpvh-mailings', 'manage_options']);

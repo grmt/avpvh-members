@@ -13,7 +13,6 @@ class AVPVH_Mailings_Admin {
 
     public static function init(): void {
         add_action('admin_menu', [self::class, 'register_menu'], 20);
-        add_action('admin_init', [self::class, 'redirect_old_page']);
         AVPVH_Mailing_Lists_Admin::init();
         foreach ([
             'avpvh_mailing_save'          => 'handle_save',
@@ -26,6 +25,11 @@ class AVPVH_Mailings_Admin {
     }
 
     public static function register_menu(): void {
+        // The old Nieuwsbrief page's address leads to Mailings.
+        $old = add_submenu_page(null, __('Mailings', 'avpvh-members'), '', 'read', 'avpvh-newsletter', '__return_null');
+        if ($old) {
+            add_action('load-' . $old, [self::class, 'redirect_old_page']);
+        }
         add_submenu_page(
             'avpvh-members', __('Mailings', 'avpvh-members'), __('Mailings', 'avpvh-members'),
             AVPVH_Mailing_List_Rights::current_user_has_access() ? 'read' : 'manage_options',
@@ -35,10 +39,8 @@ class AVPVH_Mailings_Admin {
 
     /** The old Nieuwsbrief page's address leads to Mailings. */
     public static function redirect_old_page(): void {
-        if (($_GET['page'] ?? '') === 'avpvh-newsletter') { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a redirect, no state change
-            wp_safe_redirect(self::url());
-            exit;
-        }
+        wp_safe_redirect(self::url());
+        exit;
     }
 
     public static function url(array $args = []): string {
@@ -88,9 +90,6 @@ class AVPVH_Mailings_Admin {
         return $email;
     }
 
-    public static function id_from_post(string $key = 'id'): int {
-        return absint(wp_unslash($_POST[$key] ?? 0)); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- every caller checks the nonce first
-    }
 
     public static function back(array $args): void {
         wp_safe_redirect(self::url($args));
@@ -105,7 +104,7 @@ class AVPVH_Mailings_Admin {
         if (!AVPVH_Mailing_List_Rights::current_user_has_access()) {
             wp_die(esc_html__('Geen toegang.', 'avpvh-members'), '', ['response' => 403]);
         }
-        $id = self::id_from_post();
+        $id = absint(wp_unslash($_POST['id'] ?? 0));
         if ($id) {
             self::require_mailing($id);
         }
@@ -130,7 +129,7 @@ class AVPVH_Mailings_Admin {
 
     public static function handle_test(): void {
         check_admin_referer('avpvh_mailing_test');
-        $mailing = self::require_mailing(self::id_from_post());
+        $mailing = self::require_mailing(absint(wp_unslash($_POST['id'] ?? 0)));
         $to = self::test_address();
         $ok = $to !== '' && AVPVH_Mailing_Mail::send(
             $to,
@@ -142,7 +141,7 @@ class AVPVH_Mailings_Admin {
 
     public static function handle_send(): void {
         check_admin_referer('avpvh_mailing_send');
-        $mailing = self::require_mailing(self::id_from_post());
+        $mailing = self::require_mailing(absint(wp_unslash($_POST['id'] ?? 0)));
         $sendable = self::sendable_list_ids();
         if (!$mailing->list_ids || array_diff($mailing->list_ids, $sendable)) {
             wp_die(esc_html__('Je mag niet naar al deze verzendlijsten versturen.', 'avpvh-members'), '', ['response' => 403]);
@@ -155,7 +154,7 @@ class AVPVH_Mailings_Admin {
 
     public static function handle_delete(): void {
         check_admin_referer('avpvh_mailing_delete');
-        $mailing = self::require_mailing(self::id_from_post());
+        $mailing = self::require_mailing(absint(wp_unslash($_POST['id'] ?? 0)));
         AVPVH_Mailings::delete_draft($mailing->id);
         self::back(['deleted' => '1']);
     }

@@ -40,9 +40,8 @@ class AVPVH_Mailing_List_Sources {
         if (!$uids) {
             return [];
         }
-        $placeholders = implode(',', array_fill(0, count($uids), '%s'));
         return array_map('intval', $wpdb->get_col($wpdb->prepare(
-            "SELECT id FROM {$wpdb->prefix}avm_members WHERE LOWER(lldap_user_id) IN ($placeholders) ORDER BY last_name, first_name", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only
+            "SELECT id FROM {$wpdb->prefix}avm_members WHERE LOWER(lldap_user_id) IN (" . implode(',', array_fill(0, count($uids), '%s')) . ') ORDER BY last_name, first_name',
             $uids
         )) ?: []);
     }
@@ -89,9 +88,10 @@ class AVPVH_Mailing_List_Sources {
         if (!in_array($choice, AVPVH_Mailing_Lists::BOOK_CHOICES, true) || !self::book_orders_available()) {
             return [];
         }
-        return array_map('intval', $wpdb->get_col(
-            "SELECT DISTINCT member_id FROM {$wpdb->prefix}avb_orders WHERE {$choice} = 1 AND member_id IS NOT NULL ORDER BY member_id" // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $choice is one of BOOK_CHOICES
-        ) ?: []);
+        return array_map('intval', $wpdb->get_col($wpdb->prepare(
+            "SELECT DISTINCT member_id FROM {$wpdb->prefix}avb_orders WHERE %i = 1 AND member_id IS NOT NULL ORDER BY member_id",
+            $choice
+        )) ?: []);
     }
 
     /** @return array<string, string> */

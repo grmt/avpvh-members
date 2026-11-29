@@ -182,9 +182,13 @@ final class Test_Mailings_Wpdb {
         if (count($args) === 1 && is_array($args[0])) {
             $args = $args[0];
         }
-        return preg_replace_callback('/%[ds]/', static function (array $m) use (&$args): string {
+        return preg_replace_callback('/%[dsi]/', static function (array $m) use (&$args): string {
             $value = array_shift($args);
-            return $m[0] === '%d' ? (string) (int) $value : "'" . addslashes((string) $value) . "'";
+            return match ($m[0]) {
+                '%d'    => (string) (int) $value,
+                '%i'    => '`' . str_replace('`', '', (string) $value) . '`',
+                default => "'" . addslashes((string) $value) . "'",
+            };
         }, $sql);
     }
 
@@ -298,7 +302,7 @@ final class Test_Mailings_Wpdb {
         if (preg_match('/avm_activity_participation p.*activity_id = (\d+)/s', $sql, $m)) {
             return array_map(static fn($r) => (string) $r['member_id'], $this->rows('wp_avm_activity_participation', ['activity_id' => $m[1]]));
         }
-        if (preg_match('/FROM wp_avb_orders WHERE (\w+) = 1/', $sql, $m)) {
+        if (preg_match('/FROM wp_avb_orders WHERE `(\w+)` = 1/', $sql, $m)) {
             $ids = array_filter(array_map(static fn($r) => $r[$m[1]] ? $r['member_id'] : null, $this->tables['wp_avb_orders']));
             return array_values(array_unique(array_map('strval', $ids)));
         }

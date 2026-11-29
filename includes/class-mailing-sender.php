@@ -79,9 +79,8 @@ class AVPVH_Mailing_Sender {
             return;
         }
         $html = AVPVH_Mailing_Mail::render($mailing, AVPVH_Mailings::lists_of($mailing));
-        $table = AVPVH_Mailings::recipients_table();
         $rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT id, email FROM {$table} WHERE mailing_id = %d AND status = 'pending' ORDER BY id LIMIT %d",
+            "SELECT id, email FROM {$wpdb->prefix}avm_mailing_recipients WHERE mailing_id = %d AND status = 'pending' ORDER BY id LIMIT %d",
             $mailing_id,
             self::BATCH_SIZE
         )) ?: [];
@@ -117,9 +116,8 @@ class AVPVH_Mailing_Sender {
     /** Marks the mailing sent when nothing is pending, otherwise schedules the next batch. */
     private static function finish_or_continue(int $mailing_id): void {
         global $wpdb;
-        $table = AVPVH_Mailings::recipients_table();
         $counts = $wpdb->get_results($wpdb->prepare(
-            "SELECT status, COUNT(*) AS n FROM {$table} WHERE mailing_id = %d GROUP BY status",
+            "SELECT status, COUNT(*) AS n FROM {$wpdb->prefix}avm_mailing_recipients WHERE mailing_id = %d GROUP BY status",
             $mailing_id
         )) ?: [];
         $by_status = [];

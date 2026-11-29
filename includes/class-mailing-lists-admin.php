@@ -41,7 +41,7 @@ class AVPVH_Mailing_Lists_Admin {
 
     public static function handle_list_save(): void {
         check_admin_referer('avpvh_mailing_list_save');
-        $id = AVPVH_Mailings_Admin::id_from_post();
+        $id = absint(wp_unslash($_POST['id'] ?? 0));
         $manager = AVPVH_Mailing_List_Rights::current_user_is_manager();
         $list = $id ? self::require_list($id, 'own') : null;
         if (!$list && !$manager) {
@@ -68,13 +68,13 @@ class AVPVH_Mailing_Lists_Admin {
         if (!AVPVH_Mailing_List_Rights::current_user_is_manager()) {
             wp_die(esc_html__('Alleen het bestuur verwijdert verzendlijsten.', 'avpvh-members'), '', ['response' => 403]);
         }
-        AVPVH_Mailing_Lists::delete_list(AVPVH_Mailings_Admin::id_from_post());
+        AVPVH_Mailing_Lists::delete_list(absint(wp_unslash($_POST['id'] ?? 0)));
         AVPVH_Mailings_Admin::back(['view' => 'lists', 'list_deleted' => '1']);
     }
 
     public static function handle_list_source(): void {
         check_admin_referer('avpvh_mailing_list_source');
-        $list = self::require_list(AVPVH_Mailings_Admin::id_from_post(), 'own');
+        $list = self::require_list(absint(wp_unslash($_POST['id'] ?? 0)), 'own');
         $type = sanitize_key(wp_unslash($_POST['source_type'] ?? ''));
         $value = sanitize_text_field(wp_unslash($_POST['source_value_' . $type] ?? ($_POST['source_value'] ?? '')));
         $added = AVPVH_Mailing_Lists::add_source($list->id, $type, $value);
@@ -83,22 +83,22 @@ class AVPVH_Mailing_Lists_Admin {
 
     public static function handle_list_unsource(): void {
         check_admin_referer('avpvh_mailing_list_unsource');
-        $list = self::require_list(AVPVH_Mailings_Admin::id_from_post(), 'own');
-        AVPVH_Mailing_Lists::remove_source($list->id, AVPVH_Mailings_Admin::id_from_post('source_id'));
+        $list = self::require_list(absint(wp_unslash($_POST['id'] ?? 0)), 'own');
+        AVPVH_Mailing_Lists::remove_source($list->id, absint(wp_unslash($_POST['source_id'] ?? 0)));
         AVPVH_Mailings_Admin::back(['view' => 'list', 'id' => $list->id, 'source_removed' => '1']);
     }
 
     public static function handle_list_exclude(): void {
         check_admin_referer('avpvh_mailing_list_exclude');
-        $list = self::require_list(AVPVH_Mailings_Admin::id_from_post(), 'own');
-        AVPVH_Mailing_Lists::exclude($list->id, AVPVH_Mailings_Admin::id_from_post('member_id'), sanitize_text_field(wp_unslash($_POST['reason'] ?? '')));
+        $list = self::require_list(absint(wp_unslash($_POST['id'] ?? 0)), 'own');
+        AVPVH_Mailing_Lists::exclude($list->id, absint(wp_unslash($_POST['member_id'] ?? 0)), sanitize_text_field(wp_unslash($_POST['reason'] ?? '')));
         AVPVH_Mailings_Admin::back(['view' => 'list', 'id' => $list->id, 'excluded' => '1']);
     }
 
     public static function handle_list_include(): void {
         check_admin_referer('avpvh_mailing_list_include');
-        $list = self::require_list(AVPVH_Mailings_Admin::id_from_post(), 'own');
-        AVPVH_Mailing_Lists::unexclude($list->id, AVPVH_Mailings_Admin::id_from_post('member_id'));
+        $list = self::require_list(absint(wp_unslash($_POST['id'] ?? 0)), 'own');
+        AVPVH_Mailing_Lists::unexclude($list->id, absint(wp_unslash($_POST['member_id'] ?? 0)));
         AVPVH_Mailings_Admin::back(['view' => 'list', 'id' => $list->id, 'included' => '1']);
     }
 }

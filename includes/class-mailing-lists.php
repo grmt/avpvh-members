@@ -23,7 +23,6 @@ class AVPVH_Mailing_Lists {
     const STATUSES = ['active', 'inactive', 'visitor'];
     const NEWSLETTER_FLAG = 'nieuwsbrief';
     const PAGE = 'mailing_lists';
-    const SELECT_ALL = 'SELECT * FROM ';
 
     /** Book-order columns (avpvh-bookkeeping) a list can draw from. */
     const BOOK_CHOICES = ['attend_presentation', 'keep_updated'];
@@ -56,13 +55,13 @@ class AVPVH_Mailing_Lists {
     /** @return list<object> every list, by name, with decoded group and status arrays */
     public static function get_lists(): array {
         global $wpdb;
-        $rows = $wpdb->get_results(self::SELECT_ALL . self::lists_table() . ' ORDER BY name') ?: []; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed table name
+        $rows = $wpdb->get_results("SELECT * FROM {$wpdb->prefix}avm_mailing_lists ORDER BY name") ?: [];
         return array_map([self::class, 'decode'], $rows);
     }
 
     public static function get_list(int $id): ?object {
         global $wpdb;
-        $row = $wpdb->get_row($wpdb->prepare(self::SELECT_ALL . self::lists_table() . ' WHERE id = %d', $id)); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed table name
+        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->prefix}avm_mailing_lists WHERE id = %d", $id));
         return $row ? self::decode($row) : null;
     }
 
@@ -130,7 +129,7 @@ class AVPVH_Mailing_Lists {
     public static function get_sources(int $list_id): array {
         global $wpdb;
         return $wpdb->get_results($wpdb->prepare(
-            self::SELECT_ALL . self::sources_table() . ' WHERE list_id = %d ORDER BY source_type, id', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed table name
+            "SELECT * FROM {$wpdb->prefix}avm_mailing_list_sources WHERE list_id = %d ORDER BY source_type, id",
             $list_id
         )) ?: [];
     }
@@ -164,7 +163,7 @@ class AVPVH_Mailing_Lists {
     public static function get_exclusions(int $list_id): array {
         global $wpdb;
         $rows = $wpdb->get_results($wpdb->prepare(
-            self::SELECT_ALL . self::exclusions_table() . ' WHERE list_id = %d', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed table name
+            "SELECT * FROM {$wpdb->prefix}avm_mailing_list_exclusions WHERE list_id = %d",
             $list_id
         )) ?: [];
         $by_member = [];

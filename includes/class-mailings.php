@@ -25,14 +25,14 @@ class AVPVH_Mailings {
 
     public static function get_mailing(int $id): ?object {
         global $wpdb;
-        $row = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . self::table() . ' WHERE id = %d', $id)); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed table name
+        $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->prefix}avm_mailings WHERE id = %d", $id));
         return $row ? self::decode($row) : null;
     }
 
     /** @return list<object> newest first */
     public static function get_mailings(): array {
         global $wpdb;
-        $rows = $wpdb->get_results('SELECT * FROM ' . self::table() . ' ORDER BY COALESCE(sent_at, updated_at) DESC, id DESC') ?: []; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed table name
+        $rows = $wpdb->get_results("SELECT * FROM {$wpdb->prefix}avm_mailings ORDER BY COALESCE(sent_at, updated_at) DESC, id DESC") ?: [];
         return array_map([self::class, 'decode'], $rows);
     }
 
@@ -144,9 +144,8 @@ class AVPVH_Mailings {
     /** @return list<object> recipient rows with the member's name, by name */
     public static function get_recipients(int $mailing_id): array {
         global $wpdb;
-        $recipients = self::recipients_table();
         return $wpdb->get_results($wpdb->prepare(
-            "SELECT r.*, m.first_name, m.suffix, m.last_name FROM {$recipients} r
+            "SELECT r.*, m.first_name, m.suffix, m.last_name FROM {$wpdb->prefix}avm_mailing_recipients r
              LEFT JOIN {$wpdb->prefix}avm_members m ON m.id = r.member_id
              WHERE r.mailing_id = %d ORDER BY m.last_name, m.first_name, r.id",
             $mailing_id
