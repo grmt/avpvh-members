@@ -196,7 +196,8 @@ function avpvh_register_birth(object $member, array $person, bool $apply): array
         if ($apply) {
             AVPVH_DB::update_member_with_audit((int) $member->id, $data, array_fill(0, count($data), '%s'));
         }
-        $out[] = ['changed', ($apply ? 'ingevuld: ' : 'zou invullen: ') . implode(', ', array_keys($data)) . '.'];
+        $fields = array_diff(array_keys($data), ['birth_year']);
+        $out[] = ['changed', ($apply ? 'ingevuld: ' : 'zou invullen: ') . implode(', ', $fields) . '.'];
     }
     return $out;
 }
@@ -236,8 +237,9 @@ function avpvh_register_birth_place(object $member, string $place): array {
 }
 
 /**
- * The register's official given names with the surname, for "Naam in
- * paspoort": filled when empty, a different recorded one is reported.
+ * The register's official given names, for "Naam in paspoort" (given
+ * names only, the surname is not part of it): filled when empty, a
+ * different recorded one is reported.
  *
  * @return array{0: list<array{0: string, 1: string}>, 1: array<string, string>}
  */

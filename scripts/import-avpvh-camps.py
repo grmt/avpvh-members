@@ -28,8 +28,8 @@ vrijwilligers"): one header row with "Naam", "Voornaam", "Begindatum" and
 end date "on". Someone not found by "Voornaam" is tried by the first
 "Voornamen" too (some rows have the names the other way round). With
 --details-out, the "adres", "Geboortedatum" and
-"Geboorteplaats" columns of recognised people, and "Voornamen" with the
-surname as passport name, go to a local file for
+"Geboorteplaats" columns of recognised people, and "Voornamen" as passport
+name (given names only, as the administration keeps it), go to a local file for
 scripts/apply-register-details.php. The register's national ID and identity
 card numbers, and its other columns, are never read. Pass that workbook as
 the source; a directory import does not pick it.
@@ -828,7 +828,7 @@ def register_rows(workbook, sheet, workbook_type: str, header_row: int,
             person['alt_name'] = f'{given.split()[0]} {last}'.strip()
         details = register_details(workbook, sheet, workbook_type, row, columns)
         if given:
-            details['passport_name'] = f'{given} {last}'.strip()
+            details['passport_name'] = given
         if any(details.values()):
             person['details'] = details
         yield person
