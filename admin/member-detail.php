@@ -49,6 +49,11 @@ $name_aliases = AVPVH_DB::get_name_aliases($member_id);
 $alias_error  = sanitize_key(wp_unslash($_GET['alias_error'] ?? ''));
 $alias_notice = !empty($_GET['alias_saved']) || !empty($_GET['alias_deleted']) || $alias_error !== '';
 $today        = current_time('Y-m-d');
+// Ended addresses only with "Ledenbeheer: oude adressen" (Paginarechten).
+$may_see_history = AVPVH_Roles::can_view_address_history();
+$visible_addresses = AVPVH_Roles::visible_addresses($addresses, $today);
+$hidden_old_addresses = count($addresses) - count($visible_addresses);
+$addresses = $visible_addresses;
 $current_address_count = count(array_filter(
     $addresses,
     static fn(object $a): bool => (!$a->valid_from || $a->valid_from <= $today) && (!$a->valid_until || $a->valid_until >= $today)
@@ -234,6 +239,7 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
                 <?php endif; ?>
             </td>
         </tr>
+        <tr><th><?php esc_html_e('Geboorteplaats', 'avpvh-members'); ?></th><td><?php echo esc_html(($member->birth_place ?? '') !== '' ? $member->birth_place : '—'); ?></td></tr>
         <tr>
             <th><?php esc_html_e('Overleden', 'avpvh-members'); ?></th>
             <td>
@@ -489,7 +495,10 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
     </details>
 
     <details class="avpvh-detail-section" name="avpvh-detail-section">
-    <summary><h2><?php esc_html_e('Adreshistorie', 'avpvh-members'); ?></h2></summary>
+    <summary><h2><?php echo $may_see_history ? esc_html__('Adreshistorie', 'avpvh-members') : esc_html__('Adres', 'avpvh-members'); ?></h2></summary>
+    <?php if ($hidden_old_addresses) : ?>
+        <p class="description"><?php echo esc_html(sprintf(/* translators: %d: number of addresses */ _n('%d oud adres is alleen zichtbaar voor wie oude adressen mag zien (Paginarechten).', '%d oude adressen zijn alleen zichtbaar voor wie oude adressen mag zien (Paginarechten).', $hidden_old_addresses, 'avpvh-members'), $hidden_old_addresses)); ?></p>
+    <?php endif; ?>
     <?php if ($current_address_count > 1) : ?>
         <div class="notice notice-warning inline"><p><?php echo esc_html(sprintf(/* translators: %d: number of addresses */ __('Dit lid heeft %d adressen die vandaag allemaal geldig zijn. Zet bij de oude een einddatum of verwijder dubbele rijen.', 'avpvh-members'), $current_address_count)); ?></p></div>
     <?php endif; ?>

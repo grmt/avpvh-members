@@ -73,7 +73,12 @@ final class AVPVH_DB extends Test_Empty_Stub {
     public static function get_member_identities($id) { return [(object) ['id' => 11, 'provider' => 'email', 'email' => 'fixture@example.invalid', 'verified_at' => '2026-01-01', 'is_primary' => 0]]; }
     public static function can_delete_identity($identities, $id) { return true; }
     public static function get_name_aliases($id) { return [(object) ['id' => 12, 'first_name' => 'Fictief', 'last_name' => 'Alias', 'conflicts' => [], 'alias_type' => 'historical', 'valid_from' => null, 'valid_until' => null, 'source' => 'Fixture', 'note' => 'Fixture']]; }
-    public static function get_addresses($id) { return [(object) ['id' => 13, 'street' => 'Fictieve Straat', 'house_number' => '1', 'house_number_addition' => '', 'postal_code' => '1234 AB', 'city' => 'Teststad', 'country' => 'Nederland', 'valid_from' => '2026-01-01', 'valid_until' => null, 'member_entered' => 1]]; }
+    public static function get_addresses($id) {
+        return [
+            (object) ['id' => 13, 'street' => 'Fictieve Straat', 'house_number' => '1', 'house_number_addition' => '', 'postal_code' => '1234 AB', 'city' => 'Teststad', 'country' => 'Nederland', 'valid_from' => '2026-01-01', 'valid_until' => null, 'member_entered' => 1],
+            (object) ['id' => 16, 'street' => 'Oude Proefweg', 'house_number' => '9', 'house_number_addition' => '', 'postal_code' => '9999 ZZ', 'city' => 'Vroegerstad', 'country' => 'Nederland', 'valid_from' => '2009-01-01', 'valid_until' => '2010-07-13', 'member_entered' => 0],
+        ];
+    }
     public static function get_all_flags() { return [(object) ['id' => 14, 'slug' => 'nieuwsbrief', 'label' => 'Fictief "kenmerk"', 'affects_fees' => 0, 'sets_inactive' => 0]]; }
     public static function suggest_membership_years($id) { return null; }
 }
@@ -89,6 +94,10 @@ final class AVPVH_Roles extends Test_Empty_Stub {
     public static function get_role_holders($role, $delegated = true) { return [AVPVH_DB::$member]; }
     public static function get_active_delegations() { return [(object) ['id' => 15, 'role' => 'secretaris', 'delegated_to_member_id' => 7, 'delegated_by_member_id' => 0, 'ends_at' => null, 'created_at' => '2026-01-01']]; }
     public static function can_merge_members() { return true; }
+    public static bool $history = true;
+    public static function can_view_address_history() { return self::$history; }
+    public static function address_is_old($a, $today) { return !empty($a->valid_until) && (string) $a->valid_until < $today; }
+    public static function visible_addresses($addresses, $today) { return $addresses; }
     public static function get_status_labels() { return ['active' => 'Lid', 'inactive' => 'Ex-lid', 'visitor' => 'Bezoeker']; }
     public static function get_status_label($s) { return self::get_status_labels()[$s] ?? $s; }
 }
@@ -117,7 +126,7 @@ require_once AVPVH_PLUGIN_DIR . 'includes/class-admin.php';
 AVPVH_DB::$member = (object) [
     'id' => '7', 'first_name' => 'Alfa', 'suffix' => '', 'last_name' => 'Voorbeeld', 'status' => 'active',
     'lldap_user_id' => 'alfa.voorbeeld', 'email' => 'alfa@example.test', 'passport_name' => '', 'initials' => '',
-    'phone' => '', 'mobile' => '', 'birth_date' => null, 'birth_year' => null, 'death_date' => null, 'is_student' => 0,
+    'phone' => '', 'mobile' => '', 'birth_date' => null, 'birth_year' => null, 'birth_place' => 'Geboortedorp', 'death_date' => null, 'is_student' => 0,
     'joined_year' => null, 'left_year' => null, 'archive_access' => 0,
 ];
 
@@ -133,6 +142,9 @@ ob_start();
 $admin->render_member_detail();
 $html = (string) ob_get_clean();
 preg_match_all('~<label[^>]*>\s*<input type="checkbox" name="groups\[\]" value="([a-z-]+)"([^>]*)>~', $html, $boxes, PREG_SET_ORDER);
+check('Ledendetail: birthplace shown', str_contains($html, 'Geboorteplaats') && str_contains($html, 'Geboortedorp'));
+check('Ledendetail: with Oude adressen the whole history', str_contains($html, 'Adreshistorie') && str_contains($html, 'Oude Proefweg'));
+
 $box = [];
 foreach ($boxes as [, $group, $attrs]) {
     $box[$group] = trim($attrs);

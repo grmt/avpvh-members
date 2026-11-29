@@ -637,6 +637,7 @@ class AVPVH_Member_Profile_Form {
 
         if ($is_admin) {
             [$fields['birth_date'], $fields['birth_year']] = self::parse_birth_date(sanitize_text_field($data['birth_date'] ?? ''));
+            $fields['birth_place'] = mb_substr(sanitize_text_field($data['birth_place'] ?? ''), 0, 100);
             $fields['is_student'] = !empty($data['is_student']) ? 1 : 0;
         }
 

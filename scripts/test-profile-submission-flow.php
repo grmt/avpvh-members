@@ -125,19 +125,21 @@ ini_set('error_log', $log);
 try {
     reset_profile();
     $_POST['birth_date'] = '2000-01-01';
+    $_POST['birth_place'] = 'Eigen invoer';
     $exit = profile_action([$form, 'handle_save_profile']);
     check('own profile saves sanitized data to the correct member', $exit->kind === 'success' && $GLOBALS['writes'][0]['id'] === 10 && $GLOBALS['writes'][0]['data']['first_name'] === 'Fictief');
-    check('passport and initials are normalized without accepting admin-only fields', $GLOBALS['writes'][0]['data']['passport_name'] === 'Fictief Voorbeeld' && $GLOBALS['writes'][0]['data']['initials'] === 'F.V.' && !array_key_exists('birth_date', $GLOBALS['writes'][0]['data']));
+    check('passport and initials are normalized without accepting admin-only fields', $GLOBALS['writes'][0]['data']['passport_name'] === 'Fictief Voorbeeld' && $GLOBALS['writes'][0]['data']['initials'] === 'F.V.' && !array_key_exists('birth_date', $GLOBALS['writes'][0]['data']) && !array_key_exists('birth_place', $GLOBALS['writes'][0]['data']));
     check('self-entered address stays pending confirmation', $GLOBALS['addresses'][0]['id'] === 10 && $GLOBALS['addresses'][0]['member_entered']);
     check('profile name is synchronized through the directory boundary', $GLOBALS['directory_writes'] === [['uid' => 'fixture.10', 'fields' => ['display_name' => 'Fictief Voorbeeld']]]);
     check('own locale is stored and remembered', $GLOBALS['meta'][101]['locale'] === 'en_GB' && $GLOBALS['remembered_locale'] === 'en_GB');
 
     reset_profile();
     $GLOBALS['officer'] = true;
-    $_POST += ['birth_date' => '2010', 'is_student' => 1];
+    $_POST += ['birth_date' => '2010', 'is_student' => 1, 'birth_place' => '  <b>Fictiefdorp</b> '];
     $_POST['member_id'] = 30;
     $exit = profile_action([$form, 'handle_save_profile']);
     check('2FA member administrator saves birth year and student status for the target', $exit->kind === 'success' && $GLOBALS['writes'][0]['id'] === 30 && $GLOBALS['writes'][0]['data']['birth_year'] === 2010 && $GLOBALS['writes'][0]['data']['birth_date'] === null && $GLOBALS['writes'][0]['data']['is_student'] === 1);
+    check('2FA member administrator saves the birthplace, cleaned', $GLOBALS['writes'][0]['data']['birth_place'] === 'Fictiefdorp');
     check('target locale and confirmed address are written to the target only', $GLOBALS['meta'][121]['locale'] === 'en_GB' && $GLOBALS['remembered_locale'] === null && !$GLOBALS['addresses'][0]['member_entered']);
 
     foreach ([false, true] as $two_factor) {

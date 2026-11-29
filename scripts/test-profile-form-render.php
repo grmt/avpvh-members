@@ -143,7 +143,7 @@ if (!getenv('AVPVH_PROFILE_TEST_CLASS')) {
 }
 
 AVPVH_DB::$members = [
-    1 => member(1, 'Alfa', 'Voorbeeld', ['wp_user_id' => 101, 'user_id' => 'alfa', 'email' => 'alfa@example.test', 'emergency_member_id' => 3, 'birth_year' => 1980, 'is_student' => 1]),
+    1 => member(1, 'Alfa', 'Voorbeeld', ['wp_user_id' => 101, 'user_id' => 'alfa', 'email' => 'alfa@example.test', 'emergency_member_id' => 3, 'birth_year' => 1980, 'birth_place' => 'Fictiefdorp', 'is_student' => 1]),
     2 => member(2, 'Bram', 'Voorbeeld', ['suffix' => 'van', 'wp_user_id' => 102]),
     3 => member(3, 'Cor', 'Voorbeeld', ['birth_date' => '1950-02-03', 'email' => 'cor@avpvh.local', 'emergency_member_id' => 2, 'directory_consent' => 'declined']),
     4 => member(4, 'Dina', 'Elders', ['wp_user_id' => 104]),
@@ -191,6 +191,7 @@ check('own profile: self-service identities, consent, newsletter, blogging, audi
 check('own profile: no admin-only fields or notes', $lacks($h, 'name="birth_date"', 'Beheerder bewerkt', 'avpvh-admin-emails', 'Je bewerkt het profiel van'));
 check('own profile: initials warning, emergency member chosen, locale from user meta', $has($h, 'A.B.', 'value="3"  selected', 'value="en_GB"  selected'));
 check('own profile: no membership request for an active member', $lacks($h, 'Lidmaatschap aanvragen'));
+check('own profile: own birth year and birthplace, read-only', $has($h, 'Geboortedatum en -plaats', '1980, Fictiefdorp') && $lacks($h, 'name="birth_place"'));
 
 $h = render([], ['identity_error' => 'limit', 'consent_saved' => '1']);
 check('own profile: notices', $has($h, 'maximaal drie', 'Je voorkeuren zijn opgeslagen.'));
@@ -200,6 +201,7 @@ check('household edit: note, request button, consent, no blogging', $has($h, 'Je
 
 $h = render([], ['member_id' => '3']);
 check('family elsewhere: editable', $has($h, 'Je bewerkt het profiel van', 'id="avpvh-profile-form"'));
+check('family elsewhere: no birth date or birthplace', $lacks($h, '1950-02-03', 'Geboortedatum en -plaats'));
 
 $h = render([], ['member_id' => '4']);
 check('extended family: request-only page', $has($h, 'Je kunt hier een verzoek sturen aan', 'Inlog-e-mailadres verifiëren') && $lacks($h, 'avpvh-profile-form"', 'avpvh-summary-card'));
@@ -213,6 +215,7 @@ check('admin edit: no self-service sections', $lacks($h, 'Zichtbaarheid in leden
 
 $h = render(['user' => 900, 'admin' => true], ['member_id' => '1']);
 check('admin edit: birth year when no date', $has($h, 'value="1980"', 'alfa@example.test'));
+check('admin edit: birthplace field', $has($h, 'name="birth_place"', 'value="Fictiefdorp"') && $lacks($h, 'Geboortedatum en -plaats'));
 
 $h = render(['user' => 105]);
 check('visitor: membership request, Bezoeker badge, three identities so no add', $has($h, 'Lidmaatschap aanvragen', 'Bezoeker', 'Gebruiker') && $lacks($h, 'Voeg een e-mailadres toe en verifieer het'));

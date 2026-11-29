@@ -102,6 +102,25 @@ check('penningmeester: standaard niet samenvoegen', !AVPVH_Roles::can_merge_memb
 as_user(['it-beheer']);
 check('IT-beheerder: standaard niet samenvoegen', !AVPVH_Roles::can_merge_members());
 
+// Oude adressen: secretaris and IT; the penningmeester sees the current address only.
+as_user(['secretaris']);
+check('secretaris: oude adressen', AVPVH_Roles::can_view_address_history());
+as_user(['it-beheer']);
+check('IT-beheerder: oude adressen', AVPVH_Roles::can_view_address_history());
+as_user(['penningmeester']);
+check('penningmeester: geen oude adressen', !AVPVH_Roles::can_view_address_history());
+as_user(['leden']);
+check('gewoon lid: geen oude adressen', !AVPVH_Roles::can_view_address_history());
+$today = '2026-11-29';
+$rows = [(object) ['id' => 1, 'valid_until' => '2010-07-13'], (object) ['id' => 2, 'valid_until' => null], (object) ['id' => 3, 'valid_until' => '2030-01-01']];
+as_user(['penningmeester']);
+check('penningmeester: alleen lopende en toekomstige adressen', array_column(AVPVH_Roles::visible_addresses($rows, $today), 'id') === [2, 3]);
+as_user(['secretaris']);
+check('secretaris: alle adressen', array_column(AVPVH_Roles::visible_addresses($rows, $today), 'id') === [1, 2, 3]);
+check('een beeindigd adres is oud', AVPVH_Roles::address_is_old((object) ['valid_until' => '2010-07-13'], $today));
+check('een lopend of toekomstig adres is niet oud', !AVPVH_Roles::address_is_old((object) ['valid_until' => null], $today)
+    && !AVPVH_Roles::address_is_old((object) ['valid_until' => $today], $today) && !AVPVH_Roles::address_is_old((object) [], $today));
+
 // Saving overrides the defaults; unknown roles and pages are dropped.
 AVPVH_Roles::save_page_permissions([
     'members'        => ['voorzitter', 'hacker'],
@@ -109,10 +128,21 @@ AVPVH_Roles::save_page_permissions([
     'bogus_page'     => ['secretaris'],
     'merge_members'  => ['penningmeester'],
 ]);
+$saved_without_history = $test_option;
+as_user(['penningmeester']);
+check('samenvoegen zonder oude adressen: niet toegestaan', !AVPVH_Roles::can_merge_members());
+AVPVH_Roles::save_page_permissions([
+    'members'         => ['voorzitter', 'hacker'],
+    'login_attempts'  => ['bestuur'],
+    'bogus_page'      => ['secretaris'],
+    'merge_members'   => ['penningmeester'],
+    'address_history' => ['penningmeester'],
+]);
 check('onbekende rol/pagina niet opgeslagen', $test_option === [
     'members' => ['voorzitter'], 'activities' => [], 'mailing_lists' => [], 'login_attempts' => ['bestuur'], 'dmarc' => [],
-    'email_log' => [], 'merge_members' => ['penningmeester'],
+    'email_log' => [], 'merge_members' => ['penningmeester'], 'address_history' => ['penningmeester'],
 ]);
+check('oude adressen niet toegekend: leeg opgeslagen', $saved_without_history['address_history'] === []);
 as_user(['penningmeester']);
 check('penningmeester: samenvoegen na toekennen', AVPVH_Roles::can_merge_members() && AVPVH_Roles::current_user_needs_wp_admin());
 as_user(['voorzitter']);

@@ -880,6 +880,22 @@ foreach (['handle_update_address', 'handle_confirm_address', 'handle_delete_addr
         }
     }
 }
+// An ended address is changed only with "Ledenbeheer: oude adressen":
+// the secretaris may, the penningmeester (Ledenbeheer without it) may not.
+foreach ([['secretaris', true], ['penningmeester', false]] as [$role, $allowed]) {
+    $GLOBALS['test_groups']['voorz.test'] = ['leden', $role];
+    AVPVH_Directory::forget_groups('voorz.test');
+    foreach (['handle_update_address', 'handle_confirm_address', 'handle_delete_address'] as $handler) {
+        $GLOBALS['test_db_writes'] = [];
+        $GLOBALS['test_address_rows'] = [(object) (['id' => 101, 'member_id' => 20, 'member_entered' => 1, 'valid_from' => '2009-01-01', 'valid_until' => '2010-07-13'] + (array) $address)];
+        $_POST = ['id' => 101, 'member_id' => 20, 'valid_from' => '2009-01-01', 'valid_until' => '2010-07-14'];
+        $result = null;
+        try { $admin->$handler(); } catch (Test_Exit $e) { $result = $e; }
+        check("$handler: ended address, $role", $allowed
+            ? $result?->kind === 'redirect' && count($GLOBALS['test_db_writes']) === 1
+            : $result?->status === 403 && !$GLOBALS['test_db_writes']);
+    }
+}
 wp_set_current_user(1);
 AVPVH_Roles::require_address_household_admin(20, $address);
 check('WordPress administrator may administer household addresses', true);
