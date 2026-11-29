@@ -78,6 +78,45 @@ class AVPVH_Mailing_Mail {
         return self::DEFAULT_FROM_NAME;
     }
 
+    /**
+     * Where the copy of a mailing goes: per list that keeps one (on by
+     * default), its reply address, or the default one for a list that
+     * wants no replies. Each address once.
+     *
+     * @param list<object> $lists
+     * @return string[]
+     */
+    public static function copy_addresses(array $lists): array {
+        $addresses = [];
+        foreach ($lists as $list) {
+            if ((int) ($list->group_copy ?? 1)) {
+                $address = self::reply_to([$list]);
+                $addresses[] = $address === self::NOREPLY_ADDRESS ? self::DEFAULT_REPLY_TO : $address;
+            }
+        }
+        return array_values(array_unique($addresses));
+    }
+
+    /**
+     * The copy for the group: the same mail, with a line on top saying
+     * which lists it went to, how many people and who sent it when.
+     *
+     * @param list<object> $lists
+     */
+    public static function render_copy(object $mailing, array $lists, int $count, string $sender): string {
+        $note = sprintf(
+            /* translators: 1: list names, 2: number of people, 3: sender, 4: date and time */
+            esc_html__('Kopie van de mailing aan %1$s (%2$s ontvangers), verstuurd door %3$s op %4$s.', 'avpvh-members'),
+            esc_html(implode(', ', array_map(static fn(object $l): string => '“' . $l->name . '”', $lists))),
+            esc_html((string) $count),
+            esc_html($sender),
+            esc_html((string) current_time('mysql'))
+        );
+        $copy = clone $mailing;
+        $copy->body = '<p style="padding:8px 12px;background:#f0f6fc;border-left:4px solid #2271b1;font-size:13px;">' . $note . '</p>' . $mailing->body;
+        return self::render($copy, $lists);
+    }
+
     /** @param list<object> $lists the first list with its own setting wins */
     public static function reply_to(array $lists): string {
         foreach ($lists as $list) {

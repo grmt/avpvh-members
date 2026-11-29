@@ -130,6 +130,11 @@ $list_names = static function (object $mailing): string {
         <?php if ($mailing->sent_at) : ?>
             · <strong><?php esc_html_e('Verzonden:', 'avpvh-members'); ?></strong> <?php echo esc_html(mysql2date('j F Y H:i', $mailing->sent_at)); ?>
             <?php esc_html_e('door', 'avpvh-members'); ?> <?php echo esc_html($user_name($mailing->sent_by)); ?>
+            <?php if (!empty($mailing->copies)) : ?>
+                · <strong><?php esc_html_e('Kopie naar:', 'avpvh-members'); ?></strong> <?php echo esc_html($mailing->copies); ?>
+            <?php endif; ?>
+        <?php elseif ($lists && AVPVH_Mailing_Mail::copy_addresses($lists)) : ?>
+            · <strong><?php esc_html_e('Kopie gaat naar:', 'avpvh-members'); ?></strong> <?php echo esc_html(implode(', ', AVPVH_Mailing_Mail::copy_addresses($lists))); ?>
         <?php endif; ?>
     </p>
 

@@ -6,7 +6,7 @@ require_once __DIR__ . '/class-db-migrations.php';
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.36';
+    const SCHEMA_VERSION = '2.37';
 
     /**
      * Table holding uid/email/display_name for JOINs: the plugin's cache of
@@ -321,6 +321,7 @@ class AVPVH_DB {
             statuses TEXT NOT NULL,
             from_name VARCHAR(100) NOT NULL DEFAULT '',
             reply_to VARCHAR(255) NOT NULL DEFAULT '',
+            group_copy TINYINT(1) UNSIGNED NOT NULL DEFAULT 1,
             created_by BIGINT UNSIGNED NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -354,6 +355,7 @@ class AVPVH_DB {
             status ENUM('draft','sending','sent') NOT NULL DEFAULT 'draft',
             recipient_count INT UNSIGNED NOT NULL DEFAULT 0,
             failed_count INT UNSIGNED NOT NULL DEFAULT 0,
+            copies VARCHAR(255) NOT NULL DEFAULT '',
             created_by BIGINT UNSIGNED NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -432,16 +434,32 @@ class AVPVH_DB {
             ['Boekpresentatie: aanwezig', 'Wie bij het bestellen van het jubileumboek aangaf bij de presentatie te willen zijn.', 'practical', ['boek'], ['boek'], [], [['book_order', 'attend_presentation']]],
             ['Jubileumboek: op de hoogte', 'Wie bij het bestellen van het jubileumboek op de hoogte gehouden wil worden.', 'practical', ['boek'], ['boek'], [], [['book_order', 'keep_updated']]],
         ];
+        $book_reply_to = 'boek@avphilipsvanhorne.nl';
         foreach ($lists as [$name, $description, $kind, $owners, $senders, $statuses, $sources]) {
             $wpdb->insert($table, [
                 'name' => $name, 'description' => $description, 'kind' => $kind,
                 'owner_groups' => wp_json_encode($owners), 'sender_groups' => wp_json_encode($senders), 'statuses' => wp_json_encode($statuses),
+                'reply_to' => $sources[0][0] === 'book_order' ? $book_reply_to : '',
             ]);
             $list_id = (int) $wpdb->insert_id;
             foreach ($sources as [$type, $value]) {
                 $wpdb->insert("{$wpdb->prefix}avm_mailing_list_sources", ['list_id' => $list_id, 'source_type' => $type, 'source_value' => $value]);
             }
         }
+    }
+
+    /**
+     * 2.37: lists drawn from book orders that still use the default reply
+     * address get boek@ (the seeded book lists on sites that had 2.35).
+     */
+    private static function book_lists_reply_to_boek(): void {
+        global $wpdb;
+        $wpdb->query(
+            "UPDATE {$wpdb->prefix}avm_mailing_lists l
+             SET l.reply_to = 'boek@avphilipsvanhorne.nl'
+             WHERE l.reply_to = ''
+               AND EXISTS (SELECT 1 FROM {$wpdb->prefix}avm_mailing_list_sources s WHERE s.list_id = l.id AND s.source_type = 'book_order')"
+        );
     }
 
     /** The relationship labels and their inverses (idempotent). */
@@ -687,6 +705,12 @@ class AVPVH_DB {
             // Mailing lists: sender name and reply address per list (empty:
             // "AV Philips van Horne" and info@, AVPVH_Mailing_Mail).
             '2.36' => $install,
+            // One copy per mailing to the list's group (on by default), and
+            // the book lists' replies and copies to boek@.
+            '2.37' => static function (): void {
+                self::install();
+                self::book_lists_reply_to_boek();
+            },
         ];
     }
 

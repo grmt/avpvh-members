@@ -58,6 +58,10 @@ $sender_rows = static function (object $list): void {
             echo esc_html(sprintf(__('geen antwoorden (%s; de e-mail zegt dat antwoorden niet gelezen worden)', 'avpvh-members'), AVPVH_Mailing_Mail::NOREPLY_ADDRESS));
         ?></label>
     </td></tr>
+    <tr><th scope="row"><?php esc_html_e('Kopie naar de groep', 'avpvh-members'); ?></th><td>
+        <input type="hidden" name="group_copy" value="0">
+        <label><input type="checkbox" name="group_copy" value="1" <?php checked((int) ($list->group_copy ?? 1), 1); ?>> <?php esc_html_e('Stuur per mailing één kopie naar het antwoordadres (bij geen antwoorden: naar het standaardadres), zodat die mailbox laat zien wat er is verstuurd.', 'avpvh-members'); ?></label>
+    </td></tr>
     <?php
 };
 $notices = [
@@ -100,6 +104,10 @@ $list_errors = [
         <?php echo esc_html($kind_labels[$list->kind] ?? $list->kind); ?>.
         <?php esc_html_e('Eigenaars:', 'avpvh-members'); ?> <?php echo esc_html($list->owner_groups ? implode(', ', $list->owner_groups) : __('alleen het bestuur', 'avpvh-members')); ?>.
         <?php esc_html_e('Mag versturen:', 'avpvh-members'); ?> <?php echo esc_html($list->sender_groups ? implode(', ', $list->sender_groups) : '—'); ?>.
+        <?php esc_html_e('Afzender:', 'avpvh-members'); ?> <?php echo esc_html(AVPVH_Mailing_Mail::from_name([$list])); ?>,
+        <?php esc_html_e('antwoorden naar', 'avpvh-members'); ?> <?php echo esc_html(AVPVH_Mailing_Mail::reply_to([$list])); ?><?php
+        $copy_to = AVPVH_Mailing_Mail::copy_addresses([$list]);
+        echo esc_html($copy_to ? ', ' . __('kopie naar', 'avpvh-members') . ' ' . implode(', ', $copy_to) : ', ' . __('geen kopie', 'avpvh-members')); ?>.
         <?php if ($list->statuses) : ?>
             <?php esc_html_e('Alleen:', 'avpvh-members'); ?> <?php echo esc_html(implode(', ', array_map(static fn($s) => AVPVH_Roles::STATUS_LABELS[$s] ?? $s, $list->statuses))); ?>.
         <?php endif; ?>

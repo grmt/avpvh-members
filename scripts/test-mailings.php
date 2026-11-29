@@ -136,6 +136,27 @@ $GLOBALS['test']['scheduled'] = [];
 AVPVH_Mailing_Sender::resume_unfinished();
 check('resume sends the rest when the cron event went missing', count($GLOBALS['test']['mails']) === AVPVH_Mailing_Sender::BATCH_SIZE + 5
     && AVPVH_Mailings::get_mailing($id)->status === 'sent');
+// --- One copy per mailing for the group --------------------------------------
+test_reset();
+$news = make_list('Nieuwsbrief', 'newsletter', ['bestuur'], ['secretaris'], ['active'], [['status', 'active']], 1, AVPVH_Mailing_Lists::NOREPLY);
+$boek = make_list('Boek', 'practical', ['boek'], ['boek'], [], [['activity', 30]], 1, 'boek@example.test');
+$stil = make_list('Stil', 'practical', ['boek'], ['boek'], [], [['member', 1]], 0);
+check('copy addresses: reply address, default for no replies, none when switched off', AVPVH_Mailing_Mail::copy_addresses(array_map([AVPVH_Mailing_Lists::class, 'get_list'], [$news, $boek, $stil]))
+    === ['info@avphilipsvanhorne.nl', 'boek@example.test']);
+check('a list without the setting keeps a copy', AVPVH_Mailing_Mail::copy_addresses([(object) ['reply_to' => '']]) === ['info@avphilipsvanhorne.nl']);
+$id = AVPVH_Mailings::save_draft(['subject' => 'Boekdag', 'body' => '<p>Kom!</p>', 'list_ids' => [$boek, $stil]]);
+AVPVH_Mailing_Sender::queue($id);
+$copies = array_values(array_filter($GLOBALS['test']['mails'], static fn($m) => str_starts_with($m['subject'], '[Kopie]')));
+check('one copy per mailing, not per recipient, to the group', count($copies) === 1 && $copies[0]['to'] === 'boek@example.test' && $copies[0]['subject'] === '[Kopie] Boekdag');
+check('the copy says which lists, how many and who sent it', str_contains($copies[0]['body'], 'Kopie van de mailing aan “Boek”, “Stil” (3 ontvangers), verstuurd door Anna Voorbeeld')
+    && str_contains($copies[0]['body'], '<p>Kom!</p>'));
+check('recipients still get the mail without the note', count($GLOBALS['test']['mails']) === 4 && !str_contains($GLOBALS['test']['mails'][1]['body'], 'Kopie van de mailing'));
+check('the copy addresses are kept on the mailing', AVPVH_Mailings::get_mailing($id)->copies === 'boek@example.test');
+$GLOBALS['test']['mails'] = [];
+$id = AVPVH_Mailings::save_draft(['subject' => 'Stil', 'body' => '<p>x</p>', 'list_ids' => [$stil]]);
+AVPVH_Mailing_Sender::queue($id);
+check('copy switched off: only the recipient', count($GLOBALS['test']['mails']) === 1 && AVPVH_Mailings::get_mailing($id)->copies === '');
+
 check('progress treats sending as not done', AVPVH_Mailings::progress([(object) ['status' => 'sending'], (object) ['status' => 'failed']]) === ['sent' => 0, 'failed' => 1, 'pending' => 1]);
 
 finish_tests('Mailing');

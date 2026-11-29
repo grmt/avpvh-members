@@ -82,7 +82,7 @@ function apply_filters($hook, $value, ...$args) {
 }
 function add_filter($hook, $callback, $priority = 10, $args = 1) { add_action($hook, $callback, $priority, $args); }
 function remove_filter($hook, $callback, $priority = 10) { remove_action($hook, $callback); }
-function wp_get_current_user() { return (object) ['user_email' => $GLOBALS['test']['user_email']]; }
+function wp_get_current_user() { return (object) ['user_email' => $GLOBALS['test']['user_email'], 'display_name' => 'Anna Voorbeeld']; }
 function avpvh_get_member_by_wp_user($id) { return $GLOBALS['test']['member']; }
 function add_action($hook, $callback, $priority = 10, $args = 1) { $GLOBALS['test']['actions'][$hook][] = $callback; }
 function remove_action($hook, $callback) {
@@ -203,7 +203,7 @@ final class Test_Mailings_Wpdb {
         'wp_avm_mailing_lists'          => ['description' => '', 'created_at' => '2026-11-29 09:00:00'],
         'wp_avm_mailing_list_sources'   => ['created_at' => '2026-11-29 09:00:00'],
         'wp_avm_mailing_list_exclusions' => ['reason' => '', 'created_at' => '2026-11-29 09:00:00'],
-        'wp_avm_mailings'               => ['status' => 'draft', 'recipient_count' => 0, 'failed_count' => 0, 'created_by' => null, 'sent_by' => null, 'sent_at' => null, 'finished_at' => null, 'updated_at' => '2026-11-29 09:00:00'],
+        'wp_avm_mailings'               => ['status' => 'draft', 'copies' => '', 'recipient_count' => 0, 'failed_count' => 0, 'created_by' => null, 'sent_by' => null, 'sent_at' => null, 'finished_at' => null, 'updated_at' => '2026-11-29 09:00:00'],
         'wp_avm_mailing_recipients'     => ['error' => '', 'sent_at' => null],
     ];
 
@@ -358,8 +358,8 @@ function render_page(array $get): string {
 }
 
 /** A list with sources, as the bestuur would make it. */
-function make_list(string $name, string $kind, array $owners, array $senders, array $statuses, array $sources): int {
-    $id = AVPVH_Mailing_Lists::save_list(['name' => $name, 'description' => '', 'kind' => $kind, 'owner_groups' => $owners, 'sender_groups' => $senders, 'statuses' => $statuses]);
+function make_list(string $name, string $kind, array $owners, array $senders, array $statuses, array $sources, int $group_copy = 0, string $reply_to = ''): int {
+    $id = AVPVH_Mailing_Lists::save_list(['name' => $name, 'description' => '', 'kind' => $kind, 'owner_groups' => $owners, 'sender_groups' => $senders, 'statuses' => $statuses, 'group_copy' => $group_copy, 'reply_to' => $reply_to]);
     foreach ($sources as [$type, $value]) {
         AVPVH_Mailing_Lists::add_source($id, $type, (string) $value);
     }

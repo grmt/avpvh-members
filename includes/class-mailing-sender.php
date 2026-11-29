@@ -45,8 +45,30 @@ class AVPVH_Mailing_Sender {
                 'status'     => 'pending',
             ]);
         }
+        self::send_copies($mailing, count($recipients));
         self::process_batch($mailing_id);
         return count($recipients);
+    }
+
+    /**
+     * One copy of the mailing to each list's group, so the group's mailbox
+     * shows what went out. The addresses that took one are kept on the mailing.
+     */
+    private static function send_copies(object $mailing, int $count): void {
+        global $wpdb;
+        $lists = AVPVH_Mailings::lists_of($mailing);
+        $user = wp_get_current_user();
+        $sender = $user && !empty($user->display_name) ? (string) $user->display_name : __('onbekend', 'avpvh-members');
+        $html = AVPVH_Mailing_Mail::render_copy($mailing, $lists, $count, $sender);
+        $copy = clone $mailing;
+        $copy->subject = '[Kopie] ' . $mailing->subject;
+        $sent = [];
+        foreach (AVPVH_Mailing_Mail::copy_addresses($lists) as $address) {
+            if (AVPVH_Mailing_Mail::send($address, $copy, $html, $lists)) {
+                $sent[] = $address;
+            }
+        }
+        $wpdb->update(AVPVH_Mailings::table(), ['copies' => mb_substr(implode(', ', $sent), 0, 255)], ['id' => (int) $mailing->id]);
     }
 
     /** @return list<object>|\WP_Error who a draft would reach, or why it can't be sent */

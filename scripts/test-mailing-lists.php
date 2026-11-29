@@ -25,6 +25,9 @@ check('clean: trimmed name, unknown kind becomes practical', $clean['name'] === 
 check('clean: only known groups, lower case', $clean['owner_groups'] === ['bestuur'] && $clean['sender_groups'] === ['boek']);
 check('clean: only real statuses', $clean['statuses'] === ['active']);
 check('clean: default replies and no own name', $clean['reply_to'] === '' && $clean['from_name'] === '');
+check('clean: group copy on unless the form says 0', $clean['group_copy'] === 1
+    && AVPVH_Mailing_Lists::clean_list_data(['name' => 'x', 'group_copy' => '0'], $groups)['group_copy'] === 0
+    && AVPVH_Mailing_Lists::clean_list_data(['name' => 'x', 'group_copy' => '1'], $groups)['group_copy'] === 1);
 $named = AVPVH_Mailing_Lists::clean_list_data(['name' => 'x', 'from_name' => " Werkgroep <Boek>\n", 'reply_mode' => 'address', 'reply_to' => ' boek@example.test '], $groups);
 check('clean: own sender name without header characters, own reply address', $named['from_name'] === 'Werkgroep Boek' && $named['reply_to'] === 'boek@example.test');
 check('clean: no replies', AVPVH_Mailing_Lists::clean_list_data(['name' => 'x', 'reply_mode' => 'noreply', 'reply_to' => 'boek@example.test'], $groups)['reply_to'] === AVPVH_Mailing_Lists::NOREPLY);

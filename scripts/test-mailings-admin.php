@@ -144,7 +144,8 @@ check('the bestuur may use every list', str_contains($html, 'value="' . $news . 
 // --- List pages ---------------------------------------------------------------
 as_manager();
 $html = render_page(['view' => 'lists', 'list_saved' => '1']);
-check('create form: sender name and the three reply choices', str_contains($html, 'name="from_name"') && substr_count($html, 'name="reply_mode"') === 3);
+check('create form: sender name, the three reply choices and the group copy', str_contains($html, 'name="from_name"') && substr_count($html, 'name="reply_mode"') === 3
+    && str_contains($html, 'name="group_copy" value="0"') && str_contains($html, 'name="group_copy" value="1"  checked="checked"'));
 check('lists overview for the bestuur: all lists and the create form', str_contains($html, 'Nieuwsbrief') && str_contains($html, 'Werkgroep') && str_contains($html, 'Nieuwe verzendlijst'));
 AVPVH_Mailing_Lists::exclude($news, 5, 'dubbel');
 $html = render_page(['view' => 'list', 'id' => $news]);

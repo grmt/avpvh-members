@@ -79,7 +79,7 @@ $before = static function (array $log, string $a, string $b): bool {
 
 $all = ['1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '2.0', '2.1', '2.2', '2.3', '2.4', '2.5', '2.6', '2.7', '2.8', '2.9',
     '2.10', '2.11', '2.12', '2.13', '2.14', '2.15', '2.16', '2.17', '2.18', '2.19', '2.21', '2.22', '2.23', '2.24', '2.25', '2.26',
-    '2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36'];
+    '2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37'];
 
 $log = upgrade_from('0', false);
 check('fresh install: straight to the schema version', $versions($log) === [AVPVH_DB::SCHEMA_VERSION] && !$has($log, 'ALTER TABLE'));
@@ -96,6 +96,7 @@ check('2.15: verified_at exists, so no backfill', !$has($log, 'SET verified_at =
 check('2.32: LLDAP settings removed', $has($log, 'delete_option avpvh_lldap_password'));
 check('2.35: mailing tables created', $has($log, 'from_name VARCHAR(100)') && $has($log, 'CREATE TABLE wp_avm_mailing_lists') && $has($log, 'CREATE TABLE wp_avm_mailing_recipients'));
 check('2.35: lists already there, none seeded', !$has($log, 'insert wp_avm_mailing_lists'));
+check('2.37: group copy column, book lists reply to boek@', $has($log, 'group_copy TINYINT(1)') && $has($log, "SET l.reply_to = 'boek@avphilipsvanhorne.nl'"));
 
 $log = upgrade_from('1.0', false);
 check('missing columns: added', $has($log, 'ADD COLUMN is_student') && $has($log, 'ADD COLUMN initials') && $has($log, 'ADD COLUMN birth_year')
@@ -103,7 +104,7 @@ check('missing columns: added', $has($log, 'ADD COLUMN is_student') && $has($log
 check('missing verified_at: added and backfilled', $before($log, 'ADD COLUMN verified_at', 'SET verified_at = created_at'));
 check('2.35: first lists seeded, Nieuwsbrief senders from the old default', $has($log, 'insert wp_avm_mailing_lists {"name":"Nieuwsbrief"')
     && $has($log, '"sender_groups":"[\\"secretaris\\",\\"it-beheer\\"]"') && $has($log, '"source_type":"status","source_value":"active"}')
-    && $has($log, '"source_value":"keep_updated"'));
+    && $has($log, '"source_value":"keep_updated"') && $has($log, '"reply_to":"boek@avphilipsvanhorne.nl"'));
 check('missing camp tables / baptism_name: left alone', !$has($log, 'RENAME TABLE wp_avm_camps') && !$has($log, 'DROP COLUMN baptism_name'));
 
 $log = upgrade_from('2.13', true);
