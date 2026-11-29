@@ -1,0 +1,183 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * AVPVH_Mailings_Admin and its templates: every handler checks the rights
+ * itself (bestuur, owner, sender, outsider), and each view renders. In-memory
+ * database, fictitious people (tests/fixtures/mailings.php).
+ *
+ * Run: php scripts/test-mailings-admin.php
+ */
+
+require_once dirname(__DIR__) . '/tests/fixtures/mailings.php';
+
+function as_manager(): void { $GLOBALS['test']['manager'] = true; $GLOBALS['test']['groups'] = ['bestuur']; }
+function as_boek(): void { $GLOBALS['test']['manager'] = false; $GLOBALS['test']['groups'] = ['leden', 'boek']; }
+function as_member(): void { $GLOBALS['test']['manager'] = false; $GLOBALS['test']['groups'] = ['leden']; }
+function post(string $method, array $post): string {
+    $_POST = $post;
+    return run_handler([AVPVH_Mailings_Admin::class, $method]);
+}
+
+test_reset();
+AVPVH_Mailings_Admin::init();
+check('every handler is registered', isset($GLOBALS['test']['actions']['admin_post_avpvh_mailing_send'], $GLOBALS['test']['actions']['admin_post_avpvh_mailing_list_exclude']));
+check('menu and old-page redirect are registered', isset($GLOBALS['test']['actions']['admin_menu'], $GLOBALS['test']['actions']['admin_init']));
+$_GET = ['page' => 'avpvh-newsletter'];
+check('the old Nieuwsbrief page leads to Mailings', run_handler([AVPVH_Mailings_Admin::class, 'redirect_old_page']) === AVPVH_Mailings_Admin::url());
+$_GET = ['page' => 'avpvh-members'];
+check('other pages are not redirected', run_handler([AVPVH_Mailings_Admin::class, 'redirect_old_page']) === '');
+
+$news = make_list('Nieuwsbrief', 'newsletter', ['bestuur'], ['secretaris'], ['active'], [['status', 'active']]);
+$boek = make_list('Boek', 'practical', ['boek'], ['boek'], [], [['activity', 30]]);
+
+// --- Lists: who may create, change and delete -----------------------------------
+as_member();
+check('a member cannot create a list', str_starts_with(post('handle_list_save', ['id' => 0, 'name' => 'Eigen']), 'die: Alleen het bestuur'));
+as_manager();
+$url = post('handle_list_save', ['id' => 0, 'name' => 'Werkgroep', 'kind' => 'practical', 'owner_groups' => ['boek'], 'sender_groups' => ['boek']]);
+$new = (int) (preg_match('/id=(\d+)/', $url, $m) ? $m[1] : 0);
+check('the bestuur creates a list', str_contains($url, 'list_saved=1') && AVPVH_Mailing_Lists::get_list($new)->name === 'Werkgroep');
+check('a list without a name is refused', str_contains(post('handle_list_save', ['id' => 0, 'name' => '']), 'list_error=name'));
+
+as_boek();
+post('handle_list_save', ['id' => $new, 'name' => 'Gekaapt', 'description' => 'Nieuwe omschrijving', 'kind' => 'newsletter', 'owner_groups' => ['leden'], 'sender_groups' => ['secretaris', 'boek'], 'statuses' => ['active']]);
+$list = AVPVH_Mailing_Lists::get_list($new);
+check('an owner changes description and senders only', $list->description === 'Nieuwe omschrijving' && $list->sender_groups === ['secretaris', 'boek']
+    && $list->name === 'Werkgroep' && $list->kind === 'practical' && $list->owner_groups === ['boek'] && $list->statuses === []);
+check('an owner cannot change a list they do not own', str_starts_with(post('handle_list_save', ['id' => $news, 'name' => 'x']), 'die: Geen toegang'));
+check('an owner cannot delete a list', str_starts_with(post('handle_list_delete', ['id' => $new]), 'die: Alleen het bestuur'));
+check('an unknown list', str_starts_with(post('handle_list_source', ['id' => 999]), 'die: Deze verzendlijst bestaat niet'));
+
+check('an owner adds a group source', str_contains(post('handle_list_source', ['id' => $new, 'source_type' => 'group', 'source_value_group' => 'boek']), 'source_added=1'));
+check('an owner adds a person', str_contains(post('handle_list_source', ['id' => $new, 'source_type' => 'member', 'source_value' => '4']), 'source_added=1'));
+check('a duplicate source is reported', str_contains(post('handle_list_source', ['id' => $new, 'source_type' => 'group', 'source_value_group' => 'boek']), 'list_error=source'));
+$source_id = (int) AVPVH_Mailing_Lists::get_sources($new)[0]->id;
+check('an owner removes a source', str_contains(post('handle_list_unsource', ['id' => $new, 'source_id' => $source_id]), 'source_removed=1') && count(AVPVH_Mailing_Lists::get_sources($new)) === 1);
+check('an owner excludes someone', str_contains(post('handle_list_exclude', ['id' => $new, 'member_id' => 4, 'reason' => 'eigen verzoek']), 'excluded=1')
+    && AVPVH_Mailing_Lists::get_exclusions($new)[4]->reason === 'eigen verzoek');
+check('an owner undoes it', str_contains(post('handle_list_include', ['id' => $new, 'member_id' => 4]), 'included=1') && AVPVH_Mailing_Lists::get_exclusions($new) === []);
+
+AVPVH_Mailing_Lists::save_list(['name' => 'Alleen versturen', 'description' => '', 'kind' => 'practical', 'owner_groups' => ['bestuur'], 'sender_groups' => ['boek'], 'statuses' => []]);
+$send_only = count(AVPVH_Mailing_Lists::get_lists()) ? max(array_map(static fn($l) => $l->id, AVPVH_Mailing_Lists::get_lists())) : 0;
+check('a sender cannot change the list', str_starts_with(post('handle_list_exclude', ['id' => $send_only, 'member_id' => 1]), 'die: Geen toegang'));
+
+as_manager();
+check('the bestuur deletes a list', str_contains(post('handle_list_delete', ['id' => $send_only]), 'list_deleted=1') && AVPVH_Mailing_Lists::get_list($send_only) === null);
+
+// --- Mailings: save, test, send, delete -----------------------------------------
+as_boek();
+$url = post('handle_save', ['id' => 0, 'subject' => 'Boekpresentatie', 'body' => '<p>Welkom</p>', 'list_ids' => [$boek, $news], 'next' => 'preview']);
+$mailing_id = (int) (preg_match('/id=(\d+)/', $url, $m) ? $m[1] : 0);
+$mailing = AVPVH_Mailings::get_mailing($mailing_id);
+check('save and preview: only lists the sender may use', str_contains($url, 'view=mailing') && $mailing->list_ids === [$boek]);
+check('save: back to the editor', str_contains(post('handle_save', ['id' => $mailing_id, 'subject' => 'Boekpresentatie', 'body' => '<p>Welkom!</p>', 'list_ids' => [$boek]]), 'view=edit'));
+
+$_FILES = ['html_file' => ['tmp_name' => '/tmp/x', 'name' => 'brief.pdf']];
+check('only .html files', str_contains(post('handle_save', ['id' => $mailing_id, 'subject' => 'x', 'list_ids' => [$boek]]), 'mailing_error=html'));
+$_FILES = ['html_file' => ['tmp_name' => __FILE__, 'name' => 'brief.html']];
+post('handle_save', ['id' => $mailing_id, 'subject' => 'Boekpresentatie', 'body' => '<p>Welkom!</p>', 'list_ids' => [$boek]]);
+check('a file that was not uploaded through the form is ignored', AVPVH_Mailings::get_mailing($mailing_id)->body === '<p>Welkom!</p>');
+$_FILES = [];
+
+check('test mail goes to the member address', str_contains(post('handle_test', ['id' => $mailing_id]), 'test_sent=1')
+    && $GLOBALS['test']['mails'][0]['to'] === 'anna@example.test' && $GLOBALS['test']['mails'][0]['subject'] === '[TEST] Boekpresentatie');
+$GLOBALS['test']['member'] = (object) ['id' => 4, 'email' => 'x@avpvh.local'];
+post('handle_test', ['id' => $mailing_id]);
+check('without a member address: the WordPress address', $GLOBALS['test']['mails'][1]['to'] === 'beheerder@example.test');
+$GLOBALS['test']['user_email'] = '';
+check('no address at all: test refused', str_contains(post('handle_test', ['id' => $mailing_id]), 'mailing_error=test'));
+$GLOBALS['test']['member'] = (object) ['id' => 1, 'email' => 'anna@example.test'];
+
+as_member();
+$GLOBALS['test']['user_id'] = 2;
+check('an outsider cannot see the mailing', str_starts_with(post('handle_send', ['id' => $mailing_id]), 'die: Deze mailing bestaat niet'));
+check('an outsider cannot save mailings', str_starts_with(post('handle_save', ['id' => 0, 'subject' => 'x']), 'die: Geen toegang'));
+as_boek();
+$GLOBALS['test']['user_id'] = 1;
+$GLOBALS['test']['mails'] = [];
+$url = post('handle_send', ['id' => $mailing_id]);
+check('send: queued and the first batch sent', str_contains($url, 'queued=2') && count($GLOBALS['test']['mails']) === 2);
+check('send twice: refused', str_contains(post('handle_send', ['id' => $mailing_id]), 'mailing_error=state'));
+check('a sent mailing cannot be saved', str_contains(post('handle_save', ['id' => $mailing_id, 'subject' => 'x', 'list_ids' => [$boek]]), 'mailing_error=state'));
+
+$other = AVPVH_Mailings::save_draft(['subject' => 'Bestuur', 'body' => '<p>x</p>', 'list_ids' => [$news]]);
+$GLOBALS['wpdb']->update('wp_avm_mailings', ['created_by' => 1], ['id' => $other]);
+check('own draft to a list you may not use: send refused', str_starts_with(post('handle_send', ['id' => $other]), 'die: Je mag niet naar al deze'));
+check('own draft deleted', str_contains(post('handle_delete', ['id' => $other]), 'deleted=1') && AVPVH_Mailings::get_mailing($other) === null);
+
+// --- Pages ----------------------------------------------------------------------
+as_member();
+check('an outsider gets no page', str_starts_with(render_page([]), 'die: Geen toegang'));
+as_boek();
+$html = render_page([]);
+check('overview: the archive with status and count', str_contains($html, 'Boekpresentatie') && str_contains($html, 'Verzonden') && str_contains($html, '>2<'));
+$html = render_page(['view' => 'edit']);
+check('new mailing: only the boek list, the editor and the HTML upload', str_contains($html, 'value="' . $boek . '"') && !str_contains($html, 'value="' . $news . '" ')
+    && str_contains($html, 'name="body"') && str_contains($html, 'name="html_file"'));
+check('editing a sent mailing is refused', str_contains(render_page(['view' => 'edit', 'id' => $mailing_id]), 'al verzonden'));
+$html = render_page(['view' => 'mailing', 'id' => $mailing_id, 'queued' => '2']);
+check('sent mailing: preview, recipients and their status, no addresses for a sender',
+    str_contains($html, 'srcdoc=') && str_contains($html, 'Bram Proef') && str_contains($html, 'verzonden') && !str_contains($html, 'bram@example.test')
+    && str_contains($html, 'Verzenden gestart naar 2 personen.'));
+
+$draft = AVPVH_Mailings::save_draft(['subject' => 'Concept', 'body' => '<p>x</p>', 'list_ids' => [$boek]]);
+$html = render_page(['view' => 'mailing', 'id' => $draft, 'test_sent' => '1']);
+check('draft: test, send with count and confirmation, delete', str_contains($html, 'Testmail naar anna@example.test')
+    && str_contains($html, 'Versturen naar 2 personen') && str_contains($html, 'data-avpvh-confirm=') && str_contains($html, 'Concept verwijderen'));
+check('draft: who would get it', str_contains($html, 'Ontvangers (2)') && str_contains($html, 'Bram Proef, Cor Fictief'));
+$GLOBALS['wpdb']->update('wp_avm_mailings', ['list_ids' => json_encode([])], ['id' => $draft]);
+$html = render_page(['view' => 'mailing', 'id' => $draft, 'mailing_error' => 'nobody']);
+check('draft without lists: send disabled and explained', str_contains($html, 'disabled="disabled"') && str_contains($html, 'bereikt niemand'));
+
+as_manager();
+$GLOBALS['wpdb']->update('wp_avm_mailing_recipients', ['status' => 'failed', 'error' => 'SMTP weigert'], ['member_id' => 2]);
+$html = render_page(['view' => 'mailing', 'id' => $mailing_id]);
+check('the bestuur sees addresses and errors', str_contains($html, 'bram@example.test') && str_contains($html, 'mislukt: SMTP weigert'));
+$news_draft = AVPVH_Mailings::save_draft(['subject' => 'Nieuws', 'body' => '<p>x</p>', 'list_ids' => [$news]]);
+$html = render_page(['view' => 'mailing', 'id' => $news_draft]);
+check('draft: who on the list gets nothing and why', str_contains($html, 'krijgt deze mailing niet') && str_contains($html, 'zelfde e-mailadres'));
+$GLOBALS['test']['groups'] = [];
+$GLOBALS['test']['manager'] = true;
+$html = render_page(['view' => 'edit']);
+check('the bestuur may use every list', str_contains($html, 'value="' . $news . '"') && str_contains($html, '(nieuwsbrief)'));
+
+// --- List pages ---------------------------------------------------------------
+as_manager();
+$html = render_page(['view' => 'lists', 'list_saved' => '1']);
+check('lists overview for the bestuur: all lists and the create form', str_contains($html, 'Nieuwsbrief') && str_contains($html, 'Werkgroep') && str_contains($html, 'Nieuwe verzendlijst'));
+AVPVH_Mailing_Lists::exclude($news, 5, 'dubbel');
+$html = render_page(['view' => 'list', 'id' => $news]);
+check('list page for the bestuur: settings, sources, addresses, exclusions', str_contains($html, 'Instellingen wijzigen') && str_contains($html, 'Status: Lid')
+    && str_contains($html, 'anna@example.test') && str_contains($html, 'Uitsluiting opheffen') && str_contains($html, 'dubbel') && str_contains($html, 'Verzendlijst verwijderen'));
+$html = render_page(['view' => 'list', 'id' => $boek, 'person_search' => 'proef']);
+check('person search offers people from the administration', str_contains($html, 'Bram Proef (Lid)') && str_contains($html, 'value="member"'));
+$html = render_page(['view' => 'list', 'id' => $boek, 'person_search' => 'niemand']);
+check('nobody found: add them to the administration first', str_contains($html, 'Nieuwe persoon'));
+
+as_boek();
+$html = render_page(['view' => 'lists']);
+check('lists overview for boek: own lists only, no create form', str_contains($html, 'Werkgroep') && !str_contains($html, 'Nieuwsbrief') && !str_contains($html, 'Nieuwe verzendlijst'));
+AVPVH_Mailing_Lists::save_list(['name' => 'Alleen versturen', 'description' => 'Fictief', 'kind' => 'practical', 'owner_groups' => ['bestuur'], 'sender_groups' => ['boek'], 'statuses' => ['active']]);
+$send_only = max(array_map(static fn($l) => $l->id, AVPVH_Mailing_Lists::get_lists()));
+AVPVH_Mailing_Lists::add_source($send_only, 'group', 'boek');
+$html = render_page(['view' => 'list', 'id' => $send_only]);
+check('list page for a sender: names, reachable, no addresses, no changes',
+    str_contains($html, 'Bram Proef') && str_contains($html, 'Per e-mail bereikbaar') && !str_contains($html, 'bram@example.test')
+    && !str_contains($html, 'Instellingen wijzigen') && !str_contains($html, 'Bron toevoegen'));
+$html = render_page(['view' => 'list', 'id' => $boek]);
+check('list page for an owner: change settings, no delete', str_contains($html, 'Instellingen wijzigen') && !str_contains($html, 'Verzendlijst verwijderen'));
+as_member();
+check('an outsider cannot open a list', str_starts_with(render_page(['view' => 'list', 'id' => $boek]), 'die: Geen toegang'));
+
+// --- Menu -------------------------------------------------------------------------
+function add_submenu_page($parent, $title, $menu, $cap, $slug, $callback) { $GLOBALS['test']['menu'] = [$slug, $cap]; }
+as_boek();
+AVPVH_Mailings_Admin::register_menu();
+check('menu item for a sender', $GLOBALS['test']['menu'] === ['avpvh-mailings', 'read']);
+as_member();
+AVPVH_Mailings_Admin::register_menu();
+check('menu item hidden for others', $GLOBALS['test']['menu'] === ['avpvh-mailings', 'manage_options']);
+check('known groups come from the directory', AVPVH_Mailings_Admin::known_groups() === AVPVH_Directory::PVH_GROUPS);
+
+finish_tests('Mailings admin');

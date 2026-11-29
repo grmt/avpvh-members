@@ -1,0 +1,128 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * AVPVH_Mailings: drafts, the mail as sent, fixing the recipients, sending
+ * in batches with the result per recipient, and resuming. In-memory
+ * database, fictitious people (tests/fixtures/mailings.php).
+ *
+ * Run: php scripts/test-mailings.php
+ */
+
+require_once dirname(__DIR__) . '/tests/fixtures/mailings.php';
+
+test_reset();
+AVPVH_Mailings::init();
+check('the batch hook is registered', ($GLOBALS['test']['actions'][AVPVH_Mailings::BATCH_HOOK][0] ?? null) === [AVPVH_Mailings::class, 'process_batch']);
+
+$news = make_list('Nieuwsbrief', 'newsletter', ['bestuur'], ['secretaris'], ['active'], [['status', 'active']]);
+$boek = make_list('Boek', 'practical', ['boek'], ['boek'], [], [['activity', 30], ['member', 1]]);
+
+// --- Drafts ------------------------------------------------------------------
+$clean = AVPVH_Mailings::clean_draft([
+    'subject' => ' <b>Nieuws</b> ', 'body' => '<p><strong>Hallo</strong></p><script>alert(1)</script>', 'list_ids' => [$news, $boek, 99],
+], [$boek]);
+check('draft: subject cleaned, script removed, only sendable lists kept',
+    $clean['subject'] === 'Nieuws' && $clean['body'] === '<p><strong>Hallo</strong></p>' && $clean['list_ids'] === [$boek]);
+$id = AVPVH_Mailings::save_draft($clean);
+$mailing = AVPVH_Mailings::get_mailing($id);
+check('draft stored with its lists', $mailing->status === 'draft' && $mailing->list_ids === [$boek] && $mailing->created_by === 1);
+check('draft updated in place', AVPVH_Mailings::save_draft(['subject' => 'Nieuws 2'] + $clean, $id) === $id && AVPVH_Mailings::get_mailing($id)->subject === 'Nieuws 2');
+check('unknown mailing is null', AVPVH_Mailings::get_mailing(999) === null);
+check('broken list ids decode to none', AVPVH_Mailings::decode((object) ['id' => '1', 'list_ids' => 'x'])->list_ids === []);
+
+check('html upload: body only, cleaned', AVPVH_Mailings::html_from_upload('<html><head><title>x</title></head><body class="a"><h1>Kop</h1><script>x()</script></body></html>') === '<h1>Kop</h1>');
+check('html upload without body tag: the whole fragment', AVPVH_Mailings::html_from_upload(' <p>Los</p> ') === '<p>Los</p>');
+
+// --- Who sees which mailing ---------------------------------------------------
+$mailings = [
+    (object) ['id' => 1, 'created_by' => 5, 'list_ids' => [$news]],
+    (object) ['id' => 2, 'created_by' => 5, 'list_ids' => [$boek]],
+    (object) ['id' => 3, 'created_by' => 1, 'list_ids' => []],
+    (object) ['id' => 4, 'created_by' => 5, 'list_ids' => [$news, $boek]],
+];
+$ids = static fn(array $list): array => array_map(static fn($m) => $m->id, $list);
+check('manager sees every mailing', $ids(AVPVH_Mailings::visible($mailings, [], true, 1)) === [1, 2, 3, 4]);
+check('sender sees mailings to their lists and their own drafts', $ids(AVPVH_Mailings::visible($mailings, [$boek], false, 1)) === [2, 3]);
+
+// --- Recipients across lists ------------------------------------------------
+$recipients = AVPVH_Mailings::recipients([AVPVH_Mailing_Lists::get_list($news), AVPVH_Mailing_Lists::get_list($boek)]);
+check('union of lists: each person once', array_map(static fn($m) => (int) $m->id, $recipients['recipients']) === [1, 2, 3]);
+check('skipped people carry their list', $recipients['skipped'][0]['list'] === 'Nieuwsbrief');
+
+// --- The mail ----------------------------------------------------------------
+$html = AVPVH_Mailings::render_email((object) ['subject' => 'Kop & staart', 'body' => '<p>Tekst</p>'], [AVPVH_Mailing_Lists::get_list($boek)]);
+check('mail: body, subject escaped, why you get it', str_contains($html, '<p>Tekst</p>') && str_contains($html, '<title>Kop &amp; staart</title>') && str_contains($html, 'verzendlijst “Boek”'));
+check('practical mail: no newsletter unsubscribe line', !str_contains($html, 'Geen nieuwsbrief meer'));
+$html = AVPVH_Mailings::render_email((object) ['subject' => 'x', 'body' => ''], [AVPVH_Mailing_Lists::get_list($news)]);
+check('newsletter mail: how to stop it, with the profile link', str_contains($html, 'Geen nieuwsbrief meer ontvangen?') && str_contains($html, 'https://club.example.test/leden/profiel/'));
+check('lists of a mailing skip deleted lists', count(AVPVH_Mailings::lists_of((object) ['list_ids' => [$news, 999]])) === 1);
+
+// --- Queueing: refusals --------------------------------------------------------
+check('queue: unknown mailing', AVPVH_Mailings::queue(999) instanceof WP_Error);
+$empty = AVPVH_Mailings::save_draft(['subject' => '', 'body' => '', 'list_ids' => [$boek]]);
+check('queue: empty subject or text refused', AVPVH_Mailings::queue($empty)->get_error_code() === 'empty');
+$nobody = AVPVH_Mailings::save_draft(['subject' => 'x', 'body' => '<p>x</p>', 'list_ids' => []]);
+check('queue: no list, nobody', AVPVH_Mailings::queue($nobody)->get_error_code() === 'nobody');
+
+// --- Queueing and sending ------------------------------------------------------
+$sent = AVPVH_Mailings::queue($id);
+$mailing = AVPVH_Mailings::get_mailing($id);
+check('queue: recipients fixed and counted', $sent === 3 && (int) $mailing->recipient_count === 3 && (int) $mailing->sent_by === 1);
+check('first batch sent in the request: one mail per person, HTML', count($GLOBALS['test']['mails']) === 3
+    && array_column($GLOBALS['test']['mails'], 'to') === ['bram@example.test', 'cor@example.test', 'anna@example.test']
+    && $GLOBALS['test']['mails'][0]['headers'] === ['Content-Type: text/html; charset=UTF-8']);
+check('all sent: mailing marked sent', $mailing->status === 'sent' && $mailing->finished_at !== null && (int) $mailing->failed_count === 0);
+$rows = AVPVH_Mailings::get_recipients($id);
+check('each recipient row: sent with time and name', count($rows) === 3 && $rows[0]->status === 'sent' && $rows[0]->sent_at !== null && $rows[0]->last_name === 'Proef');
+check('progress counts', AVPVH_Mailings::progress($rows) === ['sent' => 3, 'failed' => 0, 'pending' => 0]);
+check('a sent mailing cannot be queued again', AVPVH_Mailings::queue($id)->get_error_code() === 'state');
+check('a sent mailing is no longer a draft to save', AVPVH_Mailings::save_draft($clean, $id) === 0);
+check('a sent mailing cannot be deleted as a draft', !AVPVH_Mailings::delete_draft($id) && AVPVH_Mailings::get_mailing($id) !== null);
+check('a draft can be deleted', AVPVH_Mailings::delete_draft($nobody) && AVPVH_Mailings::get_mailing($nobody) === null);
+
+// --- Failures and batches --------------------------------------------------------
+test_reset();
+$boek = make_list('Boek', 'practical', ['boek'], ['boek'], [], [['activity', 30], ['member', 1]]);
+$id = AVPVH_Mailings::save_draft(['subject' => 'Mislukt', 'body' => '<p>x</p>', 'list_ids' => [$boek]]);
+$GLOBALS['test']['mail_ok'] = false;
+AVPVH_Mailings::queue($id);
+$rows = AVPVH_Mailings::get_recipients($id);
+check('failed mail: status and the SMTP error kept', $rows[0]->status === 'failed' && $rows[0]->error === 'SMTP weigert');
+check('failed mails counted on the mailing', (int) AVPVH_Mailings::get_mailing($id)->failed_count === 3);
+check('wp_mail_failed listener removed after each mail', ($GLOBALS['test']['actions']['wp_mail_failed'] ?? []) === []);
+
+test_reset();
+$boek = make_list('Boek', 'practical', ['boek'], ['boek'], [], [['activity', 30], ['member', 1]]);
+$id = AVPVH_Mailings::save_draft(['subject' => 'In delen', 'body' => '<p>x</p>', 'list_ids' => [$boek]]);
+// Pretend the first two were sent in an earlier request and two more are waiting.
+$GLOBALS['wpdb']->update('wp_avm_mailings', ['status' => 'sending'], ['id' => $id]);
+foreach ([1 => 'sent', 2 => 'pending', 3 => 'pending'] as $member => $status) {
+    $GLOBALS['wpdb']->insert('wp_avm_mailing_recipients', ['mailing_id' => $id, 'member_id' => $member, 'email' => "p$member@example.test", 'status' => $status]);
+}
+$GLOBALS['wpdb']->update('wp_avm_mailing_recipients', ['status' => 'sending'], ['mailing_id' => $id, 'member_id' => 3]);
+AVPVH_Mailings::process_batch($id);
+check('a row already claimed by another run is not sent again', count($GLOBALS['test']['mails']) === 1 && $GLOBALS['test']['mails'][0]['to'] === 'p2@example.test');
+check('nothing pending any more: mailing sent', AVPVH_Mailings::get_mailing($id)->status === 'sent');
+AVPVH_Mailings::process_batch($id);
+check('a finished mailing is left alone', count($GLOBALS['test']['mails']) === 1);
+
+test_reset();
+$boek = make_list('Boek', 'practical', ['boek'], ['boek'], [], []);
+$id = AVPVH_Mailings::save_draft(['subject' => 'Groot', 'body' => '<p>x</p>', 'list_ids' => [$boek]]);
+$GLOBALS['wpdb']->update('wp_avm_mailings', ['status' => 'sending'], ['id' => $id]);
+for ($i = 1; $i <= AVPVH_Mailings::BATCH_SIZE + 5; $i++) {
+    $GLOBALS['wpdb']->insert('wp_avm_mailing_recipients', ['mailing_id' => $id, 'member_id' => 100 + $i, 'email' => "p$i@example.test", 'status' => 'pending']);
+}
+AVPVH_Mailings::process_batch($id);
+check('one batch at a time', count($GLOBALS['test']['mails']) === AVPVH_Mailings::BATCH_SIZE);
+check('the rest is scheduled', wp_next_scheduled(AVPVH_Mailings::BATCH_HOOK, [$id]) !== false && AVPVH_Mailings::get_mailing($id)->status === 'sending');
+AVPVH_Mailings::resume_unfinished();
+check('resume skips a mailing whose next batch is scheduled', count($GLOBALS['test']['mails']) === AVPVH_Mailings::BATCH_SIZE);
+$GLOBALS['test']['scheduled'] = [];
+AVPVH_Mailings::resume_unfinished();
+check('resume sends the rest when the cron event went missing', count($GLOBALS['test']['mails']) === AVPVH_Mailings::BATCH_SIZE + 5
+    && AVPVH_Mailings::get_mailing($id)->status === 'sent');
+check('progress treats sending as not done', AVPVH_Mailings::progress([(object) ['status' => 'sending'], (object) ['status' => 'failed']]) === ['sent' => 0, 'failed' => 1, 'pending' => 1]);
+
+finish_tests('Mailing');

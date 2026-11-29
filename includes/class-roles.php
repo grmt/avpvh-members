@@ -70,7 +70,7 @@ class AVPVH_Roles {
             || self::current_user_has_role('bestuur')
             || self::can_manage_members()
             || self::can_manage_activities()
-            || self::can_send_newsletter()
+            || (class_exists('AVPVH_Mailing_Lists') && AVPVH_Mailing_Lists::current_user_has_access())
             || self::can_view_login_attempts()
             || self::can_view_dmarc()
             || self::can_view_email_log()
@@ -167,7 +167,7 @@ class AVPVH_Roles {
         return [
             'members'        => __('Ledenbeheer', 'avpvh-members'),
             'activities'     => __('Activiteiten', 'avpvh-members'),
-            'newsletter'     => __('Nieuwsbrief', 'avpvh-members'),
+            'mailing_lists'  => __('Mailings: verzendlijsten beheren', 'avpvh-members'),
             'login_attempts' => __('Loginpogingen', 'avpvh-members'),
             'dmarc'          => __('DMARC-rapporten', 'avpvh-members'),
             'email_log'      => __('E-mail log', 'avpvh-members'),
@@ -176,8 +176,9 @@ class AVPVH_Roles {
     }
 
     // The rules from before the matrix existed (Ledenbeheer: secretaris as
-    // membership registrar, penningmeester for contributie; Activiteiten
-    // and Nieuwsbrief: secretaris), plus the IT-beheerder everywhere.
+    // membership registrar, penningmeester for contributie; Activiteiten:
+    // secretaris), plus the IT-beheerder everywhere. Mailings: the bestuur
+    // manages the mailing lists; who may send to a list is set per list.
     // DMARC-rapporten is mail-server plumbing: IT-beheerder only. Leden
     // samenvoegen deletes an account and can't be undone: WP admins only
     // until the matrix grants it. E-mail log: the penningmeester checks
@@ -186,7 +187,7 @@ class AVPVH_Roles {
         return [
             'members'        => ['secretaris', 'penningmeester', self::IT_ROLE],
             'activities'     => ['secretaris', self::IT_ROLE],
-            'newsletter'     => ['secretaris', self::IT_ROLE],
+            'mailing_lists'  => ['bestuur', self::IT_ROLE],
             'login_attempts' => [self::IT_ROLE],
             'dmarc'          => [self::IT_ROLE],
             'email_log'      => ['penningmeester', self::IT_ROLE],
@@ -254,10 +255,6 @@ class AVPVH_Roles {
 
     public static function can_manage_activities(): bool {
         return self::current_user_can_access_page('activities');
-    }
-
-    public static function can_send_newsletter(): bool {
-        return self::current_user_can_access_page('newsletter');
     }
 
     public static function can_view_login_attempts(): bool {

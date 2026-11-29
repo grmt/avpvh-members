@@ -58,7 +58,7 @@ function as_user(array $groups, bool $admin = false, array $delegations = []): v
 as_user(['secretaris']);
 check('secretaris: Ledenbeheer', AVPVH_Roles::can_manage_members());
 check('secretaris: Activiteiten', AVPVH_Roles::can_manage_activities());
-check('secretaris: Nieuwsbrief', AVPVH_Roles::can_send_newsletter());
+check('secretaris (impliciet bestuur): verzendlijsten beheren', AVPVH_Roles::current_user_can_access_page('mailing_lists'));
 check('secretaris: geen Loginpogingen', !AVPVH_Roles::can_view_login_attempts());
 check('secretaris: geen DMARC-rapporten', !AVPVH_Roles::can_view_dmarc());
 check('secretaris: geen Paginarechten', !AVPVH_Roles::can_manage_page_permissions());
@@ -72,7 +72,7 @@ check('secretaris: standaard geen E-mail log', !AVPVH_Roles::can_view_email_log(
 
 as_user(['it-beheer']);
 check('IT-beheerder: alle pagina\'s', AVPVH_Roles::can_manage_members() && AVPVH_Roles::can_manage_activities()
-    && AVPVH_Roles::can_send_newsletter() && AVPVH_Roles::can_view_login_attempts()
+    && AVPVH_Roles::current_user_can_access_page('mailing_lists') && AVPVH_Roles::can_view_login_attempts()
     && AVPVH_Roles::can_view_dmarc());
 check('IT-beheerder: Paginarechten', AVPVH_Roles::can_manage_page_permissions());
 check('IT-beheerder: geen Rollen & delegatie', !AVPVH_Roles::can_manage_roles());
@@ -92,6 +92,7 @@ check('IT-beheer is niet te delegeren', !AVPVH_Roles::can_manage_members() && !A
 as_user(['leden']);
 check('gewoon lid: geen wp-admin', !AVPVH_Roles::current_user_needs_wp_admin());
 check('gewoon lid: niets', !AVPVH_Roles::can_manage_members() && !AVPVH_Roles::can_view_login_attempts()
+    && !AVPVH_Roles::current_user_can_access_page('mailing_lists')
     && !AVPVH_Roles::can_manage_page_permissions() && !AVPVH_Roles::can_view_dmarc());
 
 // Leden samenvoegen: nobody but WP admins by default.
@@ -109,7 +110,7 @@ AVPVH_Roles::save_page_permissions([
     'merge_members'  => ['penningmeester'],
 ]);
 check('onbekende rol/pagina niet opgeslagen', $test_option === [
-    'members' => ['voorzitter'], 'activities' => [], 'newsletter' => [], 'login_attempts' => ['bestuur'], 'dmarc' => [],
+    'members' => ['voorzitter'], 'activities' => [], 'mailing_lists' => [], 'login_attempts' => ['bestuur'], 'dmarc' => [],
     'email_log' => [], 'merge_members' => ['penningmeester'],
 ]);
 as_user(['penningmeester']);
