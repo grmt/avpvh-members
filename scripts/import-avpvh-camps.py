@@ -22,6 +22,15 @@ older shape (the header in column B or C, left of the fixed grid's column D),
 so they are read the same way. Each workbook's layout is detected from its
 sheets.
 
+The 2010 camp only has the volunteer register for the authorities ("gegevens
+vrijwilligers"): one header row with "Naam", "Voornaam", "Begindatum" and
+"Einddatum", one person per row. Each night from the start date is "n", the
+end date "on". With --details-out, the "adres", "Geboortedatum" and
+"Geboorteplaats" columns of recognised people go to a local file for
+scripts/apply-register-details.php. The register's national ID and identity
+card numbers, and its other columns, are never read. Pass that workbook as
+the source; a directory import does not pick it.
+
 The source may be one overview workbook or an archive directory. Directory
 imports consider filenames containing "overzicht". A camp directory without
 any overview falls back to its top-level workbooks whose name contains
@@ -92,6 +101,22 @@ LEGACY_NAME_HEADER = 'voornaam & achternaam'
 LEGACY_HEADER_SEARCH_ROWS = 20
 LEGACY_HEADER_SEARCH_COLUMNS = 4
 LEGACY_LIST_NAME = re.compile(r'inschrijvingen|algemeen', re.IGNORECASE)
+
+# Volunteer register: heading (casefolded, without trailing colon) => field.
+# Nothing else in that sheet is read.
+REGISTER_HEADERS = {
+    'naam': 'last_name',
+    'voornaam': 'first_name',
+    'begindatum': 'start',
+    'einddatum': 'end',
+}
+# Read only with --details-out, for people who were recognised.
+REGISTER_DETAIL_HEADERS = {
+    'adres': 'address',
+    'geboortedatum': 'birth_date',
+    'geboorteplaats': 'birth_place',
+}
+REGISTER_HEADER_SEARCH_ROWS = 5
 
 DUTCH_MONTHS = {
     'januari': 1,
@@ -381,8 +406,8 @@ def unmatched_path(file_name: str) -> Path:
     base = os.path.basename(file_name)
     if base != file_name or not UNMATCHED_NAME.fullmatch(base):
         raise SystemExit(
-            'ERROR: --unmatched-out takes a file name like camp-unmatched.local.json '
-            '(no directory); it is written next to this script'
+            'ERROR: --unmatched-out and --details-out take a file name like '
+            'camp-unmatched.local.json (no directory); it is written next to this script'
         )
     return UNMATCHED_DIR / base
 
@@ -400,6 +425,16 @@ def write_unmatched(path: Path, unknown: dict) -> None:
     path.write_text(json.dumps({'status': 'visitor', 'people': people},
                                ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print(f'Wrote {len(people)} unmatched people to {path}')
+
+
+def write_details(path: Path, details: dict) -> None:
+    """Address and birth details of recognised people, readable by the owner only."""
+    people = [details[member_id] for member_id in sorted(details)]
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+        handle.write(json.dumps({'people': people}, ensure_ascii=False, indent=2) + '\n')
+    os.chmod(path, 0o600)
+    print(f'Wrote details of {len(people)} people to {path}')
 
 
 def get_kamp_type_id(cursor) -> int:
@@ -495,6 +530,33 @@ def replace_participation_days(cursor, participation_id: int,
                 (participation_id, date, status) VALUES (%s, %s, %s)''',
             (participation_id, day.isoformat(), status),
         )
+
+
+def note_unmatched(unknown: dict, name: str, path: Path) -> None:
+    entry = unknown.setdefault(normalized_full_name(name), {'name': name, 'camps': set()})
+    entry['camps'].add(path.parent.name)
+
+
+def person_details(member_id: int, name: str, path: Path, participant: dict) -> dict:
+    """One --details-out entry: who, which camp and when, and the register's details."""
+    return {
+        'member_id': member_id,
+        'name': name,
+        'camp': path.parent.name,
+        'camp_start': min(participant['days']).isoformat(),
+        'camp_end': max(participant['days']).isoformat(),
+        **participant['details'],
+    }
+
+
+def save_attendance(cursor, member_id: int, activity_id: int, participant: dict) -> None:
+    participation_id = save_participation(cursor, member_id, activity_id, {
+        'nights': participant['nights'],
+        'nawacht': participant['nawacht'],
+        'diet': participant['diet'],
+        'notes': participant['notes'],
+    })
+    replace_participation_days(cursor, participation_id, participant['days'])
 
 
 def participant_rows(sheet, workbook_type: str, date_columns: dict[int, date]):
@@ -684,6 +746,118 @@ def legacy_participant_rows(sheet, workbook_type: str, header_row: int,
         }
 
 
+def register_heading(text: str) -> str:
+    """'Naam\xa0(Verplicht)' and 'Begindatum:\xa0(Verplicht)' -> 'naam', 'begindatum'."""
+    text = re.sub(r'\(.*', '', text.replace('\xa0', ' '))
+    return text.strip(' :').casefold()
+
+
+def all_sheets(workbook, workbook_type: str) -> list:
+    if workbook_type == 'openpyxl':
+        return list(workbook.worksheets)
+    return [workbook.sheet_by_index(index) for index in range(workbook.nsheets)]
+
+
+def register_columns(sheet, workbook_type: str, row: int) -> dict[str, int]:
+    """{field: column} for the register headings found in one row (first one wins)."""
+    _, columns = sheet_size(sheet, workbook_type)
+    found = {}
+    for column in range(1, columns + 1):
+        heading = register_heading(cell_text(sheet, workbook_type, row, column))
+        field = REGISTER_HEADERS.get(heading) or REGISTER_DETAIL_HEADERS.get(heading)
+        if field:
+            found.setdefault(field, column)
+    return found
+
+
+def get_register_sheet(workbook, workbook_type: str):
+    """Return (sheet, header_row, {field: column}) of a volunteer register."""
+    for sheet in all_sheets(workbook, workbook_type):
+        rows, _ = sheet_size(sheet, workbook_type)
+        for row in range(1, min(rows, REGISTER_HEADER_SEARCH_ROWS) + 1):
+            found = register_columns(sheet, workbook_type, row)
+            if all(field in found for field in REGISTER_HEADERS.values()):
+                return sheet, row, found
+    return None
+
+
+def register_date(value, workbook_type: str, workbook) -> date | None:
+    if hasattr(value, 'date') and callable(value.date):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if is_number(value) and workbook_type == 'xlrd':
+        return xlrd.xldate_as_datetime(value, workbook.datemode).date()
+    match = re.fullmatch(r'(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})', str(value or '').strip())
+    if match:
+        day, month, year = (int(part) for part in match.groups())
+        return date(year, month, day)
+    return None
+
+
+def register_rows(workbook, sheet, workbook_type: str, header_row: int,
+                  columns: dict[str, int]):
+    """Yield people from a volunteer register: name and the days they were there."""
+    rows, _ = sheet_size(sheet, workbook_type)
+    for row in range(header_row + 1, rows + 1):
+        first = cell_text(sheet, workbook_type, row, columns['first_name'])
+        last = cell_text(sheet, workbook_type, row, columns['last_name'])
+        start = register_date(cell_value(sheet, workbook_type, row, columns['start']), workbook_type, workbook)
+        end = register_date(cell_value(sheet, workbook_type, row, columns['end']), workbook_type, workbook)
+        if not (first or last) or start is None:
+            continue
+        days = register_days(start, end)
+        person = {
+            'name': f'{first} {last}'.strip(),
+            'days': days,
+            'nights': len(days) - 1,
+            'nawacht': 0,
+            'notes': None,
+            'diet': None,
+        }
+        details = register_details(workbook, sheet, workbook_type, row, columns)
+        if any(details.values()):
+            person['details'] = details
+        yield person
+
+
+def register_days(start: date, end: date | None) -> dict[date, str]:
+    """Each night from the start date "n", the end date "on"; an end before the start is the start."""
+    end = end if end and end >= start else start
+    days = {}
+    day = start
+    while day < end:
+        days[day] = 'n'
+        day = date.fromordinal(day.toordinal() + 1)
+    days[end] = 'on'
+    return days
+
+
+def register_details(workbook, sheet, workbook_type: str, row: int,
+                     columns: dict[str, int]) -> dict[str, str]:
+    """Address, birth date (ISO) and birthplace of one row, for the columns present."""
+    details = {}
+    for field in REGISTER_DETAIL_HEADERS.values():
+        if field == 'birth_date' and field in columns:
+            born = register_date(cell_value(sheet, workbook_type, row, columns[field]), workbook_type, workbook)
+            details[field] = born.isoformat() if born else ''
+        elif field in columns:
+            details[field] = cell_text(sheet, workbook_type, row, columns[field])
+    return details
+
+
+def read_register(workbook, workbook_type: str):
+    register = get_register_sheet(workbook, workbook_type)
+    if register is None:
+        return None
+    sheet, header_row, columns = register
+    participants = list(register_rows(workbook, sheet, workbook_type, header_row, columns))
+    if not participants:
+        raise ValueError('volunteer register without participants')
+    all_days = sorted({day for person in participants for day in person['days']})
+    return dict(enumerate(all_days)), participants
+
+
 def read_participants(workbook, workbook_type: str, year: int):
     """Return (date_columns, participants) for whichever layout the workbook has."""
     sheet = get_camp_sheet(workbook, workbook_type)
@@ -695,6 +869,9 @@ def read_participants(workbook, workbook_type: str, year: int):
     # The 2015-2018 overviews: a camp sheet in the older form's shape.
     legacy = (sheet, *header) if sheet is not None else get_legacy_sheet(workbook, workbook_type)
     if legacy is None:
+        register = read_register(workbook, workbook_type)
+        if register is not None:
+            return register
         raise ValueError(
             f'neither sheet {SHEET_NAME!r} nor a {LEGACY_SHEET_NAME!r} sheet '
             f'with a {LEGACY_NAME_HEADER!r} header'
@@ -708,7 +885,8 @@ def read_participants(workbook, workbook_type: str, year: int):
 
 def import_file(cursor, matcher: MemberMatcher, path: Path,
                 kamp_type_id: int, dry_run: bool,
-                unknown: dict | None = None) -> tuple[int, int, int]:
+                unknown: dict | None = None,
+                details: dict | None = None) -> tuple[int, int, int]:
     year, activity_name, kenmerk = extract_year_activity(path)
     if not year:
         print(f'  SKIP (no year found in camp directory or filename): {path}')
@@ -734,6 +912,17 @@ def import_file(cursor, matcher: MemberMatcher, path: Path,
     if not usable:
         return 0, 0, 0
 
+    imported, unmatched, ambiguous = import_participants(
+        cursor, matcher, path, activity_id, participants, dry_run, unknown, details
+    )
+    print(f'  imported/updated={imported} unmatched={unmatched} ambiguous={ambiguous}')
+    return imported, unmatched, ambiguous
+
+
+def import_participants(cursor, matcher: MemberMatcher, path: Path,
+                        activity_id: int | None, participants, dry_run: bool,
+                        unknown: dict | None, details: dict | None) -> tuple[int, int, int]:
+    """Match each participant and save their attendance; returns the counts."""
     imported = unmatched = ambiguous = 0
     for participant in participants:
         name = person_name(participant['name'])
@@ -743,26 +932,14 @@ def import_file(cursor, matcher: MemberMatcher, path: Path,
             unmatched += result == 'unmatched'
             ambiguous += result == 'ambiguous'
             if result == 'unmatched' and unknown is not None:
-                entry = unknown.setdefault(
-                    normalized_full_name(name),
-                    {'name': name, 'camps': set()},
-                )
-                entry['camps'].add(path.parent.name)
+                note_unmatched(unknown, name, path)
             continue
 
+        if details is not None and participant.get('details'):
+            details[member_id] = person_details(member_id, name, path, participant)
         if not dry_run and activity_id is not None:
-            participation_id = save_participation(cursor, member_id, activity_id, {
-                'nights': participant['nights'],
-                'nawacht': participant['nawacht'],
-                'diet': participant['diet'],
-                'notes': participant['notes'],
-            })
-            replace_participation_days(
-                cursor, participation_id, participant['days']
-            )
+            save_attendance(cursor, member_id, activity_id, participant)
         imported += 1
-
-    print(f'  imported/updated={imported} unmatched={unmatched} ambiguous={ambiguous}')
     return imported, unmatched, ambiguous
 
 
@@ -776,21 +953,27 @@ def main():
     parser.add_argument('--unmatched-out', metavar='NAME.local.json',
                         help='Write unmatched people to this file next to the script, '
                              'for create-camp-visitors.php')
+    parser.add_argument('--details-out', metavar='NAME.local.json',
+                        help='Volunteer register: write recognised people\'s address and '
+                             'birth details to this file next to the script, for '
+                             'apply-register-details.php')
     args = parser.parse_args()
     unmatched_out = unmatched_path(args.unmatched_out) if args.unmatched_out else None
+    details_out = unmatched_path(args.details_out) if args.details_out else None
 
     paths = workbook_paths(args.source, args.latest)
     print(f'Found {len(paths)} camp overview workbook(s)')
     connection = get_db(read_secret(SECRET_FILE))
     totals = [0, 0, 0]
     unknown = {} if unmatched_out else None
+    details = {} if details_out else None
     try:
         with connection.cursor() as cursor:
             kamp_type_id = get_kamp_type_id(cursor)
             matcher = MemberMatcher(cursor)
             for path in paths:
                 result = import_file(cursor, matcher, path, kamp_type_id,
-                                     args.dry_run, unknown)
+                                     args.dry_run, unknown, details)
                 totals = [left + right for left, right in zip(totals, result)]
         if args.dry_run:
             connection.rollback()
@@ -806,6 +989,8 @@ def main():
 
     if unknown is not None:
         write_unmatched(unmatched_out, unknown)
+    if details is not None:
+        write_details(details_out, details)
     print(
         f'Total: imported/updated={totals[0]} '
         f'unmatched={totals[1]} ambiguous={totals[2]}'

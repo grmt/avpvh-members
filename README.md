@@ -198,6 +198,30 @@ python3 scripts/import-avpvh-camps.py /path/to/Opgravingen/ --dry-run
 python3 scripts/import-avpvh-camps.py /path/to/Opgravingen/
 ```
 
+The 2010 camp only has the volunteer register for the authorities
+(`gegevens vrijwilligers`). Pass that workbook itself as the source: the
+import reads Naam, Voornaam, Begindatum and Einddatum (each night "n", the
+last day "on"), never the national ID or identity card numbers. With
+`--details-out`, the address, birth date and birthplace of the people it
+recognised go to a second local file, which `apply-register-details.php`
+applies: birth date and birthplace only where empty, the address as an old
+address valid during the camp unless it is already known; differences are
+reported, never overwritten. The file is written with mode 600 (it holds
+personal data); like the names file, make it readable for the container's
+step and delete it afterwards.
+
+```bash
+python3 scripts/import-avpvh-camps.py "/path/to/2010 Plaats/gegevens vrijwilligers.xlsx" \
+    --dry-run --unmatched-out register-unmatched.local.json \
+    --details-out register-details.local.json
+cd /opt/docker/scripts
+docker compose run -T --rm --no-deps -v "$OLDPWD/scripts:/camp:ro" \
+    -e AVPVH_REGISTER_DETAILS_FILE=/camp/register-details.local.json \
+    wpcli-pvh wp eval-file /camp/apply-register-details.php   # add -e AVPVH_REGISTER_DETAILS_APPLY=1 to write
+cd -
+rm scripts/register-details.local.json
+```
+
 `create-camp-visitors.php` uses the same `create_person()` as *Nieuwe
 persoon* (directory account with a placeholder address, member row), skips
 anyone whose name or a recorded variant already matches, and prints entry
