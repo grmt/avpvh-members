@@ -338,7 +338,7 @@ class AVPVH_Tenant_SSO {
      * sessions take effect quickly.
      */
     public function recheck_session(): void {
-        if (!is_user_logged_in() || $this->is_probe_request()) {
+        if ((defined('WP_CLI') && WP_CLI) || !is_user_logged_in() || $this->is_probe_request()) {
             return;
         }
         $user_id = get_current_user_id();
@@ -678,7 +678,7 @@ class AVPVH_Tenant_SSO {
     /** Members have a session for reading, not for wp-admin. */
     public function restrict_wordpress_admin(): void {
         global $pagenow;
-        if (wp_doing_ajax() || in_array($pagenow, ['admin-post.php', 'async-upload.php'], true)) {
+        if ((defined('WP_CLI') && WP_CLI) || wp_doing_ajax() || in_array($pagenow, ['admin-post.php', 'async-upload.php'], true)) {
             return;
         }
         if (!current_user_can('edit_posts')) {

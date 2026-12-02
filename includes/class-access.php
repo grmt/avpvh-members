@@ -267,7 +267,7 @@ class AVPVH_Access {
      */
     public function restrict_wordpress_admin(): void {
         global $pagenow;
-        if (wp_doing_ajax() || in_array($pagenow, ['admin-post.php', 'async-upload.php'], true)) {
+        if ((defined('WP_CLI') && WP_CLI) || wp_doing_ajax() || in_array($pagenow, ['admin-post.php', 'async-upload.php'], true)) {
             return;
         }
         if (AVPVH_Roles::current_user_needs_wp_admin()) {
@@ -971,7 +971,7 @@ class AVPVH_Access {
     // any request while logged in, so this is a sliding window, not a
     // fixed time-since-login cutoff.
     public function enforce_session_idle_timeout(): void {
-        if (!is_user_logged_in()) {
+        if ((defined('WP_CLI') && WP_CLI) || (function_exists('wp_doing_cron') && wp_doing_cron()) || !is_user_logged_in()) {
             return;
         }
 
