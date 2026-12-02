@@ -44,7 +44,7 @@ class AVPVH_Media_Token {
      * ordinary WordPress session without a JWT.
      */
     public function enforce_cookie(): void {
-        if (!is_user_logged_in()) {
+        if ((defined('WP_CLI') && WP_CLI) || (function_exists('wp_doing_cron') && wp_doing_cron()) || !is_user_logged_in()) {
             return;
         }
 
