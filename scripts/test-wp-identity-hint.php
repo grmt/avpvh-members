@@ -228,4 +228,11 @@ check('safe_logout_redirect delegates to AVPVH_Access when available',
     AVPVH_Nav_Auth::safe_logout_redirect('https://www.avphilipsvanhorne.nl/anything')
         === 'https://www.avphilipsvanhorne.nl/delegated');
 
+// 7. has_authelia_session_cookie reflects presence of the Authelia session cookie
+unset($_COOKIE[AVPVH_Nav_Auth::AUTHELIA_SESSION_COOKIE]);
+check('has_authelia_session_cookie is false without cookie', !AVPVH_Nav_Auth::has_authelia_session_cookie());
+$_COOKIE[AVPVH_Nav_Auth::AUTHELIA_SESSION_COOKIE] = 'fixture-session';
+check('has_authelia_session_cookie is true with cookie', AVPVH_Nav_Auth::has_authelia_session_cookie());
+unset($_COOKIE[AVPVH_Nav_Auth::AUTHELIA_SESSION_COOKIE]);
+
 echo "WP identity hint tests: OK\n";
