@@ -423,6 +423,11 @@ class AVPVH_Access {
             $target = home_url(self::LOGIN_PATH);
             if (is_user_logged_in()) {
                 $target = add_query_arg('login_notice', 'members_only', $target);
+            } else {
+                $requested = $this->requested_same_site_url();
+                if ($requested !== '') {
+                    $target = add_query_arg('redirect_to', rawurlencode($requested), $target);
+                }
             }
             wp_safe_redirect($target);
             exit;
@@ -430,6 +435,19 @@ class AVPVH_Access {
 
         $this->redirect_dmarc_page();
         $this->redirect_boek_page();
+    }
+
+    /** Same-site URL of the current request for post-login return, or empty for home/invalid paths. */
+    private function requested_same_site_url(): string {
+        $req_uri = sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'] ?? ''));
+        if ($req_uri === '' || !str_starts_with($req_uri, '/') || str_starts_with($req_uri, '//')) {
+            return '';
+        }
+        $parts = wp_parse_url(home_url('/'));
+        $origin = ($parts['scheme'] ?? 'https') . '://' . ($parts['host'] ?? '')
+            . (isset($parts['port']) ? ':' . $parts['port'] : '');
+        $requested = self::safe_same_site_redirect($origin . $req_uri);
+        return $requested !== home_url('/') ? $requested : '';
     }
 
     /** A blog post within the period an ex-member may see (AVPVH_Archive_Access). */
