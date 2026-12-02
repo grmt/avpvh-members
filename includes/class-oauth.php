@@ -219,10 +219,13 @@ class AVPVH_OAuth {
         do_action('wp_login', $user->user_login, $user); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- deliberately firing WP core's own wp_login hook (not a custom hook) so other code listening for a normal login still runs on this OAuth bridge
 
         $target = AVPVH_Access::safe_same_site_redirect($redirect_to);
-        // Only the browser itself can drop the shared Authelia cookie, so
-        // route it through Authelia's /logout on the way to the target.
-        AVPVH_Nav_Auth::invalidate_authelia_session();
-        wp_safe_redirect(AVPVH_Nav_Auth::authelia_logout_url($target));
+        // Only the browser itself can drop a shared Authelia cookie, so route
+        // through Authelia's /logout only when an Authelia cookie is present.
+        if (AVPVH_Nav_Auth::has_authelia_session_cookie()) {
+            AVPVH_Nav_Auth::invalidate_authelia_session();
+            $target = AVPVH_Nav_Auth::authelia_logout_url($target);
+        }
+        wp_safe_redirect($target);
         exit;
     }
 

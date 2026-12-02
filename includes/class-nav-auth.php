@@ -441,6 +441,10 @@ class AVPVH_Nav_Auth {
         return $session;
     }
 
+    public static function has_authelia_session_cookie(): bool {
+        return !empty($_COOKIE[self::AUTHELIA_SESSION_COOKIE]);
+    }
+
     public static function authelia_logout_url(string $redirect_url): string {
         return add_query_arg('rd', rawurlencode($redirect_url), self::AUTHELIA_URL . '/logout');
     }

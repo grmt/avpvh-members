@@ -88,6 +88,8 @@ class AVPVH_DB {
     public static function log_attempt(string ...$args): void { $GLOBALS['attempts'][] = $args; }
 }
 class AVPVH_Nav_Auth {
+    const AUTHELIA_SESSION_COOKIE = 'avpvh_session';
+    public static function has_authelia_session_cookie(): bool { return !empty($_COOKIE[self::AUTHELIA_SESSION_COOKIE]); }
     public static function invalidate_authelia_session(): void { $GLOBALS['events'][] = 'authelia'; }
     public static function authelia_logout_url(string $target): string { return 'https://auth.example.invalid/logout?rd=' . rawurlencode($target); }
 }
@@ -122,7 +124,9 @@ function callback_case(string $mode, bool $authelia = false, bool $elevated = fa
     $GLOBALS['meta'] = ['avpvh_directory_subject' => 'fixture/fixture.member'];
     $GLOBALS['linked_users'] = $duplicate ? [42, 43] : [42];
     $_COOKIE = [AVPVH_OIDC::state_cookie_name() => 'fixture-state'];
-    if ($authelia) { $_COOKIE['fixture_authelia'] = 'fixture-cookie'; }
+    if ($authelia) {
+        $_COOKIE[$mode === 'main' ? AVPVH_Nav_Auth::AUTHELIA_SESSION_COOKIE : 'fixture_authelia'] = 'fixture-cookie';
+    }
     $stored = ['provider' => 'google', 'verifier' => 'fixture-verifier', 'nonce' => 'fixture-nonce', 'redirect_to' => home_url('/members/')];
     $prefix = $mode === 'main' ? 'avpvh_oauth_state_' : 'avpvh_toauth_';
     $GLOBALS['transients'] = [AVPVH_OIDC::state_key($prefix, 'fixture-state') => $mode === 'main' ? json_encode($stored) : $stored];
@@ -135,12 +139,14 @@ function callback_case(string $mode, bool $authelia = false, bool $elevated = fa
     } catch (Callback_Exit $exit) { return $exit; }
     throw new RuntimeException('Callback did not redirect.');
 }
-$exit = callback_case('main');
+$exit = callback_case('main', false);
 check('main callback retires the incoming browser session', in_array(['retire', 7, 'prior-browser-token'], $GLOBALS['events'], true) && get_current_user_id() === 42);
 $login = array_values(array_filter($GLOBALS['events'], static fn($e): bool => is_array($e) && $e[0] === 'login'))[0];
 check('main callback starts a fresh session with its own metadata', $login[2] === ['avpvh_auth_method' => 'oauth', 'avpvh_2fa' => false]);
 check('provider exchange includes the stored verifier', $GLOBALS['exchange']['code_verifier'] === 'fixture-verifier');
-check('main callback returns through the configured identity service', str_starts_with($exit->url, 'https://auth.example.invalid/logout?rd=') && !$GLOBALS['transients']);
+check('main callback goes straight to target without an Authelia cookie', $exit->url === home_url('/members/') && !in_array('authelia', $GLOBALS['events'], true) && !$GLOBALS['transients']);
+$exit = callback_case('main', true);
+check('main callback returns through Authelia logout when an Authelia cookie is present', str_starts_with($exit->url, 'https://auth.example.invalid/logout?rd=') && in_array('authelia', $GLOBALS['events'], true) && !$GLOBALS['transients']);
 foreach ([false, true] as $authelia) {
     $exit = callback_case('tenant', $authelia);
     check('tenant callback starts the linked reading session', get_current_user_id() === 42 && $GLOBALS['meta']['avpvh_directory_groups'] === ['fixture-members']);
