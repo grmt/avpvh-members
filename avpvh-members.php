@@ -3,7 +3,7 @@
  * Plugin Name: AV-PvH Members
  * Plugin URI:  https://github.com/grmt/avpvh-members
  * Description: Member login, access control, fee tracking and admin for AV Philips van Horne.
- * Version:     1.0.144
+ * Version:     1.0.145
  * Author:      grmt
  * Author URI:  https://github.com/grmt/avpvh-members
  * Text Domain: avpvh-members
@@ -76,6 +76,7 @@ require_once AVPVH_PLUGIN_DIR . 'includes/class-ledenlijst.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-activity-overview.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-activity-list.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-bestuur-page.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-bestuur-section.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-activity-participation-form.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-directory-consent.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-newsletter-consent.php';
@@ -146,6 +147,7 @@ $avpvh_ledenlijst = new AVPVH_Ledenlijst();
 $avpvh_activity_overview = new AVPVH_Activity_Overview();
 $avpvh_activity_list = new AVPVH_Activity_List();
 $avpvh_bestuur_page = new AVPVH_Bestuur_Page();
+$avpvh_bestuur_section = new AVPVH_Bestuur_Section();
 AVPVH_Directory_Cache::init();
 $avpvh_activity_participation_form = new AVPVH_Activity_Participation_Form();
 $avpvh_directory_consent = new AVPVH_Directory_Consent();

@@ -435,6 +435,7 @@ class AVPVH_Access {
 
         $this->redirect_dmarc_page();
         $this->redirect_boek_page();
+        $this->redirect_bestuur_section();
     }
 
     /** Same-site URL of the current request for post-login return, or empty for home/invalid paths. */
@@ -481,6 +482,16 @@ class AVPVH_Access {
         }
     }
 
+    // Members outside the bestuur who open a page of the bestuur section
+    // (/leden/bestuur/ and below) go to the home page, like the boek page.
+    private function redirect_bestuur_section(): void {
+        if (class_exists('AVPVH_Bestuur_Section') && is_page()
+            && AVPVH_Bestuur_Section::is_restricted_page((int) get_queried_object_id())) {
+            wp_safe_redirect(is_user_logged_in() ? home_url('/') : home_url(self::LOGIN_PATH));
+            exit;
+        }
+    }
+
     private function dmarc_page_id(): int {
         if (!defined('AVPVH_DMARC_PAGE_OPTION') || !function_exists('get_option')) {
             return 0;
@@ -510,7 +521,8 @@ class AVPVH_Access {
     /**
      * Page IDs the current viewer must never see in search, feeds, REST,
      * oEmbed or comments: /leden/ for non-members, the DMARC report page for
-     * anyone without DMARC permission, and the boek search page for non-boek users.
+     * anyone without DMARC permission, the boek search page for non-boek users,
+     * and the bestuur section (/leden/bestuur/ and below) outside the bestuur.
      *
      * @return int[]
      */
@@ -523,6 +535,9 @@ class AVPVH_Access {
         $doc_id = $this->doc_search_page_id();
         if ($doc_id && !$this->current_user_has_boek_access()) {
             $ids[] = $doc_id;
+        }
+        if (class_exists('AVPVH_Bestuur_Section')) {
+            $ids = array_merge($ids, AVPVH_Bestuur_Section::restricted_ids_for_current_user());
         }
         return array_values(array_unique(array_filter(array_map('intval', $ids))));
     }
