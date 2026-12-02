@@ -48,6 +48,7 @@ function wp_create_nonce(string $action): string { return 'nonce-' . $action; }
 function wp_unslash(string $text): string { return $text; }
 function sanitize_key(string $text): string { return preg_replace('/[^a-z0-9_-]/', '', strtolower($text)); }
 function sanitize_text_field(string $text): string { return strip_tags($text); }
+function wp_parse_url(string $url, int $component = -1) { return parse_url($url, $component); }
 function wp_validate_redirect(string $url, string $fallback): string { return $url; }
 function wp_safe_redirect(string $url): void { throw new AVPVH_Test_Redirect($url); }
 function is_page($slug = null): bool {
@@ -66,7 +67,7 @@ function get_pages(array $args): array { return [(object) ['ID' => 11]]; }
 function wp_list_pluck(array $rows, string $field): array { return array_column($rows, $field); }
 function get_page_by_path(string $path): ?WP_Post { return $path === 'leden/beheer/member-profile' ? new WP_Post() : null; }
 function get_permalink($page): string { return home_url('/leden/beheer/member-profile/'); }
-function add_query_arg(string $name, string $value, string $url): string { return $url . '?' . urlencode($name) . '=' . urlencode($value); }
+function add_query_arg(string $name, string $value, string $url): string { return $url . '?' . $name . '=' . $value; }
 function plugin_dir_url(string $path): string { return home_url('/plugin/'); }
 function avpvh_asset_version(string $path): string { return 'test'; }
 function wp_enqueue_script(...$args): void { /* Not needed in this test. */ }
@@ -143,6 +144,12 @@ foreach (['visitor', 'inactive'] as $status) {
 }
 $logged_in = false;
 $page_slug = 'member-profile';
+unset($_SERVER['REQUEST_URI']);
 expect_redirect($access, '/avpvh-login/');
+$_SERVER['REQUEST_URI'] = '/leden/beheer/declareren/?avbk_shared=1';
+expect_redirect($access, '/avpvh-login/?redirect_to=' . rawurlencode('https://example.test/leden/beheer/declareren/?avbk_shared=1'));
+$_SERVER['REQUEST_URI'] = '//evil.invalid/phish';
+expect_redirect($access, '/avpvh-login/');
+unset($_SERVER['REQUEST_URI']);
 check_account('a guest cannot bypass the profile password', $access->bypass_for_active_member(true, $post));
 check_account('a guest is not marked as logged in', !nav_config()['isLoggedIn']);
