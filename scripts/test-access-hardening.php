@@ -196,10 +196,19 @@ function get_posts(array $args): array {
 }
 function get_pages(array $args): array {
     if (($args['child_of'] ?? 0) === 10) { return [(object) ['ID' => 11], (object) ['ID' => 15], (object) ['ID' => 1920]]; }
+    if (($args['child_of'] ?? 0) === 80) { return [(object) ['ID' => 81]]; }
     return [];
 }
-function get_page_by_path(string $p): ?object { return null; }
+function get_page_by_path(string $p, mixed ...$a): ?object {
+    if (empty($GLOBALS['test_bestuur_root']) || $p !== 'leden/bestuur') {
+        return null;
+    }
+    $root = new WP_Post();
+    $root->ID = 80;
+    return $root;
+}
 function is_page(mixed $id = null): bool { return ($GLOBALS['test_page_id'] ?? null) === $id; }
+function get_queried_object_id(): int { return (int) ($GLOBALS['test_queried'] ?? 0); }
 function get_post_ancestors(int $id): array { return in_array($id, [11, 15, 1920, 77], true) ? [10] : []; }
 function wp_list_pluck(array $list, string $field): array { return array_map(static fn($o) => $o->$field, $list); }
 function current_time(string $fmt): string { return $fmt === 'Y' ? '2026' : ($fmt === 'Y-m-d' ? '2026-06-15' : '2026-06-15 12:00:00'); }
@@ -262,6 +271,7 @@ require_once dirname(__DIR__) . '/includes/class-admin.php';
 require_once dirname(__DIR__) . '/includes/class-roles.php';
 require_once dirname(__DIR__) . '/includes/class-nav-auth.php';
 require_once dirname(__DIR__) . '/includes/class-access.php';
+require_once dirname(__DIR__) . '/includes/class-bestuur-section.php';
 require_once dirname(__DIR__) . '/includes/class-archive-access.php';
 require_once dirname(__DIR__) . '/includes/class-avpvh-address-matcher.php';
 require_once dirname(__DIR__) . '/includes/class-avpvh-address-normalizer.php';
@@ -751,6 +761,24 @@ check('document-page member without the group is sent home', $book_exit?->detail
 wp_set_current_user(7);
 check('document-page member with the group passes the guard', $book_guard->invoke($access) === null);
 unset($GLOBALS['test_page_id']);
+
+// Bestuur section: /leden/bestuur/ (80) and below (81) only for the bestuur
+$GLOBALS['test_bestuur_root'] = true;
+AVPVH_Bestuur_Section::reset();
+$GLOBALS['test_queried'] = 81;
+$bestuur_guard = new ReflectionMethod($access, 'redirect_bestuur_section');
+wp_set_current_user(2);
+check('bestuur page is restricted for an ordinary member', $access->post_is_restricted(81));
+$bestuur_exit = null;
+try { $bestuur_guard->invoke($access); } catch (Test_Exit $e) { $bestuur_exit = $e; }
+check('ordinary member on a bestuur page is sent home', $bestuur_exit?->detail === home_url('/'));
+wp_set_current_user(3);
+check('voorzitter sees the bestuur pages', !$access->post_is_restricted(81));
+check('voorzitter passes the bestuur guard', $bestuur_guard->invoke($access) === null);
+wp_set_current_user(4);
+check('delegated voorzitter sees the bestuur pages', !$access->post_is_restricted(80));
+unset($GLOBALS['test_bestuur_root'], $GLOBALS['test_queried']);
+AVPVH_Bestuur_Section::reset();
 
 wp_logout();
 foreach ([[11, 20], [11]] as $include) {
