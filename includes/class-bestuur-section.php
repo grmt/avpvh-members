@@ -11,7 +11,7 @@ defined('ABSPATH') || exit;
  *
  * AVPVH_Access adds these pages to the pages the current viewer must not
  * see (search, feeds, REST, oEmbed, comments) and sends other visitors
- * away; menus leave them out here. Being below /leden/ also keeps them
+ * away; menus and Navigation blocks leave them out here. Being below /leden/ also keeps them
  * members-only and their uploads private (AVPVH_Media_Protection).
  * The documents themselves live in AV-PvH File List lists that are shown
  * to the group bestuur.
@@ -26,6 +26,9 @@ class AVPVH_Bestuur_Section {
 
     public function __construct() {
         add_filter('wp_nav_menu_objects', [self::class, 'filter_menu_items']);
+        // Block themes: the header's Navigation block renders these itself.
+        add_filter('render_block_core/navigation-link', [self::class, 'filter_navigation_block'], 10, 2);
+        add_filter('render_block_core/navigation-submenu', [self::class, 'filter_navigation_block'], 10, 2);
     }
 
     /** Forget the looked-up pages (tests, or after pages were moved in this request). */
@@ -83,6 +86,18 @@ class AVPVH_Bestuur_Section {
 
     public static function is_restricted_page(int $page_id): bool {
         return $page_id > 0 && in_array($page_id, self::restricted_ids_for_current_user(), true);
+    }
+
+    /**
+     * A Navigation block link (or submenu, with everything in it) to a page of
+     * the section renders as nothing for everyone outside the bestuur.
+     *
+     * @param array<string, mixed> $block
+     */
+    public static function filter_navigation_block(string $content, array $block): string {
+        $attrs = (array) ($block['attrs'] ?? []);
+        $is_page = ($attrs['type'] ?? '') === 'page' || ($attrs['kind'] ?? '') === 'post-type';
+        return $is_page && self::is_restricted_page((int) ($attrs['id'] ?? 0)) ? '' : $content;
     }
 
     /**

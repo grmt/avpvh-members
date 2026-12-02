@@ -50,6 +50,7 @@ require dirname(__DIR__) . '/includes/class-bestuur-section.php';
 
 $section = new AVPVH_Bestuur_Section();
 check('the menu filter is registered', isset($GLOBALS['test_hooks']['wp_nav_menu_objects']));
+check('the navigation block filters are registered', isset($GLOBALS['test_hooks']['render_block_core/navigation-link'], $GLOBALS['test_hooks']['render_block_core/navigation-submenu']));
 
 check('the section is the root and all its descendants', AVPVH_Bestuur_Section::page_ids() === [20, 21, 22]);
 check('drafts and private pages below the root count too', str_contains((string) ($GLOBALS['test_get_pages_args']['post_status'] ?? ''), 'draft')
@@ -74,11 +75,21 @@ check('the menu drops the bestuur page', !isset($filtered[2]));
 check('the menu drops items below it, which WordPress would move to the top', !isset($filtered[3]));
 check('a category that happens to share the page id stays', isset($filtered[4]));
 
+$link = ['blockName' => 'core/navigation-link', 'attrs' => ['type' => 'page', 'kind' => 'post-type', 'id' => 21]];
+check('the navigation block link to a section page renders as nothing', AVPVH_Bestuur_Section::filter_navigation_block('<li>link</li>', $link) === '');
+$submenu = ['blockName' => 'core/navigation-submenu', 'attrs' => ['type' => 'page', 'kind' => 'post-type', 'id' => 20]];
+check('a navigation submenu on the section root renders as nothing', AVPVH_Bestuur_Section::filter_navigation_block('<li>sub</li>', $submenu) === '');
+$other = ['blockName' => 'core/navigation-link', 'attrs' => ['type' => 'page', 'kind' => 'post-type', 'id' => 10]];
+check('a navigation link to another page stays', AVPVH_Bestuur_Section::filter_navigation_block('<li>leden</li>', $other) === '<li>leden</li>');
+$custom = ['blockName' => 'core/navigation-link', 'attrs' => ['kind' => 'custom', 'url' => 'https://example.invalid/', 'id' => 21]];
+check('a custom link with a matching number stays', AVPVH_Bestuur_Section::filter_navigation_block('<li>x</li>', $custom) === '<li>x</li>');
+
 // A bestuurslid (group, officer role or delegation: AVPVH_Roles decides)
 $GLOBALS['test_roles'] = ['bestuur'];
 check('a bestuurslid may read it', AVPVH_Bestuur_Section::current_user_may_read());
 check('for a bestuurslid nothing is restricted', AVPVH_Bestuur_Section::restricted_ids_for_current_user() === []);
 check('a bestuurslid keeps every menu item', count(AVPVH_Bestuur_Section::filter_menu_items($items)) === 4);
+check('a bestuurslid keeps the navigation block link', AVPVH_Bestuur_Section::filter_navigation_block('<li>link</li>', $link) === '<li>link</li>');
 
 // Only a (delegated) officer role, as AVPVH_Roles reports a delegation
 $GLOBALS['test_roles'] = ['secretaris'];
