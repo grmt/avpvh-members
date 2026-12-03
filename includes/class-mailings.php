@@ -39,6 +39,9 @@ class AVPVH_Mailings {
     public static function decode(object $row): object {
         $ids = json_decode((string) ($row->list_ids ?? ''), true);
         $row->list_ids = is_array($ids) ? array_values(array_map('intval', $ids)) : [];
+        $groups = json_decode((string) ($row->group_names ?? ''), true);
+        $row->group_names = is_array($groups) ? array_values(array_filter(array_map('strval', $groups))) : [];
+        $row->reply_to = (string) ($row->reply_to ?? '');
         $row->id = (int) $row->id;
         return $row;
     }
@@ -72,7 +75,12 @@ class AVPVH_Mailings {
         ];
     }
 
-    /** Creates ($id 0) or updates a draft; returns its id, 0 when it is no longer a draft. */
+    /**
+     * Creates ($id 0) or updates a draft; returns its id, 0 when it is no
+     * longer a draft. Besides lists, a mailing can go to directory groups
+     * (group_names, with a reply_to address): AVPVH_Filelist_Send uses
+     * that for files sent to a group.
+     */
     public static function save_draft(array $clean, int $id = 0): int {
         global $wpdb;
         $row = [
@@ -80,6 +88,10 @@ class AVPVH_Mailings {
             'body'     => $clean['body'],
             'list_ids' => wp_json_encode($clean['list_ids']),
         ];
+        if (isset($clean['group_names'])) {
+            $row['group_names'] = wp_json_encode(array_values(array_map('strval', $clean['group_names'])));
+            $row['reply_to'] = AVPVH_Mailing_Lists::real_email((string) ($clean['reply_to'] ?? ''));
+        }
         if ($id > 0) {
             $mailing = self::get_mailing($id);
             if (!$mailing || $mailing->status !== 'draft') {
@@ -152,9 +164,18 @@ class AVPVH_Mailings {
         )) ?: [];
     }
 
-    /** @return list<object> the mailing's lists that still exist */
+    /**
+     * The mailing's lists that still exist, then one stand-in list per
+     * directory group it goes to (AVPVH_Mailing_Lists::group_list()).
+     *
+     * @return list<object>
+     */
     public static function lists_of(object $mailing): array {
-        return array_values(array_filter(array_map([AVPVH_Mailing_Lists::class, 'get_list'], $mailing->list_ids)));
+        $lists = array_values(array_filter(array_map([AVPVH_Mailing_Lists::class, 'get_list'], $mailing->list_ids)));
+        foreach ((array) ($mailing->group_names ?? []) as $group) {
+            $lists[] = AVPVH_Mailing_Lists::group_list((string) $group, (string) ($mailing->reply_to ?? ''));
+        }
+        return $lists;
     }
 
     /** @return array{sent: int, failed: int, pending: int} */

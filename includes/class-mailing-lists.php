@@ -225,10 +225,34 @@ class AVPVH_Mailing_Lists {
      *
      * @return array{recipients: list<object>, skipped: list<array{member: object, reason: string}>}
      */
+    /**
+     * A directory group as a mailing list, for a mailing to the group: every
+     * member of the group, whatever their status, no exclusions; replies go
+     * to $reply_to (the sender), no copy to a group mailbox.
+     */
+    public static function group_list(string $group, string $reply_to = ''): object {
+        return (object) [
+            'id'            => 0,
+            'group'         => $group,
+            'name'          => $group,
+            'kind'          => 'practical',
+            'statuses'      => [],
+            'owner_groups'  => [],
+            'sender_groups' => [],
+            'from_name'     => '',
+            'from_email'    => '',
+            'reply_to'      => $reply_to,
+            'group_copy'    => 0,
+        ];
+    }
+
     public static function resolve(object $list): array {
         $candidates = [];
         $order_emails = [];
-        foreach (self::get_sources((int) $list->id) as $source) {
+        if (isset($list->group)) {
+            $candidates = AVPVH_Mailing_List_Sources::group_member_ids((string) $list->group);
+        }
+        foreach (isset($list->group) ? [] : self::get_sources((int) $list->id) as $source) {
             array_push($candidates, ...AVPVH_Mailing_List_Sources::member_ids($source));
             if ($source->source_type === 'book_order') {
                 $order_emails += AVPVH_Mailing_List_Sources::book_order_emails((string) $source->source_value);
@@ -248,7 +272,7 @@ class AVPVH_Mailing_Lists {
         return self::combine(
             $candidates,
             $members,
-            array_keys(self::get_exclusions((int) $list->id)),
+            isset($list->group) ? [] : array_keys(self::get_exclusions((int) $list->id)),
             $list->statuses,
             $list->kind === 'newsletter',
             $consented
