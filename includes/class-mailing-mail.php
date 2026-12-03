@@ -22,12 +22,20 @@ class AVPVH_Mailing_Mail {
      * @param list<object> $lists
      */
     public static function render(object $mailing, array $lists): string {
-        $names = implode(', ', array_map(static fn(object $l): string => '“' . $l->name . '”', $lists));
-        $footer = sprintf(
-            /* translators: %s: names of the mailing lists */
-            esc_html__('Je ontvangt deze e-mail van de Archeologische Vereniging Philips van Horne omdat je op de verzendlijst %s staat.', 'avpvh-members'),
-            esc_html($names)
-        );
+        $real = array_filter($lists, static fn(object $l): bool => !isset($l->group));
+        $groups = array_filter($lists, static fn(object $l): bool => isset($l->group));
+        $quote = static fn(array $ls): string => implode(', ', array_map(static fn(object $l): string => '“' . $l->name . '”', $ls));
+        $footer = $real || !$groups
+            ? sprintf(
+                /* translators: %s: names of the mailing lists */
+                esc_html__('Je ontvangt deze e-mail van de Archeologische Vereniging Philips van Horne omdat je op de verzendlijst %s staat.', 'avpvh-members'),
+                esc_html($quote($real))
+            )
+            : sprintf(
+                /* translators: %s: names of the directory groups */
+                esc_html__('Je ontvangt deze e-mail van de Archeologische Vereniging Philips van Horne omdat je bij de groep %s hoort.', 'avpvh-members'),
+                esc_html($quote($groups))
+            );
         if (self::reply_to($lists) === self::NOREPLY_ADDRESS) {
             $footer .= ' ' . esc_html__('Antwoorden op deze e-mail worden niet gelezen.', 'avpvh-members');
         }

@@ -6,7 +6,7 @@ require_once __DIR__ . '/class-db-migrations.php';
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.39';
+    const SCHEMA_VERSION = '2.40';
 
     /**
      * Table holding uid/email/display_name for JOINs: the plugin's cache of
@@ -354,6 +354,8 @@ class AVPVH_DB {
             subject VARCHAR(255) NOT NULL DEFAULT '',
             body LONGTEXT NOT NULL,
             list_ids VARCHAR(255) NOT NULL DEFAULT '[]',
+            group_names VARCHAR(255) NOT NULL DEFAULT '[]',
+            reply_to VARCHAR(255) NOT NULL DEFAULT '',
             status ENUM('draft','sending','sent') NOT NULL DEFAULT 'draft',
             recipient_count INT UNSIGNED NOT NULL DEFAULT 0,
             failed_count INT UNSIGNED NOT NULL DEFAULT 0,
@@ -717,6 +719,9 @@ class AVPVH_DB {
             '2.38' => $install,
             // Birthplace (seen by Ledenbeheer and the person themselves).
             '2.39' => $install,
+            // Mailings to a directory group (files sent from AV-PvH File
+            // List), with the sender as reply address.
+            '2.40' => $install,
         ];
     }
 
