@@ -67,15 +67,21 @@
                 processData: false,
                 contentType: false,
                 success: function(response) {
-                    if (response.success) {
+                    var data = response.data || {};
+                    var message = typeof data === 'string' ? data : (data.message || '');
+                    if (response.success && data.warning) {
+                        // Saved, but something still needs the member's attention:
+                        // no reload, so the message and the field stay in view.
                         initialData = $form.serialize();
-                        var message = typeof response.data === 'string' ? response.data : (response.data && response.data.message ? response.data.message : successText);
-                        showMessage('success', message);
+                        showMessage('warning', message, data.field);
+                    } else if (response.success) {
+                        initialData = $form.serialize();
+                        showMessage('success', message || successText);
                         setTimeout(function() {
                             location.reload();
                         }, 2000);
                     } else {
-                        showMessage('error', response.data || errorText);
+                        showMessage('error', message || errorText, data.field);
                     }
                 },
                 error: function() {
@@ -89,18 +95,39 @@
             });
         }
 
-        function showMessage(type, message) {
-            const className = type === 'success' ? 'success-message' : 'error-message';
+        // The message sits just above the save button, where the member is
+        // looking after clicking it, and is scrolled into view. An error or
+        // warning stays until the next save; only a success fades. With a
+        // field name, that field's section opens and the field is marked.
+        function showMessage(type, message, field) {
+            $form.find('.success-message, .error-message, .warning-message').remove();
             const $message = $('<div>')
-                .addClass(className)
+                .addClass(type + '-message')
+                .attr('role', type === 'success' ? 'status' : 'alert')
                 .text(message)
-                .prependTo($form);
-
-            setTimeout(function() {
-                $message.fadeOut(function() {
-                    $(this).remove();
-                });
-            }, 5000);
+                .insertBefore($submit);
+            if (type === 'success') {
+                setTimeout(function() {
+                    $message.fadeOut(function() {
+                        $(this).remove();
+                    });
+                }, 5000);
+            }
+            const $field = field ? $form.find('[name="' + field + '"]') : $();
+            if ($field.length === 0) {
+                $message[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
+            const $section = $field.parents('fieldset').last();
+            if ($section.hasClass('avpvh-collapsed')) {
+                $section.children('legend').trigger('click');
+            }
+            $field.addClass('avpvh-field-error').attr('aria-invalid', 'true');
+            $field[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+            $field.trigger('focus');
+            $field.one('input', function() {
+                $field.removeClass('avpvh-field-error').removeAttr('aria-invalid');
+            });
         }
 
         // Keep the consent and newsletter save buttons disabled until a

@@ -174,6 +174,33 @@ try {
         check($case . ' profile submission leaves member data and addresses untouched', $exit->kind === 'error' && !$GLOBALS['writes'] && !$GLOBALS['addresses']);
     }
     reset_profile();
+    $_POST['emergency_contact'] = 'Fictief contact';
+    $exit = profile_action([$form, 'handle_save_profile']);
+    check('a new emergency contact without a number is refused, naming the field', $exit->kind === 'error'
+        && $exit->payload['field'] === 'emergency_phone' && str_contains($exit->payload['message'], 'Niet opgeslagen'));
+
+    // A name stored earlier without a number must not block another change.
+    reset_profile();
+    $GLOBALS['members'][10]->emergency_contact = 'Fictief contact';
+    $GLOBALS['members'][10]->emergency_phone = '';
+    $_POST['emergency_contact'] = 'Fictief contact';
+    $_POST['emergency_phone'] = '';
+    $_POST['phone'] = '';
+    $exit = profile_action([$form, 'handle_save_profile']);
+    check('an old emergency contact without a number does not block another change', $exit->kind === 'success'
+        && $GLOBALS['writes'][0]['data']['phone'] === '');
+    check('that save warns about the missing number and names the field', !empty($exit->payload['warning'])
+        && $exit->payload['field'] === 'emergency_phone' && str_contains($exit->payload['message'], 'nog geen telefoonnummer'));
+
+    reset_profile();
+    $GLOBALS['members'][10]->emergency_contact = 'Fictief contact';
+    $GLOBALS['members'][10]->emergency_phone = '0100000001';
+    $_POST['emergency_contact'] = 'Fictief contact';
+    $_POST['emergency_phone'] = '';
+    $exit = profile_action([$form, 'handle_save_profile']);
+    check('removing the emergency number is refused', $exit->kind === 'error' && !$GLOBALS['writes']);
+
+    reset_profile();
     $_POST['emergency_member_id'] = 30;
     $_POST['user_locale'] = 'unknown';
     $GLOBALS['directory_error'] = true;
