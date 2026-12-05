@@ -90,6 +90,10 @@ class AVPVH_Ledenlijst {
         return array_map('intval', array_column(AVPVH_DB::get_manageable_members((int) $own_member->id), 'id'));
     }
 
+    private static function profile_url(): string {
+        return method_exists('AVPVH_Nav_Auth', 'profile_url') ? AVPVH_Nav_Auth::profile_url() : home_url('/member-profile/');
+    }
+
     private static function render_intro(): void {
         ?>
             <?php if (!empty($_GET['consent_saved'])) : ?>
@@ -101,7 +105,7 @@ class AVPVH_Ledenlijst {
                     /* translators: 1: privacy policy URL, 2: profile page URL */
                     __('Deze lijst wordt gedeeld met alle ingelogde actieve leden, zoals beschreven in de <a href="%1$s" target="_blank" rel="noopener">privacyverklaring</a>. Je kunt via <a href="%2$s">je profiel</a> losse gegevens afschermen of je gegevens volledig verbergen.', 'avpvh-members'),
                     esc_url('https://www.avphilipsvanhorne.nl/wp-content/uploads/public/2024/04/Privacy-Verklaring.pdf'),
-                    esc_url(home_url('/member-profile/'))
+                    esc_url(self::profile_url())
                 ), ['a' => ['href' => [], 'target' => [], 'rel' => []]]);
                 ?>
             </p>
@@ -205,7 +209,7 @@ class AVPVH_Ledenlijst {
         $naam_text = avpvh_format_name($lid);
         $naam = esc_html($naam_text);
         if ($can_edit) {
-            $naam = '<a href="' . esc_url(add_query_arg('member_id', $lid->id, home_url('/member-profile/'))) . '">' . $naam . '</a>';
+            $naam = '<a href="' . esc_url(add_query_arg('member_id', $lid->id, self::profile_url())) . '">' . $naam . '</a>';
         }
         $address = $lid->share_address;
         ?>

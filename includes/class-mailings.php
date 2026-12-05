@@ -41,7 +41,10 @@ class AVPVH_Mailings {
         $row->list_ids = is_array($ids) ? array_values(array_map('intval', $ids)) : [];
         $groups = json_decode((string) ($row->group_names ?? ''), true);
         $row->group_names = is_array($groups) ? array_values(array_filter(array_map('strval', $groups))) : [];
+        $row->from_name = (string) ($row->from_name ?? '');
+        $row->from_email = (string) ($row->from_email ?? '');
         $row->reply_to = (string) ($row->reply_to ?? '');
+        $row->cc_info = (int) ($row->cc_info ?? 0);
         $row->id = (int) $row->id;
         return $row;
     }
@@ -64,14 +67,23 @@ class AVPVH_Mailings {
      * Cleans a posted draft. Only lists the user may send to are kept.
      *
      * @param int[] $sendable_list_ids
-     * @return array{subject: string, body: string, list_ids: int[]}
+     * @return array{subject: string, body: string, list_ids: int[], from_name: string, from_email: string, reply_to: string, cc_info: int}
      */
     public static function clean_draft(array $data, array $sendable_list_ids): array {
         $list_ids = array_values(array_intersect($sendable_list_ids, array_map('intval', (array) ($data['list_ids'] ?? []))));
+        $from_name = str_replace(["\r", "\n", '<', '>', '"'], '', sanitize_text_field((string) ($data['from_name'] ?? '')));
+        $from_email_raw = strtolower(trim((string) ($data['from_email'] ?? '')));
+        $from_email = ($from_email_raw !== '' && in_array($from_email_raw, AVPVH_Mailing_Mail::sender_addresses(), true)) ? $from_email_raw : '';
+        $reply_raw = trim((string) ($data['reply_to'] ?? ''));
+        $reply_to = $reply_raw === AVPVH_Mailing_Lists::NOREPLY ? AVPVH_Mailing_Lists::NOREPLY : AVPVH_Mailing_Lists::real_email($reply_raw);
         return [
-            'subject'  => mb_substr(sanitize_text_field((string) ($data['subject'] ?? '')), 0, 255),
-            'body'     => wp_kses_post((string) ($data['body'] ?? '')),
-            'list_ids' => $list_ids,
+            'subject'    => mb_substr(sanitize_text_field((string) ($data['subject'] ?? '')), 0, 255),
+            'body'       => wp_kses_post((string) ($data['body'] ?? '')),
+            'list_ids'   => $list_ids,
+            'from_name'  => mb_substr($from_name, 0, 255),
+            'from_email' => $from_email,
+            'reply_to'   => $reply_to,
+            'cc_info'    => !empty($data['cc_info']) ? 1 : 0,
         ];
     }
 
@@ -88,9 +100,21 @@ class AVPVH_Mailings {
             'body'     => $clean['body'],
             'list_ids' => wp_json_encode($clean['list_ids']),
         ];
+        if (array_key_exists('from_name', $clean)) {
+            $row['from_name'] = (string) $clean['from_name'];
+        }
+        if (array_key_exists('from_email', $clean)) {
+            $row['from_email'] = (string) $clean['from_email'];
+        }
+        if (array_key_exists('reply_to', $clean)) {
+            $raw_reply = trim((string) $clean['reply_to']);
+            $row['reply_to'] = $raw_reply === AVPVH_Mailing_Lists::NOREPLY ? AVPVH_Mailing_Lists::NOREPLY : AVPVH_Mailing_Lists::real_email($raw_reply);
+        }
+        if (array_key_exists('cc_info', $clean)) {
+            $row['cc_info'] = !empty($clean['cc_info']) ? 1 : 0;
+        }
         if (isset($clean['group_names'])) {
             $row['group_names'] = wp_json_encode(array_values(array_map('strval', $clean['group_names'])));
-            $row['reply_to'] = AVPVH_Mailing_Lists::real_email((string) ($clean['reply_to'] ?? ''));
         }
         if ($id > 0) {
             $mailing = self::get_mailing($id);

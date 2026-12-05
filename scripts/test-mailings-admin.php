@@ -112,8 +112,9 @@ as_boek();
 $html = render_page([]);
 check('overview: the archive with status and count', str_contains($html, 'Boekpresentatie') && str_contains($html, 'Verzonden') && str_contains($html, '>2<'));
 $html = render_page(['view' => 'edit']);
-check('new mailing: only the boek list, the editor and the HTML upload', str_contains($html, 'value="' . $boek . '"') && !str_contains($html, 'value="' . $news . '" ')
-    && str_contains($html, 'name="body"') && str_contains($html, 'name="html_file"'));
+check('new mailing: only the boek list, the editor and the HTML upload', str_contains($html, 'name="list_ids[]" value="' . $boek . '"') && !str_contains($html, 'name="list_ids[]" value="' . $news . '"')
+    && str_contains($html, 'name="body"') && str_contains($html, 'name="html_file"')
+    && str_contains($html, 'name="from_name"') && str_contains($html, 'name="reply_to"') && str_contains($html, 'name="cc_info"'));
 check('editing a sent mailing is refused', str_contains(render_page(['view' => 'edit', 'id' => $mailing_id]), 'al verzonden'));
 $html = render_page(['view' => 'mailing', 'id' => $mailing_id, 'queued' => '2']);
 check('sent mailing: preview, recipients and their status, no addresses for a sender',
@@ -125,6 +126,8 @@ $html = render_page(['view' => 'mailing', 'id' => $draft, 'test_sent' => '1']);
 check('draft: test, send with count and confirmation, delete', str_contains($html, 'Testmail naar anna@example.test')
     && str_contains($html, 'Versturen naar 2 personen') && str_contains($html, 'data-avpvh-confirm=') && str_contains($html, 'Concept verwijderen'));
 check('draft: who would get it', str_contains($html, 'Ontvangers (2)') && str_contains($html, 'Bram Proef, Cor Fictief'));
+check('draft: shows sender and reply-to address', str_contains($html, 'Afzender:') && str_contains($html, 'AV Philips van Horne') && str_contains($html, 'Antwoord naar:') && str_contains($html, 'info@avphilipsvanhorne.nl'));
+check('preview iframe opens links in a new normal tab', str_contains($html, 'sandbox="allow-popups allow-popups-to-escape-sandbox"') && str_contains($html, '&lt;base target=&quot;_blank&quot;&gt;'));
 $GLOBALS['wpdb']->update('wp_avm_mailings', ['list_ids' => json_encode([])], ['id' => $draft]);
 $html = render_page(['view' => 'mailing', 'id' => $draft, 'mailing_error' => 'nobody']);
 check('draft without lists: send disabled and explained', str_contains($html, 'disabled="disabled"') && str_contains($html, 'bereikt niemand'));
@@ -188,6 +191,18 @@ check('draft: where the copy will go', str_contains($html, 'Kopie gaat naar:') &
 $GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['boek@example.test' => 'b']];
 $html = render_page(['view' => 'list', 'id' => $copy_list, 'list_error' => 'name']);
 check('list page: the sending addresses FluentSMTP has, and the error', str_contains($html, '<option value="boek@example.test"') && str_contains($html, 'notice-error'));
+$html = render_page(['view' => 'edit']);
+check('edit page: shows FluentSMTP sending address dropdown when configured', str_contains($html, 'id="avpvh-mailing-from-email"') && str_contains($html, '<option value="boek@example.test"'));
+$GLOBALS['test']['display_name'] = '';
+$GLOBALS['test']['member'] = null;
+$GLOBALS['test']['user_email'] = '';
+$html = render_page(['view' => 'edit']);
+check('edit page: fallback descriptions when current user has no name or email',
+    str_contains($html, 'overschrijft de naam van de verzendlijst voor deze mailing.')
+    && str_contains($html, 'laat antwoorden naar een ander e-mailadres gaan dan de verzendlijst.'));
+$GLOBALS['test']['display_name'] = 'Anna Voorbeeld';
+$GLOBALS['test']['member'] = (object) ['id' => 1, 'email' => 'anna@example.test'];
+$GLOBALS['test']['user_email'] = 'beheerder@example.test';
 $empty = make_list('Leeg', 'practical', ['boek'], ['boek'], [], []);
 check('a list without sources says so', str_contains(render_page(['view' => 'list', 'id' => $empty]), 'Nog geen bronnen.'));
 

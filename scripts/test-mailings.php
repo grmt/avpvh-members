@@ -191,4 +191,109 @@ check('no sendable address: the site default stays', $GLOBALS['test']['mails'][1
 
 check('progress treats sending as not done', AVPVH_Mailings::progress([(object) ['status' => 'sending'], (object) ['status' => 'failed']]) === ['sent' => 0, 'failed' => 1, 'pending' => 1]);
 
+// --- Body formatting (TinyMCE blank-line paragraphs vs uploaded HTML) --------
+$plain_body = "Dag allemaal,\r\n\r\nRegel een\r\nRegel twee\r\n\r\nGroet";
+$plain_html = AVPVH_Mailing_Mail::render((object) ['subject' => 'Opmaak', 'body' => $plain_body], [(object) ['name' => 'Bestuur', 'kind' => 'practical', 'reply_to' => '']]);
+check('plain editor paragraphs become <p> and single newlines become <br>',
+    str_contains($plain_html, '<p>Dag allemaal,</p>') && str_contains($plain_html, "<p>Regel een<br>\nRegel twee</p>") && str_contains($plain_html, '<p>Groet</p>'));
+$copy_html = AVPVH_Mailing_Mail::render_copy((object) ['subject' => 'Opmaak', 'body' => $plain_body], [(object) ['name' => 'Bestuur', 'kind' => 'practical', 'reply_to' => '']], 2, 'Anna Voorbeeld');
+check('copy keeps both banner and formatted paragraphs',
+    str_contains($copy_html, 'Kopie van de mailing') && str_contains($copy_html, '<p>Dag allemaal,</p>') && str_contains($copy_html, '<p>Groet</p>'));
+$table_body = "<table>\n<tr><td>Cel</td></tr>\n</table>";
+$table_html = AVPVH_Mailing_Mail::render((object) ['subject' => 'Tabel', 'body' => $table_body], [(object) ['name' => 'Bestuur', 'kind' => 'practical', 'reply_to' => '']]);
+check('uploaded HTML tables are left untouched', str_contains($table_html, $table_body));
+
+if (!function_exists('get_site_icon_url')) {
+    function get_site_icon_url(int $size = 512): string {
+        return $GLOBALS['test']['site_icon_url'] ?? 'http://club.example.test/wp-content/plugins/avpvh-gallery/frontend/images/troffel-150.png';
+    }
+}
+$GLOBALS['test']['site_icon_url'] = '';
+check('empty site icon returns no logo URL', AVPVH_Mailing_Mail::logo_url() === '');
+$GLOBALS['test']['site_icon_url'] = 'http://club.example.test/wp-content/plugins/avpvh-gallery/frontend/images/troffel-150.png';
+$branded = AVPVH_Mailing_Mail::render((object) ['subject' => 'Logo', 'body' => '<p>Hallo</p>'], [(object) ['name' => 'Bestuur', 'kind' => 'practical', 'reply_to' => '']]);
+check('header uses HTTPS site icon (troffel) and association title',
+    str_contains($branded, 'src="https://club.example.test/wp-content/plugins/avpvh-gallery/frontend/images/troffel-150.png"')
+    && str_contains($branded, 'Archeologische Vereniging Philips van Horne'));
+
+if (!function_exists('set_url_scheme')) {
+    function set_url_scheme(string $url, ?string $scheme = null): string {
+        return $scheme === 'https' ? (string) preg_replace('#^http://#i', 'https://', $url) : $url;
+    }
+}
+if (!function_exists('wpautop')) {
+    function wpautop(string $text): string {
+        return '<p>' . trim($text) . '</p>';
+    }
+}
+if (!function_exists('make_clickable')) {
+    function make_clickable(string $text): string {
+        return (string) preg_replace('#(https?://[^\s<]+)#', '<a href="$1">$1</a>', $text);
+    }
+}
+check('logo_url uses set_url_scheme when available',
+    AVPVH_Mailing_Mail::logo_url() === 'https://club.example.test/wp-content/plugins/avpvh-gallery/frontend/images/troffel-150.png');
+check('format_body uses wpautop and make_clickable when available',
+    AVPVH_Mailing_Mail::format_body('Zie https://club.example.test/') === '<p>Zie <a href="https://club.example.test/">https://club.example.test/</a></p>');
+
+// --- Per-mailing sender overrides and CC to info@ ----------------------------
+test_reset();
+$GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['secretaris@example.test' => 'a', 'info@avphilipsvanhorne.nl' => 'b']];
+$bestuur = make_list('Bestuur', 'practical', ['bestuur'], ['bestuur'], [], [['member', 1]], 1, 'secretaris@example.test');
+$list_obj = AVPVH_Mailing_Lists::get_list($bestuur);
+
+$override_clean = AVPVH_Mailings::clean_draft([
+    'subject'    => 'Website',
+    'body'       => 'Tekst',
+    'list_ids'   => [$bestuur],
+    'from_name'  => 'Anna Voorbeeld (IT-beheer)',
+    'from_email' => 'info@avphilipsvanhorne.nl',
+    'reply_to'   => 'anna@example.test',
+    'cc_info'    => '1',
+], [$bestuur]);
+check('clean_draft keeps valid sender overrides and cc_info',
+    $override_clean['from_name'] === 'Anna Voorbeeld (IT-beheer)'
+    && $override_clean['from_email'] === 'info@avphilipsvanhorne.nl'
+    && $override_clean['reply_to'] === 'anna@example.test'
+    && $override_clean['cc_info'] === 1);
+
+$bad_override = AVPVH_Mailings::clean_draft([
+    'subject'    => 'x',
+    'body'       => 'y',
+    'list_ids'   => [$bestuur],
+    'from_email' => 'niet-gekoppeld@example.test',
+    'reply_to'   => 'geen-adres',
+], [$bestuur]);
+check('clean_draft drops unconfigured from_email and invalid reply_to',
+    $bad_override['from_email'] === '' && $bad_override['reply_to'] === '' && $bad_override['cc_info'] === 0);
+
+$oid = AVPVH_Mailings::save_draft($override_clean);
+$omailing = AVPVH_Mailings::get_mailing($oid);
+check('per-mailing overrides win over list defaults',
+    AVPVH_Mailing_Mail::from_name([$list_obj], $omailing) === 'Anna Voorbeeld (IT-beheer)'
+    && AVPVH_Mailing_Mail::from_email([$list_obj], $omailing) === 'info@avphilipsvanhorne.nl'
+    && AVPVH_Mailing_Mail::reply_to([$list_obj], $omailing) === 'anna@example.test');
+check('cc_info adds info@ to copy addresses alongside list copy',
+    AVPVH_Mailing_Mail::copy_addresses([$list_obj], $omailing) === ['secretaris@example.test', 'info@avphilipsvanhorne.nl']);
+
+// When reply_to is overridden to an external personal address and from_email is blank,
+// from_email falls back to info@ (not secretaris@).
+$reply_only = (object) ['from_name' => 'Anna', 'from_email' => '', 'reply_to' => 'anna@example.test', 'cc_info' => 0];
+check('reply_to override without from_email avoids list officer address',
+    AVPVH_Mailing_Mail::from_email([$list_obj], $reply_only) === 'info@avphilipsvanhorne.nl');
+check('reply_to override to a sendable address uses that address as from_email',
+    AVPVH_Mailing_Mail::from_email([$list_obj], (object) ['from_email' => '', 'reply_to' => 'info@avphilipsvanhorne.nl']) === 'info@avphilipsvanhorne.nl');
+check('per-mailing noreply override returns noreply address',
+    AVPVH_Mailing_Mail::reply_to([$list_obj], (object) ['reply_to' => AVPVH_Mailing_Lists::NOREPLY]) === AVPVH_Mailing_Mail::NOREPLY_ADDRESS);
+
+AVPVH_Mailing_Sender::queue($oid);
+$recipient_mail = array_values(array_filter($GLOBALS['test']['mails'], static fn($m) => $m['to'] === 'anna@example.test'))[0] ?? null;
+$copy_tos = array_values(array_map(static fn($m) => $m['to'], array_filter($GLOBALS['test']['mails'], static fn($m) => str_starts_with($m['subject'], '[Kopie]'))));
+check('queued mailing sends with overridden sender/reply-to and sends copy to info@',
+    $recipient_mail !== null
+    && $recipient_mail['from_name'] === 'Anna Voorbeeld (IT-beheer)'
+    && $recipient_mail['from'] === 'info@avphilipsvanhorne.nl'
+    && in_array('Reply-To: anna@example.test', $recipient_mail['headers'], true)
+    && $copy_tos === ['secretaris@example.test', 'info@avphilipsvanhorne.nl']);
+
 finish_tests('Mailing');

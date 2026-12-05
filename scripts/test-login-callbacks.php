@@ -78,6 +78,7 @@ function wp_remote_post(string $url, array $args): array {
 function wp_remote_retrieve_response_code(array $response): int { return $response['code']; }
 function wp_remote_retrieve_body(array $response): string { return $response['body']; }
 function get_user_by(string $field, int $id): WP_User { return $GLOBALS['user']; }
+function get_userdata(int $id): WP_User|false { return $id === 42 ? $GLOBALS['user'] : false; }
 function get_user_meta(int $id, string $key, bool $single): mixed { return $GLOBALS['meta'][$key] ?? ''; }
 function update_user_meta(int $id, string $key, mixed $value): void { $GLOBALS['meta'][$key] = $value; }
 function get_users(array $args): array { return $GLOBALS['linked_users']; }
@@ -92,6 +93,7 @@ class AVPVH_Nav_Auth {
     public static function has_authelia_session_cookie(): bool { return !empty($_COOKIE[self::AUTHELIA_SESSION_COOKIE]); }
     public static function invalidate_authelia_session(): void { $GLOBALS['events'][] = 'authelia'; }
     public static function authelia_logout_url(string $target): string { return 'https://auth.example.invalid/logout?rd=' . rawurlencode($target); }
+    public static function profile_url(): string { return home_url('/leden/beheer/member-profile/'); }
 }
 class AVPVH_Tenant_Config {
     public function tenant_id(): string { return 'fixture'; }
@@ -158,4 +160,15 @@ foreach (['account' => [true, false, 'admin'], 'link' => [false, true, 'link']] 
     parse_str((string) parse_url($exit->url, PHP_URL_QUERY), $query);
     check('unavailable ' . $reason . ' flow selects the matching notice', ($query['fout'] ?? '') === $reason);
     check('unsuccessful callback preserves existing account metadata', $GLOBALS['events'] === [] && $GLOBALS['meta'] === ['avpvh_directory_subject' => 'fixture/fixture.member']);
+}
+
+$_COOKIE = [AVPVH_OIDC::state_cookie_name() => 'fixture-add-state'];
+$add_stored = ['provider' => 'google', 'verifier' => 'fixture-verifier', 'nonce' => 'fixture-nonce', 'mode' => 'add', 'member_id' => 42, 'requesting_user_id' => 0];
+$GLOBALS['transients'] = [AVPVH_OIDC::state_key('avpvh_oauth_state_', 'fixture-add-state') => json_encode($add_stored)];
+try {
+    (new AVPVH_OAuth())->handle_callback('google', new WP_REST_Request(['state' => 'fixture-add-state', 'code' => 'fixture-code']));
+    throw new RuntimeException('Add-identity callback did not redirect.');
+} catch (Callback_Exit $exit) {
+    check('add-identity callback redirects to AVPVH_Nav_Auth::profile_url()',
+        $exit->url === home_url('/leden/beheer/member-profile/') . '?member_id=42&identity_error=not_you');
 }

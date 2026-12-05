@@ -32,6 +32,7 @@ function test_reset(): void {
         'actions'     => [],
         'nonces'      => [],
         'user_email'  => 'beheerder@example.test',
+        'display_name' => 'Anna Voorbeeld',
         'member'      => (object) ['id' => 1, 'email' => 'anna@example.test'],
         'options'     => [],
     ];
@@ -50,6 +51,7 @@ function esc_attr_e($text, $domain = null): void { echo htmlspecialchars((string
 function esc_html($text) { return htmlspecialchars((string) $text, ENT_QUOTES); }
 function esc_attr($text) { return htmlspecialchars((string) $text, ENT_QUOTES); }
 function esc_url($url) { return (string) $url; }
+function wp_parse_url($url, $component = -1) { return parse_url((string) $url, $component); }
 function wp_kses_post($html) { return preg_replace('#<(script|form)\b[^>]*>.*?</\1>#is', '', (string) $html); }
 function wp_strip_all_tags($html) { return trim(strip_tags((string) $html)); }
 function sanitize_text_field($value) { return trim(strip_tags((string) $value)); }
@@ -85,7 +87,7 @@ function apply_filters($hook, $value, ...$args) {
 }
 function add_filter($hook, $callback, $priority = 10, $args = 1) { add_action($hook, $callback, $priority, $args); }
 function remove_filter($hook, $callback, $priority = 10) { remove_action($hook, $callback); }
-function wp_get_current_user() { return (object) ['user_email' => $GLOBALS['test']['user_email'], 'display_name' => 'Anna Voorbeeld']; }
+function wp_get_current_user() { return (object) ['user_email' => $GLOBALS['test']['user_email'], 'display_name' => $GLOBALS['test']['display_name']]; }
 function avpvh_get_member_by_wp_user($id) { return $GLOBALS['test']['member']; }
 function add_action($hook, $callback, $priority = 10, $args = 1) { $GLOBALS['test']['actions'][$hook][] = $callback; }
 function remove_action($hook, $callback) {
@@ -214,7 +216,7 @@ final class Test_Mailings_Wpdb {
         'wp_avm_mailing_lists'          => ['description' => '', 'created_at' => '2026-11-29 09:00:00'],
         'wp_avm_mailing_list_sources'   => ['created_at' => '2026-11-29 09:00:00'],
         'wp_avm_mailing_list_exclusions' => ['reason' => '', 'created_at' => '2026-11-29 09:00:00'],
-        'wp_avm_mailings'               => ['status' => 'draft', 'copies' => '', 'recipient_count' => 0, 'failed_count' => 0, 'created_by' => null, 'sent_by' => null, 'sent_at' => null, 'finished_at' => null, 'updated_at' => '2026-11-29 09:00:00'],
+        'wp_avm_mailings'               => ['status' => 'draft', 'from_name' => '', 'from_email' => '', 'reply_to' => '', 'cc_info' => 0, 'copies' => '', 'recipient_count' => 0, 'failed_count' => 0, 'created_by' => null, 'sent_by' => null, 'sent_at' => null, 'finished_at' => null, 'updated_at' => '2026-11-29 09:00:00'],
         'wp_avm_mailing_recipients'     => ['error' => '', 'sent_at' => null],
     ];
 

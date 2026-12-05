@@ -97,7 +97,7 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
     <p class="avpvh-member-detail-actions">
     <a href="<?php echo esc_url(add_query_arg(['page' => 'avpvh-members'], admin_url('admin.php'))); ?>">&larr; <?php esc_html_e('Terug naar ledenlijst', 'avpvh-members'); ?></a>
     <span>&nbsp;|&nbsp;</span>
-    <a href="<?php echo esc_url(add_query_arg(['member_id' => $member_id], home_url('/member-profile/'))); ?>"
+    <a href="<?php echo esc_url(add_query_arg(['member_id' => $member_id], method_exists('AVPVH_Nav_Auth', 'profile_url') ? AVPVH_Nav_Auth::profile_url() : home_url('/member-profile/'))); ?>"
        class="button button-small"><?php esc_html_e('Bewerk profiel', 'avpvh-members'); ?></a>
     <span>&nbsp;|&nbsp;</span>
     <a href="<?php echo esc_url(wp_nonce_url(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => $active_tab, 'sync_lldap' => '1'], admin_url('admin.php')), 'avpvh_sync_lldap_' . $member_id)); ?>"

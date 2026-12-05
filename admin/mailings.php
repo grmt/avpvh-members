@@ -62,7 +62,10 @@ $list_names = static function (object $mailing): string {
 
 <?php if ($view === 'edit') :
     $id = absint($_GET['id'] ?? 0);
-    $mailing = $id ? AVPVH_Mailings_Admin::require_mailing($id) : (object) ['id' => 0, 'subject' => '', 'body' => '', 'list_ids' => [], 'status' => 'draft'];
+    $mailing = $id ? AVPVH_Mailings_Admin::require_mailing($id) : (object) [
+        'id' => 0, 'subject' => '', 'body' => '', 'list_ids' => [], 'status' => 'draft',
+        'from_name' => '', 'from_email' => '', 'reply_to' => '', 'cc_info' => 0,
+    ];
     if ($mailing->status !== 'draft') : ?>
         <p><?php esc_html_e('Deze mailing is al verzonden en kan niet meer worden gewijzigd.', 'avpvh-members'); ?>
             <a href="<?php echo esc_url(AVPVH_Mailings_Admin::url(['view' => 'mailing', 'id' => $mailing->id])); ?>"><?php esc_html_e('Bekijk de mailing', 'avpvh-members'); ?></a></p>
@@ -111,6 +114,71 @@ $list_names = static function (object $mailing): string {
                         <p class="description"><?php esc_html_e('Vervangt de tekst hierboven door de inhoud van het bestand. Scripts en formulieren worden eruit gehaald.', 'avpvh-members'); ?></p>
                     </td>
                 </tr>
+                <?php
+                $sender_addresses = AVPVH_Mailing_Mail::sender_addresses();
+                $own_email = AVPVH_Mailings_Admin::test_address();
+                $current_user_obj = wp_get_current_user();
+                $own_name = $current_user_obj && !empty($current_user_obj->display_name) ? (string) $current_user_obj->display_name : '';
+                ?>
+                <tr>
+                    <th scope="row"><label for="avpvh-mailing-from-name"><?php esc_html_e('Afzendernaam', 'avpvh-members'); ?></label></th>
+                    <td>
+                        <input type="text" id="avpvh-mailing-from-name" name="from_name" class="regular-text" maxlength="255"
+                            placeholder="<?php esc_attr_e('Standaard van verzendlijst', 'avpvh-members'); ?>"
+                            value="<?php echo esc_attr((string) ($mailing->from_name ?? '')); ?>">
+                        <p class="description"><?php
+                            if ($own_name !== '') {
+                                /* translators: %s: current user's display name */
+                                printf(esc_html__('Optioneel: overschrijft de naam van de verzendlijst (bijvoorbeeld %s).', 'avpvh-members'), esc_html($own_name));
+                            } else {
+                                esc_html_e('Optioneel: overschrijft de naam van de verzendlijst voor deze mailing.', 'avpvh-members');
+                            }
+                        ?></p>
+                    </td>
+                </tr>
+                <?php if ($sender_addresses) : ?>
+                <tr>
+                    <th scope="row"><label for="avpvh-mailing-from-email"><?php esc_html_e('Afzendadres', 'avpvh-members'); ?></label></th>
+                    <td>
+                        <select id="avpvh-mailing-from-email" name="from_email">
+                            <option value=""><?php esc_html_e('Standaard van verzendlijst', 'avpvh-members'); ?></option>
+                            <?php foreach ($sender_addresses as $addr) : ?>
+                                <option value="<?php echo esc_attr($addr); ?>" <?php selected((string) ($mailing->from_email ?? ''), $addr); ?>><?php echo esc_html($addr); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <p class="description"><?php esc_html_e('Optioneel: kies een ander FluentSMTP-afzendadres dan de verzendlijst gebruikt.', 'avpvh-members'); ?></p>
+                    </td>
+                </tr>
+                <?php endif; ?>
+                <tr>
+                    <th scope="row"><label for="avpvh-mailing-reply-to"><?php esc_html_e('Antwoordadres', 'avpvh-members'); ?></label></th>
+                    <td>
+                        <input type="email" id="avpvh-mailing-reply-to" name="reply_to" class="regular-text" maxlength="255"
+                            placeholder="<?php esc_attr_e('Standaard van verzendlijst', 'avpvh-members'); ?>"
+                            value="<?php echo esc_attr((string) ($mailing->reply_to ?? '')); ?>">
+                        <p class="description"><?php
+                            if ($own_email !== '') {
+                                /* translators: %s: current user's e-mail address */
+                                printf(esc_html__('Optioneel: laat antwoorden naar een ander adres gaan (bijvoorbeeld %s).', 'avpvh-members'), esc_html($own_email));
+                            } else {
+                                esc_html_e('Optioneel: laat antwoorden naar een ander e-mailadres gaan dan de verzendlijst.', 'avpvh-members');
+                            }
+                        ?></p>
+                    </td>
+                </tr>
+                <tr>
+                    <th scope="row"><?php esc_html_e('Kopie', 'avpvh-members'); ?></th>
+                    <td>
+                        <label>
+                            <input type="checkbox" name="cc_info" value="1" <?php checked(!empty($mailing->cc_info)); ?>>
+                            <?php
+                            /* translators: %s: default association info e-mail address */
+                            printf(esc_html__('Stuur ook een kopie naar %s', 'avpvh-members'), esc_html(AVPVH_Mailing_Mail::DEFAULT_REPLY_TO));
+                            ?>
+                        </label>
+                        <p class="description"><?php esc_html_e('Als dat adres al een groepskopie krijgt, wordt de kopie niet dubbel gestuurd.', 'avpvh-members'); ?></p>
+                    </td>
+                </tr>
             </table>
             <p class="submit">
                 <button type="submit" name="next" value="preview" class="button button-primary"><?php esc_html_e('Opslaan en bekijken', 'avpvh-members'); ?></button>
@@ -133,8 +201,17 @@ $list_names = static function (object $mailing): string {
             <?php if (!empty($mailing->copies)) : ?>
                 · <strong><?php esc_html_e('Kopie naar:', 'avpvh-members'); ?></strong> <?php echo esc_html($mailing->copies); ?>
             <?php endif; ?>
-        <?php elseif ($lists && AVPVH_Mailing_Mail::copy_addresses($lists)) : ?>
-            · <strong><?php esc_html_e('Kopie gaat naar:', 'avpvh-members'); ?></strong> <?php echo esc_html(implode(', ', AVPVH_Mailing_Mail::copy_addresses($lists))); ?>
+        <?php elseif ($lists && AVPVH_Mailing_Mail::copy_addresses($lists, $mailing)) : ?>
+            · <strong><?php esc_html_e('Kopie gaat naar:', 'avpvh-members'); ?></strong> <?php echo esc_html(implode(', ', AVPVH_Mailing_Mail::copy_addresses($lists, $mailing))); ?>
+        <?php endif; ?>
+        <?php if ($lists) :
+            $from_name = AVPVH_Mailing_Mail::from_name($lists, $mailing);
+            $from_email = AVPVH_Mailing_Mail::from_email($lists, $mailing);
+            $reply_to = AVPVH_Mailing_Mail::reply_to($lists, $mailing);
+            $from_label = $from_email !== '' ? sprintf('%s <%s>', $from_name, $from_email) : $from_name;
+            ?>
+            <br><strong><?php esc_html_e('Afzender:', 'avpvh-members'); ?></strong> <?php echo esc_html($from_label); ?> ·
+            <strong><?php esc_html_e('Antwoord naar:', 'avpvh-members'); ?></strong> <?php echo esc_html($reply_to); ?>
         <?php endif; ?>
     </p>
 
@@ -179,8 +256,9 @@ $list_names = static function (object $mailing): string {
     <?php endif; ?>
 
     <h3><?php esc_html_e('Zo ziet de e-mail eruit', 'avpvh-members'); ?></h3>
-    <iframe title="<?php esc_attr_e('Voorbeeld van de e-mail', 'avpvh-members'); ?>" sandbox="" style="width:100%;max-width:720px;height:560px;border:1px solid #c3c4c7;background:#fff;"
-        srcdoc="<?php echo esc_attr(AVPVH_Mailing_Mail::render($mailing, $lists)); ?>"></iframe>
+    <?php $preview_html = str_replace('<head>', '<head><base target="_blank">', AVPVH_Mailing_Mail::render($mailing, $lists)); ?>
+    <iframe title="<?php esc_attr_e('Voorbeeld van de e-mail', 'avpvh-members'); ?>" sandbox="allow-popups allow-popups-to-escape-sandbox" style="width:100%;max-width:720px;height:560px;border:1px solid #c3c4c7;background:#fff;"
+        srcdoc="<?php echo esc_attr($preview_html); ?>"></iframe>
 
     <?php if ($mailing->status === 'draft') : ?>
         <h3><?php
