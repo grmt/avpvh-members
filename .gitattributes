@@ -7,6 +7,9 @@
 /tests             export-ignore
 /composer.json     export-ignore
 /composer.lock     export-ignore
+/package.json      export-ignore
+/package-lock.json export-ignore
+/vitest.config.mjs export-ignore
 /phpunit.xml.dist  export-ignore
 /.github           export-ignore
 /.venv             export-ignore
