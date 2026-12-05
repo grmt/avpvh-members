@@ -77,12 +77,20 @@ class AVPVH_Member_Profile_Form {
         $member_data['emergency_member_id'] = $emergency_member_id ? (string) $emergency_member_id : null;
 
         // A name alone is no use in an emergency (a linked member brings
-        // their own number). Only enforced on the member's own profile: an
-        // admin or housemate editing someone else usually doesn't know the
-        // number and shouldn't be blocked by it.
+        // their own number). Only on the member's own profile: an admin or
+        // housemate editing someone else usually doesn't know the number.
+        // Refused only when the emergency contact itself is being changed:
+        // a name stored earlier without a number must not block an
+        // unrelated change, such as removing a phone number; that save goes
+        // through with a warning instead.
         $is_own_profile = (int) ($member->wp_user_id ?? 0) === get_current_user_id();
-        if ($is_own_profile && !$emergency_member_id && $member_data['emergency_contact'] !== '' && $member_data['emergency_phone'] === '') {
-            wp_send_json_error(__('Vul ook het telefoonnummer van je noodcontact in.', 'avpvh-members'));
+        $missing_emergency_phone = $is_own_profile && !$emergency_member_id
+            && $member_data['emergency_contact'] !== '' && $member_data['emergency_phone'] === '';
+        if ($missing_emergency_phone && self::emergency_contact_changed($member, $member_data)) {
+            wp_send_json_error([
+                'message' => __('Niet opgeslagen: vul ook het telefoonnummer van je noodcontact in.', 'avpvh-members'),
+                'field'   => 'emergency_phone',
+            ]);
         }
 
         $address_data = null;
@@ -149,10 +157,24 @@ class AVPVH_Member_Profile_Form {
                 AVPVH_DB::add_member_address((int) $member->id, $address_data, !$confirmed);
             }
 
+            if ($missing_emergency_phone) {
+                wp_send_json_success([
+                    'message' => __('Profiel bijgewerkt. Let op: je noodcontact heeft nog geen telefoonnummer; vul dat hieronder aan.', 'avpvh-members'),
+                    'field'   => 'emergency_phone',
+                    'warning' => true,
+                ]);
+            }
             wp_send_json_success(__('Profiel succesvol bijgewerkt!', 'avpvh-members'));
         } catch (Exception $e) {
             wp_send_json_error($e->getMessage());
         }
+    }
+
+    /** Whether this save changes the emergency contact's name, number or linked member. */
+    private static function emergency_contact_changed(object $member, array $data): bool {
+        return (string) ($member->emergency_contact ?? '') !== $data['emergency_contact']
+            || (string) ($member->emergency_phone ?? '') !== $data['emergency_phone']
+            || (int) ($member->emergency_member_id ?? 0) !== (int) ($data['emergency_member_id'] ?? 0);
     }
 
     /**

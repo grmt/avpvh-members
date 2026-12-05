@@ -59,11 +59,14 @@ jobs:
     name: "Quality"
     uses: grmt/wp-plugin-ci/.github/workflows/quality.yml@main
     # Also pytest for the Python import scripts (tests/python), with its
-    # coverage of scripts/ passed to SonarQube Cloud.
+    # coverage of scripts/ passed to SonarQube Cloud, and Vitest.
     with:
       pytest: true
       python-requirements: scripts/requirements-test.txt
       python-coverage-source: scripts
+      # Vitest (tests/js) for the browser scripts in assets/, with coverage
+      # for Codecov and SonarQube Cloud.
+      vitest: true
     permissions:
       contents: read
       id-token: write

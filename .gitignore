@@ -11,3 +11,7 @@ __pycache__/
 /.phpunit.cache/
 /coverage.xml
 .coverage
+
+# Vitest (npm ci, see TESTING.md)
+/node_modules/
+/coverage-js/

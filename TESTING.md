@@ -52,6 +52,25 @@ vendor/bin/phpunit --coverage-text   # with pcov or xdebug
 
 The scripts also still run on their own: `php scripts/test-<name>.php`.
 
+## Browser scripts
+
+CI runs the JavaScript tests in `tests/js/` with Vitest on Node.js and
+jsdom. The profile-form tests exercise the real `assets/registration.js`
+with jQuery and simulated AJAX responses: persistent errors and warnings,
+field focus and accessibility, successful saves and timed reloads.
+Fixtures contain fictional data only.
+
+```bash
+npm ci --ignore-scripts
+npm test
+npm test -- --coverage --coverage.reporter=lcov --coverage.reporter=text --coverage.reportsDirectory=coverage-js
+```
+
+The shared `quality.yml` workflow uploads `coverage-js/lcov.info` to
+Codecov and passes it to SonarQube Cloud alongside PHP and Python coverage.
+Changed code in `assets/` counts towards the 80% new-code coverage gate.
+The npm tooling and tests are excluded from the deployed plugin archive.
+
 ## Python import scripts
 
 `tests/python/` holds pytest tests for the Python scripts in `scripts/`

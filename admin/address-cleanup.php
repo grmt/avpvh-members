@@ -33,8 +33,12 @@ $anchors = array_merge(
     array_map($group_anchor, array_values($groups))
 );
 $next_anchor = function (string $anchor) use ($anchors): string {
-    $i = array_search($anchor, $anchors, true);
-    return $i === false ? '' : (string) ($anchors[$i + 1] ?? '');
+    foreach ($anchors as $i => $candidate) {
+        if (hash_equals($candidate, $anchor)) {
+            return (string) ($anchors[$i + 1] ?? '');
+        }
+    }
+    return '';
 };
 $next_field = fn(string $anchor): string => '<input type="hidden" name="next_anchor" value="' . esc_attr($next_anchor($anchor)) . '">';
 ?>

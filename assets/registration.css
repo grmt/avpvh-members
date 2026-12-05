@@ -279,6 +279,20 @@ button.button-primary:disabled {
     margin: 1rem 0;
 }
 
+.warning-message {
+    padding: 1rem;
+    background: #fff3cd;
+    border: 1px solid #ffe69c;
+    border-radius: 4px;
+    color: #664d03;
+    margin: 1rem 0;
+}
+
+.avpvh-field-error {
+    border-color: #b32d2e !important;
+    box-shadow: 0 0 0 2px rgba(179, 45, 46, 0.25);
+}
+
 .loading {
     opacity: 0.6;
     pointer-events: none;

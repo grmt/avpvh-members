@@ -164,4 +164,60 @@ check('open address of an ex-member is marked', str_contains($badge(row(1, 7, '1
 check('closed address of an ex-member is not', $badge(row(1, 7, '1991-02-01', '1995-12-31'), 'inactive'), '');
 check('open address of a member is not', $badge(row(1, 7, '1991-02-01', null), 'active'), '');
 
+// Render the real admin page without WordPress or external address lookups.
+function esc_html(mixed $value): string { return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8'); }
+function esc_attr(mixed $value): string { return esc_html($value); }
+function esc_url(string $value): string { return esc_html($value); }
+function esc_html_e(string $text, string $domain = ''): void { echo esc_html($text); }
+function get_transient(string $key): bool { return false; }
+function get_current_user_id(): int { return 1; }
+function admin_url(string $path): string { return 'https://example.test/wp-admin/' . $path; }
+function add_query_arg(array $args, string $url): string { return $url . '?' . http_build_query($args); }
+function wp_date(string $format, int $timestamp): string { return date($format, $timestamp); }
+function wp_nonce_field(string $action): void { echo '<input type="hidden" name="_wpnonce" value="fixture">'; }
+function checked(mixed $value, mixed $current = true): void { echo $value === $current ? ' checked' : ''; }
+function _n(string $single, string $plural, int $number, string $domain = ''): string { return $number === 1 ? $single : $plural; }
+function avpvh_format_name(object $member): string { return 'Fictief lid ' . $member->member_id; }
+class AVPVH_Roles {
+    public static function can_merge_members(): bool { return true; }
+}
+class AVPVH_Address_Lookup {
+    public static function prefetch(array $rows): void {}
+    public static function lookup(object $row): ?array { return null; }
+}
+class AVPVH_PDOK {
+    public static function street_of_postcode(string $postcode): ?array { return null; }
+}
+
+$wpdb->open = [
+    row(101, 51, '2000-01-01', null, 'Fictieve Laan', '1'),
+    row(102, 51, '2020-01-01', null, 'Voorbeeldweg', '2'),
+    row(103, 52, '2000-01-01', null, 'Teststraat', '3'),
+    row(104, 52, '2000-01-01', null, 'Teststraat', '3'),
+    row(105, 53, '2000-01-01', null, 'Proefstraat', '4'),
+    row(106, 53, '2000-01-01', null, 'Proefstraat', '4'),
+];
+foreach ($wpdb->open as $fixture) {
+    $fixture->country = 'Nederland';
+    $fixture->status = 'active';
+}
+ob_start();
+include dirname(__DIR__) . '/admin/address-cleanup.php';
+$html = (string) ob_get_clean();
+preg_match_all('/<form[^>]+id="(avpvh-address-group-[a-f0-9]+)"/', $html, $group_ids);
+$group_ids = $group_ids[1];
+check('rendered page has two duplicate address groups', count($group_ids), 2);
+preg_match_all('/name="next_anchor" value="([^"]*)"/', $html, $targets);
+check('each action points to the next rendered block, with no target after the last', $targets[1], [$group_ids[0], $group_ids[1], '']);
+check('unknown anchor has no next block', $next_anchor('avpvh-address-group-unknown'), '');
+check('partial hash does not match an existing block', $next_anchor(substr($group_ids[0], 0, -1)), '');
+check('empty anchor has no next block', $next_anchor(''), '');
+
+$wpdb->open = [];
+ob_start();
+include dirname(__DIR__) . '/admin/address-cleanup.php';
+$html = (string) ob_get_clean();
+check('empty page explains there are no addresses to clean up', str_contains($html, 'Geen adressen om op te schonen.'), true);
+check('empty page has no next block', $next_anchor('avpvh-open-51'), '');
+
 echo "Address cleanup tests: OK\n";
