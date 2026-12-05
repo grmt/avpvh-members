@@ -82,7 +82,7 @@ class AVPVH_Mailing_Mail {
                 esc_html__('Je ontvangt deze e-mail van de Archeologische Vereniging Philips van Horne omdat je bij de groep %s hoort.', 'avpvh-members'),
                 esc_html($quote($groups))
             );
-        if (self::reply_to($lists) === self::NOREPLY_ADDRESS) {
+        if (self::reply_to($lists, $mailing) === self::NOREPLY_ADDRESS) {
             $footer .= ' ' . esc_html__('Antwoorden op deze e-mail worden niet gelezen.', 'avpvh-members');
         }
         if (array_filter($lists, static fn(object $l): bool => $l->kind === 'newsletter')) {
@@ -138,15 +138,15 @@ class AVPVH_Mailing_Mail {
      * @param list<object> $lists
      */
     public static function send(string $to, object $mailing, string $html, array $lists): bool {
-        $name = self::from_name($lists);
+        $name = self::from_name($lists, $mailing);
         $set_name = static fn(): string => $name;
-        $email = self::from_email($lists);
+        $email = self::from_email($lists, $mailing);
         $set_email = static fn(string $current): string => $email !== '' ? $email : $current;
         add_filter('wp_mail_from_name', $set_name, 100);
         add_filter('wp_mail_from', $set_email, 100);
         $ok = wp_mail($to, $mailing->subject, $html, [
             'Content-Type: text/html; charset=UTF-8',
-            'Reply-To: ' . self::reply_to($lists),
+            'Reply-To: ' . self::reply_to($lists, $mailing),
         ]);
         remove_filter('wp_mail_from_name', $set_name, 100);
         remove_filter('wp_mail_from', $set_email, 100);
@@ -168,14 +168,30 @@ class AVPVH_Mailing_Mail {
     }
 
     /**
-     * The sending address: the first list's own choice that can still be
-     * sent from, else the first list's reply address if the site can send
-     * from it; '' leaves the site's default (FluentSMTP's default connection).
+     * The sending address: the mailing's own choice (if still sendable), else
+     * if the mailing overrides reply_to we try that or fall back to info@/site
+     * default rather than silently keeping a list's officer address; otherwise
+     * the first list's own choice, else the first list's reply address if the
+     * site can send from it; '' leaves FluentSMTP's default connection.
      *
      * @param list<object> $lists
      */
-    public static function from_email(array $lists): string {
+    public static function from_email(array $lists, ?object $mailing = null): string {
         $sendable = self::sender_addresses();
+        if ($mailing !== null) {
+            $own = strtolower(trim((string) ($mailing->from_email ?? '')));
+            if ($own !== '' && in_array($own, $sendable, true)) {
+                return $own;
+            }
+            $override_reply = trim((string) ($mailing->reply_to ?? ''));
+            if ($override_reply !== '') {
+                $reply_addr = strtolower(AVPVH_Mailing_Lists::real_email($override_reply));
+                if ($reply_addr !== '' && in_array($reply_addr, $sendable, true)) {
+                    return $reply_addr;
+                }
+                return in_array(self::DEFAULT_REPLY_TO, $sendable, true) ? self::DEFAULT_REPLY_TO : '';
+            }
+        }
         foreach ($lists as $list) {
             $own = strtolower(trim((string) ($list->from_email ?? '')));
             if ($own !== '' && in_array($own, $sendable, true)) {
@@ -191,8 +207,14 @@ class AVPVH_Mailing_Mail {
         return '';
     }
 
-    /** @param list<object> $lists the first list with its own name wins */
-    public static function from_name(array $lists): string {
+    /** @param list<object> $lists the mailing's own name wins, else the first list with its own name */
+    public static function from_name(array $lists, ?object $mailing = null): string {
+        if ($mailing !== null) {
+            $own = trim((string) ($mailing->from_name ?? ''));
+            if ($own !== '') {
+                return str_replace(["\r", "\n", '<', '>', '"'], '', $own);
+            }
+        }
         foreach ($lists as $list) {
             $name = trim((string) ($list->from_name ?? ''));
             if ($name !== '') {
@@ -205,18 +227,22 @@ class AVPVH_Mailing_Mail {
     /**
      * Where the copy of a mailing goes: per list that keeps one (on by
      * default), its reply address, or the default one for a list that
-     * wants no replies. Each address once.
+     * wants no replies; plus info@ when cc_info is enabled on the mailing.
+     * Each address once.
      *
      * @param list<object> $lists
      * @return string[]
      */
-    public static function copy_addresses(array $lists): array {
+    public static function copy_addresses(array $lists, ?object $mailing = null): array {
         $addresses = [];
         foreach ($lists as $list) {
             if ((int) ($list->group_copy ?? 1)) {
                 $address = self::reply_to([$list]);
                 $addresses[] = $address === self::NOREPLY_ADDRESS ? self::DEFAULT_REPLY_TO : $address;
             }
+        }
+        if ($mailing !== null && !empty($mailing->cc_info)) {
+            $addresses[] = self::DEFAULT_REPLY_TO;
         }
         return array_values(array_unique($addresses));
     }
@@ -240,8 +266,18 @@ class AVPVH_Mailing_Mail {
         return self::render($mailing, $lists, $banner);
     }
 
-    /** @param list<object> $lists the first list with its own setting wins */
-    public static function reply_to(array $lists): string {
+    /** @param list<object> $lists the mailing's own reply address wins, else the first list with its own setting */
+    public static function reply_to(array $lists, ?object $mailing = null): string {
+        if ($mailing !== null) {
+            $own = trim((string) ($mailing->reply_to ?? ''));
+            if ($own === AVPVH_Mailing_Lists::NOREPLY) {
+                return self::NOREPLY_ADDRESS;
+            }
+            $own_email = AVPVH_Mailing_Lists::real_email($own);
+            if ($own_email !== '') {
+                return $own_email;
+            }
+        }
         foreach ($lists as $list) {
             $setting = (string) ($list->reply_to ?? '');
             if ($setting === AVPVH_Mailing_Lists::NOREPLY) {

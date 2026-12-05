@@ -211,4 +211,60 @@ check('header uses HTTPS site icon (troffel) and association title',
     str_contains($branded, 'src="https://club.example.test/wp-content/plugins/avpvh-gallery/frontend/images/troffel-150.png"')
     && str_contains($branded, 'Archeologische Vereniging Philips van Horne'));
 
+// --- Per-mailing sender overrides and CC to info@ ----------------------------
+test_reset();
+$GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['secretaris@example.test' => 'a', 'info@avphilipsvanhorne.nl' => 'b']];
+$bestuur = make_list('Bestuur', 'practical', ['bestuur'], ['bestuur'], [], [['member', 1]], 1, 'secretaris@example.test');
+$list_obj = AVPVH_Mailing_Lists::get_list($bestuur);
+
+$override_clean = AVPVH_Mailings::clean_draft([
+    'subject'    => 'Website',
+    'body'       => 'Tekst',
+    'list_ids'   => [$bestuur],
+    'from_name'  => 'Anna Voorbeeld (IT-beheer)',
+    'from_email' => 'info@avphilipsvanhorne.nl',
+    'reply_to'   => 'anna@example.test',
+    'cc_info'    => '1',
+], [$bestuur]);
+check('clean_draft keeps valid sender overrides and cc_info',
+    $override_clean['from_name'] === 'Anna Voorbeeld (IT-beheer)'
+    && $override_clean['from_email'] === 'info@avphilipsvanhorne.nl'
+    && $override_clean['reply_to'] === 'anna@example.test'
+    && $override_clean['cc_info'] === 1);
+
+$bad_override = AVPVH_Mailings::clean_draft([
+    'subject'    => 'x',
+    'body'       => 'y',
+    'list_ids'   => [$bestuur],
+    'from_email' => 'niet-gekoppeld@example.test',
+    'reply_to'   => 'geen-adres',
+], [$bestuur]);
+check('clean_draft drops unconfigured from_email and invalid reply_to',
+    $bad_override['from_email'] === '' && $bad_override['reply_to'] === '' && $bad_override['cc_info'] === 0);
+
+$oid = AVPVH_Mailings::save_draft($override_clean);
+$omailing = AVPVH_Mailings::get_mailing($oid);
+check('per-mailing overrides win over list defaults',
+    AVPVH_Mailing_Mail::from_name([$list_obj], $omailing) === 'Anna Voorbeeld (IT-beheer)'
+    && AVPVH_Mailing_Mail::from_email([$list_obj], $omailing) === 'info@avphilipsvanhorne.nl'
+    && AVPVH_Mailing_Mail::reply_to([$list_obj], $omailing) === 'anna@example.test');
+check('cc_info adds info@ to copy addresses alongside list copy',
+    AVPVH_Mailing_Mail::copy_addresses([$list_obj], $omailing) === ['secretaris@example.test', 'info@avphilipsvanhorne.nl']);
+
+// When reply_to is overridden to an external personal address and from_email is blank,
+// from_email falls back to info@ (not secretaris@).
+$reply_only = (object) ['from_name' => 'Anna', 'from_email' => '', 'reply_to' => 'anna@example.test', 'cc_info' => 0];
+check('reply_to override without from_email avoids list officer address',
+    AVPVH_Mailing_Mail::from_email([$list_obj], $reply_only) === 'info@avphilipsvanhorne.nl');
+
+AVPVH_Mailing_Sender::queue($oid);
+$recipient_mail = array_values(array_filter($GLOBALS['test']['mails'], static fn($m) => $m['to'] === 'anna@example.test'))[0] ?? null;
+$copy_tos = array_values(array_map(static fn($m) => $m['to'], array_filter($GLOBALS['test']['mails'], static fn($m) => str_starts_with($m['subject'], '[Kopie]'))));
+check('queued mailing sends with overridden sender/reply-to and sends copy to info@',
+    $recipient_mail !== null
+    && $recipient_mail['from_name'] === 'Anna Voorbeeld (IT-beheer)'
+    && $recipient_mail['from'] === 'info@avphilipsvanhorne.nl'
+    && in_array('Reply-To: anna@example.test', $recipient_mail['headers'], true)
+    && $copy_tos === ['secretaris@example.test', 'info@avphilipsvanhorne.nl']);
+
 finish_tests('Mailing');

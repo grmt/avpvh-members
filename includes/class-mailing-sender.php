@@ -63,7 +63,7 @@ class AVPVH_Mailing_Sender {
         $copy = clone $mailing;
         $copy->subject = '[Kopie] ' . $mailing->subject;
         $sent = [];
-        foreach (AVPVH_Mailing_Mail::copy_addresses($lists) as $address) {
+        foreach (AVPVH_Mailing_Mail::copy_addresses($lists, $mailing) as $address) {
             if (AVPVH_Mailing_Mail::send($address, $copy, $html, $lists)) {
                 $sent[] = $address;
             }

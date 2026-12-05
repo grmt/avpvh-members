@@ -6,7 +6,7 @@ require_once __DIR__ . '/class-db-migrations.php';
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.40';
+    const SCHEMA_VERSION = '2.41';
 
     /**
      * Table holding uid/email/display_name for JOINs: the plugin's cache of
@@ -355,7 +355,10 @@ class AVPVH_DB {
             body LONGTEXT NOT NULL,
             list_ids VARCHAR(255) NOT NULL DEFAULT '[]',
             group_names VARCHAR(255) NOT NULL DEFAULT '[]',
+            from_name VARCHAR(255) NOT NULL DEFAULT '',
+            from_email VARCHAR(255) NOT NULL DEFAULT '',
             reply_to VARCHAR(255) NOT NULL DEFAULT '',
+            cc_info TINYINT(1) NOT NULL DEFAULT 0,
             status ENUM('draft','sending','sent') NOT NULL DEFAULT 'draft',
             recipient_count INT UNSIGNED NOT NULL DEFAULT 0,
             failed_count INT UNSIGNED NOT NULL DEFAULT 0,
@@ -722,6 +725,9 @@ class AVPVH_DB {
             // Mailings to a directory group (files sent from AV-PvH File
             // List), with the sender as reply address.
             '2.40' => $install,
+            // Per-mailing sender overrides (from_name, from_email) and optional
+            // copy to info@avphilipsvanhorne.nl (cc_info).
+            '2.41' => $install,
         ];
     }
 

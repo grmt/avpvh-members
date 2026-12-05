@@ -214,7 +214,7 @@ final class Test_Mailings_Wpdb {
         'wp_avm_mailing_lists'          => ['description' => '', 'created_at' => '2026-11-29 09:00:00'],
         'wp_avm_mailing_list_sources'   => ['created_at' => '2026-11-29 09:00:00'],
         'wp_avm_mailing_list_exclusions' => ['reason' => '', 'created_at' => '2026-11-29 09:00:00'],
-        'wp_avm_mailings'               => ['status' => 'draft', 'copies' => '', 'recipient_count' => 0, 'failed_count' => 0, 'created_by' => null, 'sent_by' => null, 'sent_at' => null, 'finished_at' => null, 'updated_at' => '2026-11-29 09:00:00'],
+        'wp_avm_mailings'               => ['status' => 'draft', 'from_name' => '', 'from_email' => '', 'reply_to' => '', 'cc_info' => 0, 'copies' => '', 'recipient_count' => 0, 'failed_count' => 0, 'created_by' => null, 'sent_by' => null, 'sent_at' => null, 'finished_at' => null, 'updated_at' => '2026-11-29 09:00:00'],
         'wp_avm_mailing_recipients'     => ['error' => '', 'sent_at' => null],
     ];
 

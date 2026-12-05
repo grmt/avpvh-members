@@ -112,8 +112,9 @@ as_boek();
 $html = render_page([]);
 check('overview: the archive with status and count', str_contains($html, 'Boekpresentatie') && str_contains($html, 'Verzonden') && str_contains($html, '>2<'));
 $html = render_page(['view' => 'edit']);
-check('new mailing: only the boek list, the editor and the HTML upload', str_contains($html, 'value="' . $boek . '"') && !str_contains($html, 'value="' . $news . '" ')
-    && str_contains($html, 'name="body"') && str_contains($html, 'name="html_file"'));
+check('new mailing: only the boek list, the editor and the HTML upload', str_contains($html, 'name="list_ids[]" value="' . $boek . '"') && !str_contains($html, 'name="list_ids[]" value="' . $news . '"')
+    && str_contains($html, 'name="body"') && str_contains($html, 'name="html_file"')
+    && str_contains($html, 'name="from_name"') && str_contains($html, 'name="reply_to"') && str_contains($html, 'name="cc_info"'));
 check('editing a sent mailing is refused', str_contains(render_page(['view' => 'edit', 'id' => $mailing_id]), 'al verzonden'));
 $html = render_page(['view' => 'mailing', 'id' => $mailing_id, 'queued' => '2']);
 check('sent mailing: preview, recipients and their status, no addresses for a sender',
