@@ -50,6 +50,7 @@ function esc_attr_e($text, $domain = null): void { echo htmlspecialchars((string
 function esc_html($text) { return htmlspecialchars((string) $text, ENT_QUOTES); }
 function esc_attr($text) { return htmlspecialchars((string) $text, ENT_QUOTES); }
 function esc_url($url) { return (string) $url; }
+function wp_parse_url($url, $component = -1) { return parse_url((string) $url, $component); }
 function wp_kses_post($html) { return preg_replace('#<(script|form)\b[^>]*>.*?</\1>#is', '', (string) $html); }
 function wp_strip_all_tags($html) { return trim(strip_tags((string) $html)); }
 function sanitize_text_field($value) { return trim(strip_tags((string) $value)); }

@@ -94,7 +94,7 @@ class AVPVH_Mailing_Mail {
         }
         $logo = self::logo_url();
         $site_url = function_exists('home_url') ? (string) home_url('/') : 'https://www.avphilipsvanhorne.nl/';
-        $site_host = (string) ((function_exists('wp_parse_url') ? wp_parse_url($site_url, PHP_URL_HOST) : parse_url($site_url, PHP_URL_HOST)) ?: 'www.avphilipsvanhorne.nl');
+        $site_host = (string) (wp_parse_url($site_url, PHP_URL_HOST) ?: 'www.avphilipsvanhorne.nl');
         $logo_cell = $logo !== ''
             ? '<td width="48" valign="middle" style="padding-right:12px;"><img src="' . esc_url($logo) . '" alt="" width="36" height="36" style="display:block;width:36px;height:36px;border:0;"></td>'
             : '';
