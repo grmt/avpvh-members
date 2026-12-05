@@ -188,8 +188,9 @@ $list_names = static function (object $mailing): string {
     <?php endif; ?>
 
     <h3><?php esc_html_e('Zo ziet de e-mail eruit', 'avpvh-members'); ?></h3>
-    <iframe title="<?php esc_attr_e('Voorbeeld van de e-mail', 'avpvh-members'); ?>" sandbox="" style="width:100%;max-width:720px;height:560px;border:1px solid #c3c4c7;background:#fff;"
-        srcdoc="<?php echo esc_attr(AVPVH_Mailing_Mail::render($mailing, $lists)); ?>"></iframe>
+    <?php $preview_html = str_replace('<head>', '<head><base target="_blank">', AVPVH_Mailing_Mail::render($mailing, $lists)); ?>
+    <iframe title="<?php esc_attr_e('Voorbeeld van de e-mail', 'avpvh-members'); ?>" sandbox="allow-popups allow-popups-to-escape-sandbox" style="width:100%;max-width:720px;height:560px;border:1px solid #c3c4c7;background:#fff;"
+        srcdoc="<?php echo esc_attr($preview_html); ?>"></iframe>
 
     <?php if ($mailing->status === 'draft') : ?>
         <h3><?php
