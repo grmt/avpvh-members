@@ -15,13 +15,42 @@ class AVPVH_Mailing_Mail {
     const NOREPLY_ADDRESS = 'no-reply@avphilipsvanhorne.nl';
 
     /**
+     * Turns a saved mailing body into HTML suitable for e-mail.
+     *
+     * wp_editor() runs TinyMCE with wpautop enabled, so submitting the form
+     * strips <p> tags and stores blank-line-separated paragraphs. Applying
+     * wpautop() here restores those paragraphs and line breaks (while leaving
+     * full HTML uploads containing <table> or <div> layouts untouched), and
+     * make_clickable() turns bare URLs into links.
+     */
+    public static function format_body(string $body): string {
+        $clean = wp_kses_post($body);
+        if ($clean !== '' && !preg_match('/<\s*(?:table|div)\b/i', $clean)) {
+            if (function_exists('wpautop')) {
+                $clean = wpautop($clean);
+            } elseif (!preg_match('/<\s*(?:p|ul|ol|h[1-6]|blockquote)\b/i', $clean)) {
+                $normalized = str_replace(["\r\n", "\r"], "\n", trim($clean));
+                $parts = preg_split('/\n{2,}/', $normalized) ?: [];
+                $clean = implode("\n", array_map(
+                    static fn(string $part): string => '<p>' . nl2br(trim($part), false) . '</p>',
+                    $parts
+                ));
+            }
+        }
+        if (function_exists('make_clickable')) {
+            $clean = make_clickable($clean);
+        }
+        return $clean;
+    }
+
+    /**
      * The HTML mail as every recipient gets it: the body in a plain frame,
      * with a footer saying why they get it (and, for a newsletter, how to
      * stop it).
      *
      * @param list<object> $lists
      */
-    public static function render(object $mailing, array $lists): string {
+    public static function render(object $mailing, array $lists, string $banner = ''): string {
         $real = array_filter($lists, static fn(object $l): bool => !isset($l->group));
         $groups = array_filter($lists, static fn(object $l): bool => isset($l->group));
         $quote = static fn(array $ls): string => implode(', ', array_map(static fn(object $l): string => '“' . $l->name . '”', $ls));
@@ -50,7 +79,8 @@ class AVPVH_Mailing_Mail {
             . '<title>' . esc_html($mailing->subject) . '</title></head>'
             . '<body style="margin:0;padding:0;background:#f4f4f4;">'
             . '<div style="max-width:640px;margin:0 auto;padding:24px;background:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#222;">'
-            . wp_kses_post($mailing->body)
+            . $banner
+            . self::format_body((string) $mailing->body)
             . '<hr style="border:0;border-top:1px solid #ddd;margin:32px 0 12px;">'
             . '<p style="font-size:12px;color:#666;">' . $footer . '</p>'
             . '</div></body></html>';
@@ -162,9 +192,8 @@ class AVPVH_Mailing_Mail {
             esc_html($sender),
             esc_html((string) current_time('mysql'))
         );
-        $copy = clone $mailing;
-        $copy->body = '<p style="padding:8px 12px;background:#f0f6fc;border-left:4px solid #2271b1;font-size:13px;">' . $note . '</p>' . $mailing->body;
-        return self::render($copy, $lists);
+        $banner = '<p style="padding:8px 12px;background:#f0f6fc;border-left:4px solid #2271b1;font-size:13px;">' . $note . '</p>';
+        return self::render($mailing, $lists, $banner);
     }
 
     /** @param list<object> $lists the first list with its own setting wins */

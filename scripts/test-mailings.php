@@ -191,4 +191,16 @@ check('no sendable address: the site default stays', $GLOBALS['test']['mails'][1
 
 check('progress treats sending as not done', AVPVH_Mailings::progress([(object) ['status' => 'sending'], (object) ['status' => 'failed']]) === ['sent' => 0, 'failed' => 1, 'pending' => 1]);
 
+// --- Body formatting (TinyMCE blank-line paragraphs vs uploaded HTML) --------
+$plain_body = "Dag allemaal,\r\n\r\nRegel een\r\nRegel twee\r\n\r\nGroet";
+$plain_html = AVPVH_Mailing_Mail::render((object) ['subject' => 'Opmaak', 'body' => $plain_body], [(object) ['name' => 'Bestuur', 'kind' => 'practical', 'reply_to' => '']]);
+check('plain editor paragraphs become <p> and single newlines become <br>',
+    str_contains($plain_html, '<p>Dag allemaal,</p>') && str_contains($plain_html, "<p>Regel een<br>\nRegel twee</p>") && str_contains($plain_html, '<p>Groet</p>'));
+$copy_html = AVPVH_Mailing_Mail::render_copy((object) ['subject' => 'Opmaak', 'body' => $plain_body], [(object) ['name' => 'Bestuur', 'kind' => 'practical', 'reply_to' => '']], 2, 'Anna Voorbeeld');
+check('copy keeps both banner and formatted paragraphs',
+    str_contains($copy_html, 'Kopie van de mailing') && str_contains($copy_html, '<p>Dag allemaal,</p>') && str_contains($copy_html, '<p>Groet</p>'));
+$table_body = "<table>\n<tr><td>Cel</td></tr>\n</table>";
+$table_html = AVPVH_Mailing_Mail::render((object) ['subject' => 'Tabel', 'body' => $table_body], [(object) ['name' => 'Bestuur', 'kind' => 'practical', 'reply_to' => '']]);
+check('uploaded HTML tables are left untouched', str_contains($table_html, $table_body));
+
 finish_tests('Mailing');

@@ -136,6 +136,15 @@ $list_names = static function (object $mailing): string {
         <?php elseif ($lists && AVPVH_Mailing_Mail::copy_addresses($lists)) : ?>
             · <strong><?php esc_html_e('Kopie gaat naar:', 'avpvh-members'); ?></strong> <?php echo esc_html(implode(', ', AVPVH_Mailing_Mail::copy_addresses($lists))); ?>
         <?php endif; ?>
+        <?php if ($lists) :
+            $from_name = AVPVH_Mailing_Mail::from_name($lists);
+            $from_email = AVPVH_Mailing_Mail::from_email($lists);
+            $reply_to = AVPVH_Mailing_Mail::reply_to($lists);
+            $from_label = $from_email !== '' ? sprintf('%s <%s>', $from_name, $from_email) : $from_name;
+            ?>
+            <br><strong><?php esc_html_e('Afzender:', 'avpvh-members'); ?></strong> <?php echo esc_html($from_label); ?> ·
+            <strong><?php esc_html_e('Antwoord naar:', 'avpvh-members'); ?></strong> <?php echo esc_html($reply_to); ?>
+        <?php endif; ?>
     </p>
 
     <?php if ($mailing->status === 'draft') :

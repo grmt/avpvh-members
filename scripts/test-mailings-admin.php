@@ -125,6 +125,7 @@ $html = render_page(['view' => 'mailing', 'id' => $draft, 'test_sent' => '1']);
 check('draft: test, send with count and confirmation, delete', str_contains($html, 'Testmail naar anna@example.test')
     && str_contains($html, 'Versturen naar 2 personen') && str_contains($html, 'data-avpvh-confirm=') && str_contains($html, 'Concept verwijderen'));
 check('draft: who would get it', str_contains($html, 'Ontvangers (2)') && str_contains($html, 'Bram Proef, Cor Fictief'));
+check('draft: shows sender and reply-to address', str_contains($html, 'Afzender:') && str_contains($html, 'AV Philips van Horne') && str_contains($html, 'Antwoord naar:') && str_contains($html, 'info@avphilipsvanhorne.nl'));
 $GLOBALS['wpdb']->update('wp_avm_mailings', ['list_ids' => json_encode([])], ['id' => $draft]);
 $html = render_page(['view' => 'mailing', 'id' => $draft, 'mailing_error' => 'nobody']);
 check('draft without lists: send disabled and explained', str_contains($html, 'disabled="disabled"') && str_contains($html, 'bereikt niemand'));
