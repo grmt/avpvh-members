@@ -22,7 +22,8 @@ class AVPVH_Member_Profile_Form {
      * profile page, without the previous action's notice.
      */
     public static function back_url(): string {
-        return remove_query_arg(self::NOTICE_ARGS, AVPVH_Access::safe_same_site_redirect(wp_get_referer() ?: home_url('/member-profile/')));
+        $fallback = method_exists('AVPVH_Nav_Auth', 'profile_url') ? AVPVH_Nav_Auth::profile_url() : home_url('/member-profile/');
+        return remove_query_arg(self::NOTICE_ARGS, AVPVH_Access::safe_same_site_redirect(wp_get_referer() ?: $fallback));
     }
 
     /**

@@ -238,7 +238,7 @@ class AVPVH_OAuth {
     private function handle_add_identity_callback(string $provider, string $email, array $add_request): void {
         $member_id  = (int) $add_request['member_id'];
         $user_id    = (int) $add_request['requesting_user_id'];
-        $profile_url = home_url('/member-profile/');
+        $profile_url = method_exists('AVPVH_Nav_Auth', 'profile_url') ? AVPVH_Nav_Auth::profile_url() : home_url('/member-profile/');
         $redirect_args = ['member_id' => $member_id];
 
         // Identify the requester from the state transient we issued at the

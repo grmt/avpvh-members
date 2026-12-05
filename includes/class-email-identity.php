@@ -50,7 +50,7 @@ class AVPVH_Email_Identity {
         $own_member  = AVPVH_DB::get_member_by_wp_user(get_current_user_id());
         $member_id   = absint(wp_unslash($_POST['member_id'] ?? 0));
         $email       = AVPVH_DB::normalize_identity_email(sanitize_email(wp_unslash($_POST['email'] ?? '')));
-        $profile_url = home_url('/member-profile/');
+        $profile_url = method_exists('AVPVH_Nav_Auth', 'profile_url') ? AVPVH_Nav_Auth::profile_url() : home_url('/member-profile/');
 
         if (!$own_member || !$member_id || $member_id !== (int) $own_member->id) {
             wp_die(esc_html__('Geen toegang.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 403]);
@@ -140,7 +140,7 @@ class AVPVH_Email_Identity {
     private function confirm_add(array $payload): void {
         $member_id   = (int) ($payload['member_id'] ?? 0);
         $email       = (string) ($payload['email'] ?? '');
-        $profile_url = home_url('/member-profile/');
+        $profile_url = method_exists('AVPVH_Nav_Auth', 'profile_url') ? AVPVH_Nav_Auth::profile_url() : home_url('/member-profile/');
 
         $member = $member_id ? AVPVH_DB::get_member($member_id) : null;
         if (!$member) {
