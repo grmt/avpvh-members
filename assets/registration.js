@@ -175,7 +175,7 @@
             var $fieldset = $('<fieldset></fieldset>')
                 .attr('class', $block.attr('class'))
                 .attr('id', $block.attr('id'));
-            $('<legend></legend>').text($.trim($heading.text())).appendTo($fieldset);
+            $('<legend></legend>').text($heading.text().trim()).appendTo($fieldset);
             $heading.remove();
             $fieldset.append($block.contents());
             $fieldset.find('> table').wrap('<div class="avpvh-audit-table-wrap"></div>');
@@ -229,7 +229,7 @@
                 var value = this.tagName === 'SELECT'
                     ? (this.value ? $(this).find('option:selected').text() : '')
                     : this.value;
-                value = $.trim(value || '');
+                value = (value || '').trim();
                 if (value !== '' && parts.length < 3) {
                     parts.push(value);
                 }
@@ -249,7 +249,7 @@
         $sections.each(function(index) {
             var $fieldset = $(this);
             var $legend = $fieldset.children('legend').first();
-            var title = $.trim($legend.text());
+            var title = $legend.text().trim();
             if (!this.id) {
                 this.id = slug(title);
             }
