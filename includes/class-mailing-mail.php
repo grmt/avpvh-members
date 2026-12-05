@@ -15,6 +15,23 @@ class AVPVH_Mailing_Mail {
     const NOREPLY_ADDRESS = 'no-reply@avphilipsvanhorne.nl';
 
     /**
+     * Public HTTPS URL of the site icon (the troffel favicon on AV-PvH),
+     * or '' when none is configured.
+     */
+    public static function logo_url(): string {
+        if (!function_exists('get_site_icon_url')) {
+            return '';
+        }
+        $url = (string) get_site_icon_url(64);
+        if ($url === '') {
+            return '';
+        }
+        return function_exists('set_url_scheme')
+            ? set_url_scheme($url, 'https')
+            : (string) preg_replace('#^http://#i', 'https://', $url);
+    }
+
+    /**
      * Turns a saved mailing body into HTML suitable for e-mail.
      *
      * wp_editor() runs TinyMCE with wpautop enabled, so submitting the form
@@ -75,15 +92,42 @@ class AVPVH_Mailing_Mail {
                 '<a href="' . esc_url(AVPVH_Nav_Auth::profile_url()) . '">' . esc_html__('je profiel', 'avpvh-members') . '</a>'
             );
         }
+        $logo = self::logo_url();
+        $site_url = function_exists('home_url') ? (string) home_url('/') : 'https://www.avphilipsvanhorne.nl/';
+        $site_host = (string) ((function_exists('wp_parse_url') ? wp_parse_url($site_url, PHP_URL_HOST) : parse_url($site_url, PHP_URL_HOST)) ?: 'www.avphilipsvanhorne.nl');
+        $logo_cell = $logo !== ''
+            ? '<td width="48" valign="middle" style="padding-right:12px;"><img src="' . esc_url($logo) . '" alt="" width="36" height="36" style="display:block;width:36px;height:36px;border:0;"></td>'
+            : '';
+
         return '<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            . '<title>' . esc_html($mailing->subject) . '</title></head>'
-            . '<body style="margin:0;padding:0;background:#f4f4f4;">'
-            . '<div style="max-width:640px;margin:0 auto;padding:24px;background:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#222;">'
+            . '<title>' . esc_html($mailing->subject) . '</title>'
+            . '<style>'
+            . 'body{margin:0;padding:0;background:#f4f3ef;color:#222;}'
+            . '.avpvh-mail-body p{margin:0 0 14px;}'
+            . '.avpvh-mail-body p:last-child{margin-bottom:0;}'
+            . '.avpvh-mail-body ul,.avpvh-mail-body ol{margin:0 0 14px;padding-left:22px;}'
+            . '.avpvh-mail-body li{margin-bottom:4px;}'
+            . '.avpvh-mail-body a{color:#1a56db;text-decoration:underline;}'
+            . '</style></head>'
+            . '<body style="margin:0;padding:0;background:#f4f3ef;">'
+            . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f3ef;"><tr><td align="center" style="padding:24px 12px;">'
+            . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;background:#ffffff;border:1px solid #e2dfd9;border-radius:8px;overflow:hidden;">'
+            . '<tr><td style="padding:18px 28px;border-bottom:2px solid #222222;background:#ffffff;">'
+            . '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>'
+            . $logo_cell
+            . '<td valign="middle">'
+            . '<div style="font-family:Georgia,\'Times New Roman\',serif;font-size:18px;font-weight:bold;color:#111111;line-height:1.25;">Archeologische Vereniging Philips van Horne</div>'
+            . '<div style="font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#666666;margin-top:2px;"><a href="' . esc_url($site_url) . '" style="color:#666666;text-decoration:none;">' . esc_html($site_host) . '</a></div>'
+            . '</td></tr></table>'
+            . '</td></tr>'
+            . '<tr><td class="avpvh-mail-body" style="padding:24px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.65;color:#222222;">'
             . $banner
             . self::format_body((string) $mailing->body)
-            . '<hr style="border:0;border-top:1px solid #ddd;margin:32px 0 12px;">'
-            . '<p style="font-size:12px;color:#666;">' . $footer . '</p>'
-            . '</div></body></html>';
+            . '</td></tr>'
+            . '<tr><td style="padding:14px 28px;background:#faf9f6;border-top:1px solid #e7e5e0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.5;color:#666666;">'
+            . $footer
+            . '</td></tr>'
+            . '</table></td></tr></table></body></html>';
     }
 
     /**

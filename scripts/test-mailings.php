@@ -203,4 +203,12 @@ $table_body = "<table>\n<tr><td>Cel</td></tr>\n</table>";
 $table_html = AVPVH_Mailing_Mail::render((object) ['subject' => 'Tabel', 'body' => $table_body], [(object) ['name' => 'Bestuur', 'kind' => 'practical', 'reply_to' => '']]);
 check('uploaded HTML tables are left untouched', str_contains($table_html, $table_body));
 
+function get_site_icon_url(int $size = 512): string {
+    return 'http://club.example.test/wp-content/plugins/avpvh-gallery/frontend/images/troffel-150.png';
+}
+$branded = AVPVH_Mailing_Mail::render((object) ['subject' => 'Logo', 'body' => '<p>Hallo</p>'], [(object) ['name' => 'Bestuur', 'kind' => 'practical', 'reply_to' => '']]);
+check('header uses HTTPS site icon (troffel) and association title',
+    str_contains($branded, 'src="https://club.example.test/wp-content/plugins/avpvh-gallery/frontend/images/troffel-150.png"')
+    && str_contains($branded, 'Archeologische Vereniging Philips van Horne'));
+
 finish_tests('Mailing');
