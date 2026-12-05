@@ -191,6 +191,18 @@ check('draft: where the copy will go', str_contains($html, 'Kopie gaat naar:') &
 $GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['boek@example.test' => 'b']];
 $html = render_page(['view' => 'list', 'id' => $copy_list, 'list_error' => 'name']);
 check('list page: the sending addresses FluentSMTP has, and the error', str_contains($html, '<option value="boek@example.test"') && str_contains($html, 'notice-error'));
+$html = render_page(['view' => 'edit']);
+check('edit page: shows FluentSMTP sending address dropdown when configured', str_contains($html, 'id="avpvh-mailing-from-email"') && str_contains($html, '<option value="boek@example.test"'));
+$GLOBALS['test']['display_name'] = '';
+$GLOBALS['test']['member'] = null;
+$GLOBALS['test']['user_email'] = '';
+$html = render_page(['view' => 'edit']);
+check('edit page: fallback descriptions when current user has no name or email',
+    str_contains($html, 'overschrijft de naam van de verzendlijst voor deze mailing.')
+    && str_contains($html, 'laat antwoorden naar een ander e-mailadres gaan dan de verzendlijst.'));
+$GLOBALS['test']['display_name'] = 'Anna Voorbeeld';
+$GLOBALS['test']['member'] = (object) ['id' => 1, 'email' => 'anna@example.test'];
+$GLOBALS['test']['user_email'] = 'beheerder@example.test';
 $empty = make_list('Leeg', 'practical', ['boek'], ['boek'], [], []);
 check('a list without sources says so', str_contains(render_page(['view' => 'list', 'id' => $empty]), 'Nog geen bronnen.'));
 

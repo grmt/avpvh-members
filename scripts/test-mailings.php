@@ -203,13 +203,38 @@ $table_body = "<table>\n<tr><td>Cel</td></tr>\n</table>";
 $table_html = AVPVH_Mailing_Mail::render((object) ['subject' => 'Tabel', 'body' => $table_body], [(object) ['name' => 'Bestuur', 'kind' => 'practical', 'reply_to' => '']]);
 check('uploaded HTML tables are left untouched', str_contains($table_html, $table_body));
 
-function get_site_icon_url(int $size = 512): string {
-    return 'http://club.example.test/wp-content/plugins/avpvh-gallery/frontend/images/troffel-150.png';
+if (!function_exists('get_site_icon_url')) {
+    function get_site_icon_url(int $size = 512): string {
+        return $GLOBALS['test']['site_icon_url'] ?? 'http://club.example.test/wp-content/plugins/avpvh-gallery/frontend/images/troffel-150.png';
+    }
 }
+$GLOBALS['test']['site_icon_url'] = '';
+check('empty site icon returns no logo URL', AVPVH_Mailing_Mail::logo_url() === '');
+$GLOBALS['test']['site_icon_url'] = 'http://club.example.test/wp-content/plugins/avpvh-gallery/frontend/images/troffel-150.png';
 $branded = AVPVH_Mailing_Mail::render((object) ['subject' => 'Logo', 'body' => '<p>Hallo</p>'], [(object) ['name' => 'Bestuur', 'kind' => 'practical', 'reply_to' => '']]);
 check('header uses HTTPS site icon (troffel) and association title',
     str_contains($branded, 'src="https://club.example.test/wp-content/plugins/avpvh-gallery/frontend/images/troffel-150.png"')
     && str_contains($branded, 'Archeologische Vereniging Philips van Horne'));
+
+if (!function_exists('set_url_scheme')) {
+    function set_url_scheme(string $url, ?string $scheme = null): string {
+        return $scheme === 'https' ? (string) preg_replace('#^http://#i', 'https://', $url) : $url;
+    }
+}
+if (!function_exists('wpautop')) {
+    function wpautop(string $text): string {
+        return '<p>' . trim($text) . '</p>';
+    }
+}
+if (!function_exists('make_clickable')) {
+    function make_clickable(string $text): string {
+        return (string) preg_replace('#(https?://[^\s<]+)#', '<a href="$1">$1</a>', $text);
+    }
+}
+check('logo_url uses set_url_scheme when available',
+    AVPVH_Mailing_Mail::logo_url() === 'https://club.example.test/wp-content/plugins/avpvh-gallery/frontend/images/troffel-150.png');
+check('format_body uses wpautop and make_clickable when available',
+    AVPVH_Mailing_Mail::format_body('Zie https://club.example.test/') === '<p>Zie <a href="https://club.example.test/">https://club.example.test/</a></p>');
 
 // --- Per-mailing sender overrides and CC to info@ ----------------------------
 test_reset();
@@ -256,6 +281,10 @@ check('cc_info adds info@ to copy addresses alongside list copy',
 $reply_only = (object) ['from_name' => 'Anna', 'from_email' => '', 'reply_to' => 'anna@example.test', 'cc_info' => 0];
 check('reply_to override without from_email avoids list officer address',
     AVPVH_Mailing_Mail::from_email([$list_obj], $reply_only) === 'info@avphilipsvanhorne.nl');
+check('reply_to override to a sendable address uses that address as from_email',
+    AVPVH_Mailing_Mail::from_email([$list_obj], (object) ['from_email' => '', 'reply_to' => 'info@avphilipsvanhorne.nl']) === 'info@avphilipsvanhorne.nl');
+check('per-mailing noreply override returns noreply address',
+    AVPVH_Mailing_Mail::reply_to([$list_obj], (object) ['reply_to' => AVPVH_Mailing_Lists::NOREPLY]) === AVPVH_Mailing_Mail::NOREPLY_ADDRESS);
 
 AVPVH_Mailing_Sender::queue($oid);
 $recipient_mail = array_values(array_filter($GLOBALS['test']['mails'], static fn($m) => $m['to'] === 'anna@example.test'))[0] ?? null;
