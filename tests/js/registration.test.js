@@ -13,7 +13,7 @@ async function settle() {
 }
 
 /** The profile page as the shortcode renders it, then the script. */
-async function load() {
+async function load(extra = '') {
     document.body.innerHTML = `
         <div class="avpvh-member-profile-form">
             <form id="avpvh-profile-form" method="post">
@@ -29,7 +29,7 @@ async function load() {
                 </fieldset>
                 <button type="submit" class="button button-primary" disabled>Profiel bijwerken</button>
             </form>
-        </div>
+        </div>${extra}
         <script type="application/json" id="avpvh-registration-config">${JSON.stringify({ ajaxUrl: '/wp-admin/admin-ajax.php', strings: {} })}</script>`;
     vi.resetModules();
     await import('../../assets/registration.js');
@@ -169,5 +169,12 @@ describe('save messages', () => {
         save('phone', '2');
         expect($('.error-message').text()).toBe('Tweede fout');
         expect($('.error-message')).toHaveLength(1);
+    });
+
+    it('folds sibling shortcode blocks into profile sections with trimmed headings', async () => {
+        await load('<div class="avbk-balance" id="saldo"><h3>  Contributie  </h3><table><tr><td>OK</td></tr></table></div>');
+        const $folded = $('.avpvh-member-profile-form fieldset.avbk-balance');
+        expect($folded).toHaveLength(1);
+        expect($folded.find('> legend .avpvh-section-title').text()).toBe('Contributie');
     });
 });
