@@ -24,6 +24,7 @@ AVPVH_Activity_Mailings::init();
 check('activity delete cleanup hook is registered', ($GLOBALS['test']['actions']['avpvh_activity_deleted'][0] ?? null) === [AVPVH_Activity_Mailings::class, 'cleanup_deleted_activity']);
 
 // --- Invitation list & participants list -------------------------------------
+make_list('Nieuwsbrief', 'newsletter', ['bestuur'], ['secretaris'], ['active'], [['status', 'active']]);
 $inv_id = AVPVH_Activity_Mailings::ensure_invitation_list();
 $inv_list = AVPVH_Mailing_Lists::get_list($inv_id);
 check('ensure_invitation_list creates practical Alle leden list', $inv_list !== null && $inv_list->name === 'Alle leden'

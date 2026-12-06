@@ -105,9 +105,7 @@ class AVPVH_Activity_Participation_Form {
 
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only status flag after redirect
         $updated = !empty($_GET['activiteit_updated']);
-        $period = class_exists('AVPVH_Activity_List') && method_exists('AVPVH_Activity_List', 'period')
-            ? AVPVH_Activity_List::period($activity)
-            : '';
+        $period = AVPVH_Activity_List::period($activity);
 
         ob_start();
         ?>
@@ -219,9 +217,7 @@ class AVPVH_Activity_Participation_Form {
 
         // Self-service edits only apply to activities with open registration
         // (or the current camp), never closed or historical activities.
-        $activity = method_exists('AVPVH_DB', 'get_activity')
-            ? AVPVH_DB::get_activity($activity_id)
-            : AVPVH_DB::get_current_camp_activity();
+        $activity = AVPVH_DB::get_activity($activity_id);
         if (!self::is_allowed_activity($activity) || (int) $activity->id !== $activity_id) {
             wp_die(esc_html__('Deze activiteit kan niet meer via dit formulier worden gewijzigd.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 403]);
         }

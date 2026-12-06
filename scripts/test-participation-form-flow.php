@@ -59,6 +59,7 @@ class AVPVH_DB {
     public static function save_participation_days(int $id, array $days): void { $GLOBALS['saved_days'][] = compact('id', 'days'); }
 }
 require_once dirname(__DIR__) . '/tests/fixtures/access-session.php';
+require_once dirname(__DIR__) . '/includes/class-activity-list.php';
 require_once dirname(__DIR__) . '/includes/class-activity-participation-form.php';
 
 $results = [];
@@ -212,6 +213,19 @@ check('single-day Uitje hides nights, nawacht and day grid',
 $_GET = ['activity_id' => 62];
 check('closed activity shows friendly closed notice without form',
     str_contains($form->render_shortcode(), 'niet (meer) geopend') && !str_contains($form->render_shortcode(), '<form'));
+
+$_GET = ['activity_id' => 999];
+check('unknown activity_id shows friendly closed notice without form',
+    str_contains($form->render_shortcode(), 'niet (meer) geopend') && !str_contains($form->render_shortcode(), '<form'));
+
+if (!function_exists('get_page_by_path')) {
+    function get_page_by_path(string $path): ?object { return $path === 'leden/inschrijven' ? (object) ['ID' => 5371] : null; }
+}
+if (!function_exists('get_permalink')) {
+    function get_permalink(object $page): string { return home_url('/leden/inschrijven/'); }
+}
+check('registration_url resolves permalink when page exists',
+    AVPVH_Activity_Participation_Form::registration_url(60) === home_url('/leden/inschrijven/') . '?activity_id=60');
 
 $_POST = ['member_id' => 10, 'activity_id' => 60, 'nights' => '2', 'diet' => 'geen', 'notes' => 'zin in', 'day' => ['2026-03-20' => 'n', '2026-03-21' => 'n']];
 check('submitting registration for open Weekend succeeds',

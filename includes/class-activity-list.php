@@ -220,9 +220,7 @@ class AVPVH_Activity_List {
             }
 
             if (class_exists('AVPVH_DB') && method_exists('AVPVH_DB', 'is_registration_open') && AVPVH_DB::is_registration_open($activity)) {
-                $url = class_exists('AVPVH_Activity_Participation_Form') && method_exists('AVPVH_Activity_Participation_Form', 'registration_url')
-                    ? AVPVH_Activity_Participation_Form::registration_url((int) $activity->id)
-                    : home_url('/leden/inschrijven/?activity_id=' . (int) $activity->id);
+                $url = AVPVH_Activity_Participation_Form::registration_url((int) $activity->id);
                 $deadline = (string) ($activity->registration_deadline ?? '');
                 $deadline_note = $deadline !== ''
                     ? ' <span class="avpvh-activity-agenda__deadline">' . esc_html(sprintf(

@@ -103,9 +103,7 @@ class AVPVH_Activity_Mailings {
      */
     public static function create_invitation_draft(object $activity): int {
         $list_id = self::ensure_invitation_list();
-        $period = class_exists('AVPVH_Activity_List') && method_exists('AVPVH_Activity_List', 'period')
-            ? AVPVH_Activity_List::period($activity)
-            : (string) ($activity->start_date ?: $activity->year);
+        $period = AVPVH_Activity_List::period($activity);
         $location = trim(wp_strip_all_tags((string) ($activity->location ?? '')));
         if ($location === '') {
             $location = trim((string) ($activity->kenmerk ?? ''));
@@ -137,9 +135,7 @@ class AVPVH_Activity_Mailings {
         }
 
         if (method_exists('AVPVH_DB', 'is_registration_open') && AVPVH_DB::is_registration_open($activity)) {
-            $reg_url = class_exists('AVPVH_Activity_Participation_Form') && method_exists('AVPVH_Activity_Participation_Form', 'registration_url')
-                ? AVPVH_Activity_Participation_Form::registration_url((int) $activity->id)
-                : home_url('/leden/inschrijven/?activity_id=' . (int) $activity->id);
+            $reg_url = AVPVH_Activity_Participation_Form::registration_url((int) $activity->id);
             $deadline = (string) ($activity->registration_deadline ?? '');
             if ($deadline !== '') {
                 $reg_line = sprintf(

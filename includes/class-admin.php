@@ -1459,7 +1459,7 @@ class AVPVH_Admin {
         }
         $draft_id = AVPVH_Activity_Mailings::create_invitation_draft($activity);
         wp_safe_redirect(AVPVH_Mailings_Admin::url(['view' => 'edit', 'id' => $draft_id]));
-        exit;
+        exit; // @codeCoverageIgnore
     }
 
     /** Ensures the activity's participants list exists, creates a draft to it, and opens Mailings. */
@@ -1475,7 +1475,7 @@ class AVPVH_Admin {
         }
         $draft_id = AVPVH_Activity_Mailings::create_participants_draft($activity);
         wp_safe_redirect(AVPVH_Mailings_Admin::url(['view' => 'edit', 'id' => $draft_id]));
-        exit;
+        exit; // @codeCoverageIgnore
     }
 
     /**
