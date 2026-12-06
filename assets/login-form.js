@@ -21,7 +21,18 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function makeLink(label, url, cls) {
         var a = document.createElement('a');
-        a.href = url;
+        var href = '#';
+        if (typeof url === 'string') {
+            try {
+                var parsed = new URL(url, window.location.href);
+                if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && /^https?:\/\//i.test(parsed.href)) {
+                    href = parsed.href;
+                }
+            } catch {
+                href = '#';
+            }
+        }
+        a.href = href;
         a.textContent = label;
         a.className = cls;
         return a;

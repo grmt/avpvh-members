@@ -11,6 +11,8 @@ jobs:
   build:
     name: "Build"
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: "Checkout"
         uses: actions/checkout@v7
@@ -33,6 +35,8 @@ jobs:
   plugin-checks:
     name: "Shared"
     needs: build
+    permissions:
+      contents: read
     uses: grmt/wp-plugin-ci/.github/workflows/plugin-checks.yml@main
     with:
       slug: avpvh-members
