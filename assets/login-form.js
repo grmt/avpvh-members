@@ -1,4 +1,19 @@
-document.addEventListener('DOMContentLoaded', function () {
+(function () {
+    function safeUrl(raw) {
+        if (typeof raw !== 'string') return '#';
+        try {
+            const parsed = new URL(raw, window.location.href);
+            if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && /^https?:\/\//i.test(parsed.href)) {
+                return parsed.href;
+            }
+            return '#';
+        } catch {
+            // Malformed config URL: fall back to a harmless anchor.
+            return '#';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
     var el = document.getElementById('avpvh-login-config');
     if (!el) return;
     var cfg = JSON.parse(el.textContent);
@@ -19,17 +34,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
     options.appendChild(makeLink(labels.password || 'Inloggen met wachtwoord', cfg.autheliaUrl, 'avpvh-login-password'));
 
-    function safeUrl(raw) {
-        if (typeof raw !== 'string') return '#';
-        try {
-            var parsed = new URL(raw, window.location.href);
-            if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && /^https?:\/\//i.test(parsed.href)) {
-                return parsed.href;
-            }
-        } catch (e) {}
-        return '#';
-    }
-
     function makeLink(label, url, cls) {
         var a = document.createElement('a');
         a.href = safeUrl(url);
@@ -37,4 +41,5 @@ document.addEventListener('DOMContentLoaded', function () {
         a.className = cls;
         return a;
     }
-});
+    });
+})();

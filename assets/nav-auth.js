@@ -1,4 +1,19 @@
-document.addEventListener('DOMContentLoaded', function () {
+(function () {
+    function safeUrl(raw) {
+        if (typeof raw !== 'string') return '#';
+        try {
+            const parsed = new URL(raw, window.location.href);
+            if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && /^https?:\/\//i.test(parsed.href)) {
+                return parsed.href;
+            }
+            return '#';
+        } catch {
+            // Malformed config URL: fall back to a harmless anchor.
+            return '#';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
     var el = document.getElementById('avpvh-auth-config');
     if (!el) return;
     var cfg = JSON.parse(el.textContent);
@@ -314,17 +329,6 @@ document.addEventListener('DOMContentLoaded', function () {
         return li;
     }
 
-    function safeUrl(raw) {
-        if (typeof raw !== 'string') return '#';
-        try {
-            var parsed = new URL(raw, window.location.href);
-            if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && /^https?:\/\//i.test(parsed.href)) {
-                return parsed.href;
-            }
-        } catch (e) {}
-        return '#';
-    }
-
     function makeMenuLink(label, url) {
         var li = document.createElement('li');
         li.className = 'wp-block-navigation-item wp-block-navigation-link';
@@ -335,4 +339,5 @@ document.addEventListener('DOMContentLoaded', function () {
         li.appendChild(a);
         return li;
     }
-});
+    });
+})();
