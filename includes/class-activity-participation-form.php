@@ -64,11 +64,9 @@ class AVPVH_Activity_Participation_Form {
             return '<p>' . esc_html__('Dit formulier is alleen beschikbaar voor actieve leden.', 'avpvh-members') . '</p>';
         }
 
-        $open_activities = method_exists('AVPVH_DB', 'get_registration_activities')
-            ? AVPVH_DB::get_registration_activities()
-            : [];
+        $open_activities = AVPVH_DB::get_registration_activities();
 
-        if ($requested_id > 0 && method_exists('AVPVH_DB', 'get_activity')) {
+        if ($requested_id > 0) {
             $activity = AVPVH_DB::get_activity($requested_id);
             if (!self::is_allowed_activity($activity)) {
                 return '<p>' . esc_html__('De inschrijving voor deze activiteit is niet (meer) geopend.', 'avpvh-members') . '</p>';
