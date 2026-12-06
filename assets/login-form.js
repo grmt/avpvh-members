@@ -1,19 +1,4 @@
-(function () {
-    function safeUrl(raw) {
-        if (typeof raw !== 'string') return '#';
-        try {
-            const parsed = new URL(raw, window.location.href);
-            if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && /^https?:\/\//i.test(parsed.href)) {
-                return parsed.href;
-            }
-            return '#';
-        } catch {
-            // Malformed config URL: fall back to a harmless anchor.
-            return '#';
-        }
-    }
-
-    document.addEventListener('DOMContentLoaded', function () {
+document.addEventListener('DOMContentLoaded', function () {
     var el = document.getElementById('avpvh-login-config');
     if (!el) return;
     var cfg = JSON.parse(el.textContent);
@@ -36,10 +21,20 @@
 
     function makeLink(label, url, cls) {
         var a = document.createElement('a');
-        a.href = safeUrl(url);
+        var href = '#';
+        if (typeof url === 'string') {
+            try {
+                var parsed = new URL(url, window.location.href);
+                if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && /^https?:\/\//i.test(parsed.href)) {
+                    href = parsed.href;
+                }
+            } catch {
+                href = '#';
+            }
+        }
+        a.href = href;
         a.textContent = label;
         a.className = cls;
         return a;
     }
-    });
-})();
+});
