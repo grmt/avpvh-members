@@ -314,12 +314,23 @@ document.addEventListener('DOMContentLoaded', function () {
         return li;
     }
 
+    function safeUrl(raw) {
+        if (typeof raw !== 'string') return '#';
+        try {
+            var parsed = new URL(raw, window.location.href);
+            if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && /^https?:\/\//i.test(parsed.href)) {
+                return parsed.href;
+            }
+        } catch (e) {}
+        return '#';
+    }
+
     function makeMenuLink(label, url) {
         var li = document.createElement('li');
         li.className = 'wp-block-navigation-item wp-block-navigation-link';
         var a = document.createElement('a');
         a.className = 'wp-block-navigation-item__content';
-        a.href = url;
+        a.href = safeUrl(url);
         a.textContent = label;
         li.appendChild(a);
         return li;

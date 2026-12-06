@@ -19,9 +19,20 @@ document.addEventListener('DOMContentLoaded', function () {
 
     options.appendChild(makeLink(labels.password || 'Inloggen met wachtwoord', cfg.autheliaUrl, 'avpvh-login-password'));
 
+    function safeUrl(raw) {
+        if (typeof raw !== 'string') return '#';
+        try {
+            var parsed = new URL(raw, window.location.href);
+            if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && /^https?:\/\//i.test(parsed.href)) {
+                return parsed.href;
+            }
+        } catch (e) {}
+        return '#';
+    }
+
     function makeLink(label, url, cls) {
         var a = document.createElement('a');
-        a.href = url;
+        a.href = safeUrl(url);
         a.textContent = label;
         a.className = cls;
         return a;
