@@ -6,7 +6,10 @@ require_once __DIR__ . '/class-db-migrations.php';
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.41';
+    const SCHEMA_VERSION = '2.42';
+
+    /** Activity types shown on the website agenda/archive by default when created. */
+    const SITE_ACTIVITY_TYPES = ['Kamp', 'Weekend', 'Uitje', 'Wandeling', 'Feest', 'Congres', 'Anders'];
 
     /**
      * Table holding uid/email/display_name for JOINs: the plugin's cache of
@@ -105,6 +108,8 @@ class AVPVH_DB {
             description TEXT NULL,
             details TEXT NULL,
             show_on_site TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
+            registration_open TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
+            registration_deadline DATE NULL,
             PRIMARY KEY (id),
             UNIQUE KEY name_year (name, year),
             KEY type_id (type_id)
@@ -418,6 +423,7 @@ class AVPVH_DB {
         self::seed_relationship_labels();
         self::seed_member_flags();
         self::seed_mailing_lists();
+        self::seed_members_mailing_list();
         update_option('avpvh_db_version', self::SCHEMA_VERSION);
     }
 
@@ -452,6 +458,39 @@ class AVPVH_DB {
             foreach ($sources as [$type, $value]) {
                 $wpdb->insert("{$wpdb->prefix}avm_mailing_list_sources", ['list_id' => $list_id, 'source_type' => $type, 'source_value' => $value]);
             }
+        }
+    }
+
+    /**
+     * 2.42: ensures a practical "Alle leden" mailing list exists so the
+     * secretary can send activity invitations and practical notices to every
+     * active member (independent of the newsletter opt-in flag). Idempotent.
+     */
+    private static function seed_members_mailing_list(): void {
+        global $wpdb;
+        $lists = "{$wpdb->prefix}avm_mailing_lists";
+        $sources = "{$wpdb->prefix}avm_mailing_list_sources";
+        $existing = $wpdb->get_var(
+            "SELECT l.id FROM {$lists} l
+             INNER JOIN {$sources} s ON s.list_id = l.id
+             WHERE l.kind = 'practical' AND s.source_type = 'status' AND s.source_value = 'active'
+             LIMIT 1"
+        );
+        if ($existing) {
+            return;
+        }
+        $wpdb->insert($lists, [
+            'name'          => 'Alle leden',
+            'description'   => 'Alle actieve leden (voor uitnodigingen en praktische mededelingen).',
+            'kind'          => 'practical',
+            'owner_groups'  => wp_json_encode(['bestuur']),
+            'sender_groups' => wp_json_encode(['secretaris', 'bestuur']),
+            'statuses'      => wp_json_encode(['active']),
+            'reply_to'      => 'secretaris@avphilipsvanhorne.nl',
+        ]);
+        $list_id = (int) $wpdb->insert_id;
+        if ($list_id > 0) {
+            $wpdb->insert($sources, ['list_id' => $list_id, 'source_type' => 'status', 'source_value' => 'active']);
         }
     }
 
@@ -728,6 +767,13 @@ class AVPVH_DB {
             // Per-mailing sender overrides (from_name, from_email) and optional
             // copy to info@avphilipsvanhorne.nl (cc_info).
             '2.41' => $install,
+            // Activity self-service registration (registration_open,
+            // registration_deadline) and a practical "Alle leden" mailing list
+            // for activity invitations.
+            '2.42' => static function (): void {
+                self::install();
+                self::seed_members_mailing_list();
+            },
         ];
     }
 
@@ -1811,7 +1857,63 @@ class AVPVH_DB {
         return $activity ?: null;
     }
 
-    public static function get_or_create_activity(string $name, int $year, string $kenmerk = '', ?string $start_date = null, ?string $end_date = null, int $type_id = 0): int {
+    /**
+     * Whether activities of $type_id are shown on the website agenda/archive
+     * by default (public event types on, internal bookkeeping types off).
+     */
+    public static function default_show_on_site(int $type_id): bool {
+        if ($type_id <= 0) {
+            return false;
+        }
+        foreach (self::get_activity_types() as $type) {
+            if ((int) $type->id === $type_id) {
+                return in_array((string) $type->name, self::SITE_ACTIVITY_TYPES, true);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * True when members may currently sign up online for $activity:
+     * registration_open is ticked and neither the optional deadline nor the
+     * activity's end date has passed.
+     */
+    public static function is_registration_open(object $activity, ?string $today = null): bool {
+        if (empty($activity->registration_open)) {
+            return false;
+        }
+        $today = $today ?? current_time('Y-m-d');
+        $deadline = (string) ($activity->registration_deadline ?? '');
+        if ($deadline !== '' && $today > $deadline) {
+            return false;
+        }
+        $end = (string) ($activity->end_date ?? ($activity->start_date ?? ''));
+        if ($end !== '' && $today > $end) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * All activities currently open for online member registration, soonest
+     * first.
+     *
+     * @return list<object>
+     */
+    public static function get_registration_activities(?string $today = null): array {
+        global $wpdb;
+        $today = $today ?? current_time('Y-m-d');
+        $rows = $wpdb->get_results(
+            "SELECT c.*, t.name AS type_name
+             FROM {$wpdb->prefix}avm_activities c
+             LEFT JOIN {$wpdb->prefix}avm_activity_types t ON t.id = c.type_id
+             WHERE c.registration_open = 1
+             ORDER BY COALESCE(c.start_date, MAKEDATE(c.year, 1)) ASC, c.id ASC"
+        ) ?: [];
+        return array_values(array_filter($rows, static fn(object $a): bool => self::is_registration_open($a, $today)));
+    }
+
+    public static function get_or_create_activity(string $name, int $year, string $kenmerk = '', ?string $start_date = null, ?string $end_date = null, int $type_id = 0, array $extra = []): int {
         global $wpdb;
         $id = $wpdb->get_var($wpdb->prepare(
             "SELECT id FROM {$wpdb->prefix}avm_activities WHERE name = %s AND year = %d", $name, $year
@@ -1819,11 +1921,17 @@ class AVPVH_DB {
         if ($id) {
             return (int) $id;
         }
-        $wpdb->insert("{$wpdb->prefix}avm_activities", [
+        $row = [
             'name' => $name, 'year' => $year, 'kenmerk' => $kenmerk,
             'start_date' => $start_date, 'end_date' => $end_date,
             'type_id' => $type_id ?: null,
-        ]);
+        ];
+        foreach (['show_on_site', 'registration_open', 'registration_deadline', 'location', 'description', 'details'] as $key) {
+            if (array_key_exists($key, $extra)) {
+                $row[$key] = $extra[$key];
+            }
+        }
+        $wpdb->insert("{$wpdb->prefix}avm_activities", $row);
         return (int) $wpdb->insert_id;
     }
 

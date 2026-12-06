@@ -128,7 +128,40 @@ $export_url = wp_nonce_url(
         <div class="notice notice-success"><p>
             <?php esc_html_e('Activiteit aangemaakt.', 'avpvh-members'); ?>
             <a href="<?php echo esc_url(add_query_arg(['page' => 'avbk-rates', 'activity_id' => $activity_id], admin_url('admin.php'))); ?>"><?php esc_html_e('Tarieven instellen voor deze activiteit →', 'avpvh-members'); ?></a>
+            <?php if ($activity && !empty($activity->show_on_site)) : ?>
+                · <a href="<?php echo esc_url(home_url('/nieuws-en-agenda/')); ?>" target="_blank" rel="noopener"><?php esc_html_e('Bekijk op de agenda →', 'avpvh-members'); ?></a>
+            <?php endif; ?>
         </p></div>
+    <?php endif; ?>
+
+    <?php if ($activity && !$is_contribution && AVPVH_Mailing_List_Rights::current_user_has_access()) :
+        $participants_list_id = class_exists('AVPVH_Activity_Mailings') ? AVPVH_Activity_Mailings::participants_list_id((int) $activity->id) : 0;
+        ?>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 1rem;">
+            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin:0;">
+                <?php wp_nonce_field('avpvh_activity_mail_invite_' . (int) $activity->id); ?>
+                <input type="hidden" name="action" value="avpvh_activity_mail_invite">
+                <input type="hidden" name="activity_id" value="<?php echo esc_attr($activity->id); ?>">
+                <button type="submit" class="button button-primary"><?php esc_html_e('Uitnodiging mailen (Alle leden)', 'avpvh-members'); ?></button>
+            </form>
+            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin:0;">
+                <?php wp_nonce_field('avpvh_activity_mail_participants_' . (int) $activity->id); ?>
+                <input type="hidden" name="action" value="avpvh_activity_mail_participants">
+                <input type="hidden" name="activity_id" value="<?php echo esc_attr($activity->id); ?>">
+                <button type="submit" class="button"><?php esc_html_e('Mail deelnemers', 'avpvh-members'); ?></button>
+            </form>
+            <?php if ($participants_list_id > 0) : ?>
+                <a href="<?php echo esc_url(AVPVH_Mailings_Admin::url(['view' => 'list', 'id' => $participants_list_id])); ?>" class="button button-secondary"><?php esc_html_e('Deelnemerslijst bekijken', 'avpvh-members'); ?></a>
+            <?php endif; ?>
+            <?php if (AVPVH_DB::is_registration_open($activity)) :
+                $reg_url = AVPVH_Activity_Participation_Form::registration_url((int) $activity->id);
+                ?>
+                <span style="margin-left:4px;color:#50575e;">
+                    <?php esc_html_e('Inschrijflink:', 'avpvh-members'); ?>
+                    <a href="<?php echo esc_url($reg_url); ?>" target="_blank" rel="noopener"><?php echo esc_html($reg_url); ?></a>
+                </span>
+            <?php endif; ?>
+        </div>
     <?php endif; ?>
 
     <details style="margin-bottom:1rem;">
@@ -136,6 +169,7 @@ $export_url = wp_nonce_url(
         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="margin-top:.5rem;">
             <?php wp_nonce_field('avpvh_create_activity'); ?>
             <input type="hidden" name="action" value="avpvh_create_activity">
+            <input type="hidden" name="show_on_site_submitted" value="1">
             <table class="form-table">
                 <tr>
                     <th><label for="new_name"><?php esc_html_e('Naam', 'avpvh-members'); ?></label></th>
@@ -149,9 +183,10 @@ $export_url = wp_nonce_url(
                     <th><label for="new_type_id"><?php esc_html_e('Type', 'avpvh-members'); ?></label></th>
                     <td>
                         <select id="new_type_id" name="type_id">
-                            <option value="">&mdash; <?php esc_html_e('geen', 'avpvh-members'); ?> &mdash;</option>
+                            <option value="" data-default-show-on-site="0">&mdash; <?php esc_html_e('geen', 'avpvh-members'); ?> &mdash;</option>
                             <?php foreach ($activity_types as $activity_type) : ?>
-                                <option value="<?php echo esc_attr($activity_type->id); ?>"><?php echo esc_html($activity_type->name); ?></option>
+                                <option value="<?php echo esc_attr($activity_type->id); ?>"
+                                    data-default-show-on-site="<?php echo in_array((string) $activity_type->name, AVPVH_DB::SITE_ACTIVITY_TYPES, true) ? '1' : '0'; ?>"><?php echo esc_html($activity_type->name); ?></option>
                             <?php endforeach; ?>
                         </select>
                     </td>
@@ -167,6 +202,28 @@ $export_url = wp_nonce_url(
                 <tr>
                     <th><label for="new_end_date"><?php esc_html_e('Einddatum', 'avpvh-members'); ?></label></th>
                     <td><input type="date" id="new_end_date" name="end_date"></td>
+                </tr>
+                <tr>
+                    <th><label for="new_description"><?php esc_html_e('Korte beschrijving', 'avpvh-members'); ?></label></th>
+                    <td><textarea id="new_description" name="description" class="regular-text" rows="2" placeholder="<?php echo esc_attr__('Optioneel: wordt getoond op de agenda en in de uitnodigingsmail.', 'avpvh-members'); ?>"></textarea></td>
+                </tr>
+                <tr>
+                    <th><label for="new_show_on_site"><?php esc_html_e('Website / agenda', 'avpvh-members'); ?></label></th>
+                    <td>
+                        <label><input type="checkbox" id="new_show_on_site" name="show_on_site" value="1"> <?php esc_html_e('Tonen op de website (agenda / archief)', 'avpvh-members'); ?></label>
+                        <p class="description"><?php esc_html_e('Wordt automatisch aangevinkt bij agenda-types (Weekend, Kamp, Uitje, Wandeling, Feest, Congres, Anders) en uit bij interne types (zoals Contributie).', 'avpvh-members'); ?></p>
+                    </td>
+                </tr>
+                <tr>
+                    <th><label for="new_registration_open"><?php esc_html_e('Inschrijving', 'avpvh-members'); ?></label></th>
+                    <td>
+                        <label><input type="checkbox" id="new_registration_open" name="registration_open" value="1"> <?php esc_html_e('Online inschrijving openen voor leden', 'avpvh-members'); ?></label>
+                        <p class="description"><?php esc_html_e('Toont een inschrijflink op de agenda en in de uitnodigingsmail, en maakt direct een verzendlijst voor deelnemers aan.', 'avpvh-members'); ?></p>
+                        <p style="margin-top:6px;">
+                            <label for="new_registration_deadline"><?php esc_html_e('Inschrijven tot en met (optioneel):', 'avpvh-members'); ?></label>
+                            <input type="date" id="new_registration_deadline" name="registration_deadline">
+                        </p>
+                    </td>
                 </tr>
             </table>
             <p class="description"><?php esc_html_e('Bestaat er al een activiteit met deze naam en dit jaar, dan wordt die geopend in plaats van een dubbele aan te maken.', 'avpvh-members'); ?></p>
@@ -221,6 +278,17 @@ $export_url = wp_nonce_url(
                         <td>
                             <label><input type="checkbox" id="show_on_site" name="show_on_site" value="1" <?php checked(!empty($activity->show_on_site)); ?>> <?php esc_html_e('Tonen op de website', 'avpvh-members'); ?></label>
                             <p class="description"><?php esc_html_e('Komende activiteiten staan in de agenda, geweest activiteiten in de lijsten (reünieweekenden, uitjes).', 'avpvh-members'); ?> <code>[avpvh_activiteiten]</code></p>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th><label for="registration_open"><?php esc_html_e('Inschrijving', 'avpvh-members'); ?></label></th>
+                        <td>
+                            <label><input type="checkbox" id="registration_open" name="registration_open" value="1" <?php checked(!empty($activity->registration_open)); ?>> <?php esc_html_e('Online inschrijving openen voor leden', 'avpvh-members'); ?></label>
+                            <p style="margin-top:6px;">
+                                <label for="registration_deadline"><?php esc_html_e('Inschrijven tot en met (optioneel):', 'avpvh-members'); ?></label>
+                                <input type="date" id="registration_deadline" name="registration_deadline" value="<?php echo esc_attr((string) ($activity->registration_deadline ?? '')); ?>">
+                            </p>
+                            <p class="description"><?php esc_html_e('Leden kunnen zich dan online inschrijven via de agenda en de uitnodigingsmail, en er is automatisch een deelnemerslijst beschikbaar bij Mailings.', 'avpvh-members'); ?></p>
                         </td>
                     </tr>
                     <tr>

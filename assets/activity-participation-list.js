@@ -63,4 +63,18 @@ document.addEventListener('DOMContentLoaded', function () {
         openSelection();
     });
     render();
+
+    const newType = document.getElementById('new_type_id');
+    const newShowOnSite = document.getElementById('new_show_on_site');
+    if (newType && newShowOnSite) {
+        let userTouchedShowOnSite = false;
+        newShowOnSite.addEventListener('change', () => {
+            userTouchedShowOnSite = true;
+        });
+        newType.addEventListener('change', () => {
+            if (userTouchedShowOnSite) return;
+            const option = newType.options[newType.selectedIndex];
+            newShowOnSite.checked = Boolean(option && option.dataset.defaultShowOnSite === '1');
+        });
+    }
 });
