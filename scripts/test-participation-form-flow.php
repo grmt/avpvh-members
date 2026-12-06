@@ -41,6 +41,14 @@ class AVPVH_DB {
     public static function get_member_by_wp_user(int $id): ?object { return $GLOBALS['members'][$id] ?? null; }
     public static function get_member(int $id): ?object { return $GLOBALS['members'][$id] ?? null; }
     public static function get_current_camp_activity(): ?object { return $GLOBALS['camp']; }
+    public static function get_activity(int $id): ?object {
+        if (isset($GLOBALS['activities'][$id])) {
+            return $GLOBALS['activities'][$id];
+        }
+        return ($GLOBALS['camp'] && (int) $GLOBALS['camp']->id === $id) ? $GLOBALS['camp'] : null;
+    }
+    public static function is_registration_open(object $activity): bool { return !empty($activity->registration_open); }
+    public static function get_registration_activities(): array { return array_values(array_filter($GLOBALS['activities'] ?? [], fn($a) => !empty($a->registration_open))); }
     public static function get_manageable_members(int $id): array { return array_intersect_key($GLOBALS['members'], array_flip($GLOBALS['manageable'])); }
     public static function get_participation(int $member, int $activity): ?object { return $GLOBALS['participation']; }
     public static function get_participation_days(int $id): array { return $GLOBALS['existing_days']; }
@@ -66,6 +74,7 @@ function reset_participation(): void {
     ];
     $GLOBALS['manageable'] = [10, 20];
     $GLOBALS['camp'] = (object) ['id' => 50, 'name' => 'Voorbeeldkamp <test>', 'year' => 2026, 'start_date' => '2026-07-10', 'end_date' => '2026-07-12'];
+    $GLOBALS['activities'] = [];
     $GLOBALS['participation'] = (object) ['id' => 700, 'nights' => 2, 'nawacht' => true, 'diet' => '<test-dieet>', 'notes' => '<test-notitie>'];
     $GLOBALS['existing_days'] = ['2026-07-10' => 'n'];
     $GLOBALS['saved'] = $GLOBALS['saved_days'] = [];
@@ -176,6 +185,42 @@ $html = $form->render_shortcode();
 check('1FA activity officer cannot select an unrelated profile for reading', str_contains($html, 'name="member_id" value="10"'));
 $_POST['member_id'] = 20;
 check('1FA activity officer retains household self-service', submit_participation($form)->status === 302 && $GLOBALS['saved'][0]['member'] === 20);
+
+// --- General open activities (Weekend, single-day Uitje, switcher, closed) ---
+reset_participation();
+$GLOBALS['participation'] = null;
+$weekend = (object) ['id' => 60, 'name' => 'Reünieweekend', 'year' => 2026, 'type_name' => 'Weekend', 'start_date' => '2026-03-20', 'end_date' => '2026-03-22', 'registration_open' => 1];
+$uitje = (object) ['id' => 61, 'name' => 'Museumbezoek', 'year' => 2026, 'type_name' => 'Uitje', 'start_date' => '2026-05-10', 'end_date' => '2026-05-10', 'registration_open' => 1];
+$closed_act = (object) ['id' => 62, 'name' => 'Gesloten', 'year' => 2026, 'type_name' => 'Weekend', 'start_date' => '2026-01-10', 'end_date' => '2026-01-12', 'registration_open' => 0];
+$GLOBALS['activities'] = [60 => $weekend, 61 => $uitje, 62 => $closed_act];
+
+check('registration_url appends activity_id when given',
+    AVPVH_Activity_Participation_Form::registration_url(60) === home_url('/leden/inschrijven/') . '?activity_id=60'
+    && AVPVH_Activity_Participation_Form::registration_url() === home_url('/leden/inschrijven/'));
+
+$html = $form->render_shortcode();
+check('multiple open activities render activity switcher and Weekend hides nawacht',
+    str_contains($html, 'id="avpvh-activiteit-select"') && str_contains($html, 'Reünieweekend 2026')
+    && str_contains($html, 'name="nights"') && !str_contains($html, 'name="nawacht"') && str_contains($html, '>Inschrijven<'));
+
+$_GET = ['activity_id' => 61];
+$html = $form->render_shortcode();
+check('single-day Uitje hides nights, nawacht and day grid',
+    str_contains($html, 'Museumbezoek 2026') && !str_contains($html, 'name="nights"')
+    && !str_contains($html, 'name="nawacht"') && !str_contains($html, 'name="day[') && str_contains($html, 'name="diet"'));
+
+$_GET = ['activity_id' => 62];
+check('closed activity shows friendly closed notice without form',
+    str_contains($form->render_shortcode(), 'niet (meer) geopend') && !str_contains($form->render_shortcode(), '<form'));
+
+$_POST = ['member_id' => 10, 'activity_id' => 60, 'nights' => '2', 'diet' => 'geen', 'notes' => 'zin in', 'day' => ['2026-03-20' => 'n', '2026-03-21' => 'n']];
+check('submitting registration for open Weekend succeeds',
+    submit_participation($form)->status === 302 && $GLOBALS['saved'][0]['activity'] === 60 && $GLOBALS['saved'][0]['fields']['nights'] === 2);
+
+$_POST['activity_id'] = 62;
+$GLOBALS['saved'] = [];
+check('submitting registration for closed activity is rejected with 403',
+    submit_participation($form)->status === 403 && !$GLOBALS['saved']);
 
 $failures = 0;
 foreach ($results as [$label, $ok]) {

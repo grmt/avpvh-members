@@ -218,13 +218,29 @@ class AVPVH_Activity_List {
             if ($more) {
                 $html .= '<p>' . implode('<br>', $more) . '</p>';
             }
+
+            if (class_exists('AVPVH_DB') && method_exists('AVPVH_DB', 'is_registration_open') && AVPVH_DB::is_registration_open($activity)) {
+                $url = class_exists('AVPVH_Activity_Participation_Form') && method_exists('AVPVH_Activity_Participation_Form', 'registration_url')
+                    ? AVPVH_Activity_Participation_Form::registration_url((int) $activity->id)
+                    : home_url('/leden/inschrijven/?activity_id=' . (int) $activity->id);
+                $deadline = (string) ($activity->registration_deadline ?? '');
+                $deadline_note = $deadline !== ''
+                    ? ' <span class="avpvh-activity-agenda__deadline">' . esc_html(sprintf(
+                        /* translators: %s: registration deadline date */
+                        __('(tot en met %s)', 'avpvh-members'),
+                        date_i18n('j F Y', strtotime($deadline . ' 12:00'))
+                    )) . '</span>'
+                    : '';
+                $html .= '<p class="avpvh-activity-agenda__register"><a href="' . esc_url($url) . '">'
+                    . esc_html__('Inschrijven', 'avpvh-members') . ' &rarr;</a>' . $deadline_note . '</p>';
+            }
         }
 
         return $html . '</div>';
     }
 
     /** "10 oktober 2026", "24 juli – 8 augustus 2026", "2027", or ''. */
-    private static function period(object $activity): string {
+    public static function period(object $activity): string {
         if (!$activity->start_date) {
             return (string) $activity->year;
         }

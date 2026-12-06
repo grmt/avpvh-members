@@ -73,7 +73,19 @@ function get_option($name, $default = false) { return $GLOBALS['test']['options'
 function wp_nonce_field($action) { echo '<input type="hidden" name="_wpnonce" value="' . $action . '">'; }
 function check_admin_referer($action) { $GLOBALS['test']['nonces'][] = $action; return true; }
 function admin_url($path = '') { return 'https://club.example.test/wp-admin/' . $path; }
-function add_query_arg($args, $url) { return $url . '?' . http_build_query($args); }
+function wp_nonce_url($url, $action = -1) { return $url . '&_wpnonce=' . $action; }
+function _x($text, $context, $domain = null) { return $text; }
+function home_url($path = '/') { return 'https://club.example.test' . $path; }
+function date_i18n($format, $timestamp) { return gmdate($format, (int) $timestamp); }
+function add_query_arg($args, $url, $extra = null) {
+    if (is_string($args)) {
+        $base = $extra ?? '';
+        $sep = str_contains($base, '?') ? '&' : '?';
+        return $base . $sep . http_build_query([$args => $url]);
+    }
+    $sep = str_contains($url, '?') ? '&' : '?';
+    return $url . $sep . http_build_query($args);
+}
 function wp_safe_redirect($url) { throw new Test_Redirect($url); }
 function wp_die($message = '', $title = '', $args = []) { throw new Test_Die((string) $message); }
 function wp_editor($content, $id, $settings = []) { echo '<textarea id="' . $id . '" name="' . $settings['textarea_name'] . '">' . esc_html($content) . '</textarea>'; }
@@ -147,10 +159,51 @@ class AVPVH_DB {
         return [(object) ['id' => 7, 'slug' => 'nieuwsbrief', 'label' => 'Nieuwsbrief'], (object) ['id' => 8, 'slug' => 'ere-lid', 'label' => 'Erelid']];
     }
     public static function get_activity(int $id): ?object {
-        return $id === 30 ? (object) ['id' => 30, 'name' => 'Opgraving', 'start_date' => '2026-07-24'] : null;
+        if (isset($GLOBALS['test']['activities'][$id])) {
+            return $GLOBALS['test']['activities'][$id];
+        }
+        return $id === 30 ? (object) ['id' => 30, 'name' => 'Opgraving', 'year' => 2026, 'start_date' => '2026-07-24', 'end_date' => '2026-08-08'] : null;
     }
     public static function get_activities(): array {
-        return [self::get_activity(30)];
+        return $GLOBALS['test']['activities'] ? array_values($GLOBALS['test']['activities']) : [self::get_activity(30)];
+    }
+    public static function get_current_camp_activity(): ?object {
+        return self::get_activities()[0] ?? null;
+    }
+    public static function get_activity_types(): array {
+        return [(object) ['id' => 2, 'name' => 'Weekend'], (object) ['id' => 7, 'name' => 'Contributie']];
+    }
+    public static function get_activity_delete_blockers(int $id): array {
+        return [];
+    }
+    public static function get_participation_for_activity(int $id): array {
+        return [];
+    }
+    const SITE_ACTIVITY_TYPES = ['Kamp', 'Weekend', 'Uitje', 'Wandeling', 'Feest', 'Congres', 'Anders'];
+    public static function default_show_on_site(int $type_id): bool {
+        return in_array($type_id, [1, 2, 3], true);
+    }
+    public static function is_registration_open(object $activity, ?string $today = null): bool {
+        if (empty($activity->registration_open)) {
+            return false;
+        }
+        $today = $today ?? '2026-03-01';
+        $deadline = (string) ($activity->registration_deadline ?? '');
+        if ($deadline !== '' && $today > $deadline) {
+            return false;
+        }
+        $end = (string) ($activity->end_date ?? ($activity->start_date ?? ''));
+        return $end === '' || $today <= $end;
+    }
+    public static function get_or_create_activity(string $name, int $year, string $kenmerk = '', ?string $start_date = null, ?string $end_date = null, int $type_id = 0, array $extra = []): int {
+        $id = $GLOBALS['test']['next_activity_id'] = ($GLOBALS['test']['next_activity_id'] ?? 40) + 1;
+        $GLOBALS['test']['activities'][$id] = (object) ($extra + [
+            'id' => $id, 'name' => $name, 'year' => $year, 'kenmerk' => $kenmerk,
+            'start_date' => $start_date, 'end_date' => $end_date, 'type_id' => $type_id ?: null,
+            'show_on_site' => 0, 'registration_open' => 0, 'registration_deadline' => null,
+            'location' => '', 'description' => '', 'details' => '',
+        ]);
+        return $id;
     }
 }
 
@@ -166,6 +219,7 @@ class AVPVH_Roles {
     const STATUS_LABELS = ['active' => 'Lid', 'inactive' => 'Ex-lid', 'visitor' => 'Bezoeker'];
     public static function current_user_can_access_page(string $page): bool { return $page === 'mailing_lists' && $GLOBALS['test']['manager']; }
     public static function user_filelist_groups(array $groups, int $user_id): array { return $GLOBALS['test']['groups']; }
+    public static function can_manage_activities(): bool { return $GLOBALS['test']['manager'] || in_array('secretaris', $GLOBALS['test']['groups'], true); }
 }
 
 class AVPVH_Nav_Auth {

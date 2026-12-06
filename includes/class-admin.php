@@ -17,6 +17,8 @@ class AVPVH_Admin {
         add_action('admin_post_avpvh_create_activity',    [$this, 'handle_create_activity']);
         add_action('admin_post_avpvh_save_activity',      [$this, 'handle_save_activity']);
         add_action('admin_post_avpvh_delete_activity',    [$this, 'handle_delete_activity']);
+        add_action('admin_post_avpvh_activity_mail_invite', [$this, 'handle_activity_mail_invite']);
+        add_action('admin_post_avpvh_activity_mail_participants', [$this, 'handle_activity_mail_participants']);
         add_action('admin_post_avpvh_save_activity_types',[$this, 'handle_save_activity_types']);
         add_action('admin_post_avpvh_export_activity_participation', [$this, 'handle_export_activity_participation']);
         add_action('admin_post_avpvh_delegate_role',      [$this, 'handle_delegate_role']);
@@ -1372,14 +1374,34 @@ class AVPVH_Admin {
             wp_die(esc_html__('Naam en jaar zijn verplicht.', 'avpvh-members'), 400);
         }
 
+        $type_id = absint(wp_unslash($_POST['type_id'] ?? 0));
+        $show_on_site = !empty($_POST['show_on_site_submitted'])
+            ? (isset($_POST['show_on_site']) ? 1 : 0)
+            : (AVPVH_DB::default_show_on_site($type_id) ? 1 : 0);
+        $registration_open = isset($_POST['registration_open']) ? 1 : 0;
+        $registration_deadline = sanitize_text_field(wp_unslash($_POST['registration_deadline'] ?? '')) ?: null;
+
         $activity_id = AVPVH_DB::get_or_create_activity(
             $name,
             $year,
             sanitize_text_field(wp_unslash($_POST['kenmerk'] ?? '')),
             sanitize_text_field(wp_unslash($_POST['start_date'] ?? '')) ?: null,
             sanitize_text_field(wp_unslash($_POST['end_date'] ?? '')) ?: null,
-            absint(wp_unslash($_POST['type_id'] ?? 0))
+            $type_id,
+            [
+                'show_on_site'          => $show_on_site,
+                'registration_open'     => $registration_open,
+                'registration_deadline' => $registration_deadline,
+                'description'           => wp_kses_post(wp_unslash($_POST['description'] ?? '')),
+            ]
         );
+
+        if ($registration_open && class_exists('AVPVH_Activity_Mailings')) {
+            $created = AVPVH_DB::get_activity($activity_id);
+            if ($created) {
+                AVPVH_Activity_Mailings::ensure_participants_list($created);
+            }
+        }
 
         wp_safe_redirect(add_query_arg([
             'page' => 'avpvh-activity-participation', 'activity_id' => $activity_id, 'activity_created' => '1',
@@ -1395,22 +1417,64 @@ class AVPVH_Admin {
 
         $activity_id = absint(wp_unslash($_POST['activity_id'] ?? 0));
         $type_id = absint(wp_unslash($_POST['type_id'] ?? 0));
+        $registration_open = isset($_POST['registration_open']) ? 1 : 0;
         global $wpdb;
         $wpdb->update("{$wpdb->prefix}avm_activities", [
-            'kenmerk'          => sanitize_text_field(wp_unslash($_POST['kenmerk'] ?? '')),
-            'type_id'          => $type_id ?: null,
-            'gallery_taggable' => isset($_POST['gallery_taggable']) ? 1 : 0,
-            'start_date'       => sanitize_text_field(wp_unslash($_POST['start_date'] ?? '')) ?: null,
-            'end_date'         => sanitize_text_field(wp_unslash($_POST['end_date'] ?? '')) ?: null,
-            'show_on_site'     => isset($_POST['show_on_site']) ? 1 : 0,
-            'location'         => wp_kses_post(wp_unslash($_POST['location'] ?? '')),
-            'description'      => wp_kses_post(wp_unslash($_POST['description'] ?? '')),
-            'details'          => wp_kses_post(wp_unslash($_POST['details'] ?? '')),
+            'kenmerk'               => sanitize_text_field(wp_unslash($_POST['kenmerk'] ?? '')),
+            'type_id'               => $type_id ?: null,
+            'gallery_taggable'      => isset($_POST['gallery_taggable']) ? 1 : 0,
+            'start_date'            => sanitize_text_field(wp_unslash($_POST['start_date'] ?? '')) ?: null,
+            'end_date'              => sanitize_text_field(wp_unslash($_POST['end_date'] ?? '')) ?: null,
+            'show_on_site'          => isset($_POST['show_on_site']) ? 1 : 0,
+            'registration_open'     => $registration_open,
+            'registration_deadline' => sanitize_text_field(wp_unslash($_POST['registration_deadline'] ?? '')) ?: null,
+            'location'              => wp_kses_post(wp_unslash($_POST['location'] ?? '')),
+            'description'           => wp_kses_post(wp_unslash($_POST['description'] ?? '')),
+            'details'               => wp_kses_post(wp_unslash($_POST['details'] ?? '')),
         ], ['id' => $activity_id]);
+
+        if ($registration_open && class_exists('AVPVH_Activity_Mailings')) {
+            $saved = AVPVH_DB::get_activity($activity_id);
+            if ($saved) {
+                AVPVH_Activity_Mailings::ensure_participants_list($saved);
+            }
+        }
 
         wp_safe_redirect(add_query_arg([
             'page' => 'avpvh-activity-participation', 'activity_id' => $activity_id, 'activity_saved' => '1',
         ], admin_url('admin.php')));
+        exit;
+    }
+
+    /** Creates a prefilled invitation draft for an activity and opens it in Mailings. */
+    public function handle_activity_mail_invite(): void {
+        $activity_id = absint(wp_unslash($_POST['activity_id'] ?? 0));
+        check_admin_referer('avpvh_activity_mail_invite_' . $activity_id);
+        if (!AVPVH_Roles::can_manage_activities() || !AVPVH_Mailing_List_Rights::current_user_has_access()) {
+            wp_die(esc_html__('Geen toegang.', 'avpvh-members'), 403);
+        }
+        $activity = AVPVH_DB::get_activity($activity_id);
+        if (!$activity) {
+            wp_die(esc_html__('Activiteit niet gevonden.', 'avpvh-members'), 404);
+        }
+        $draft_id = AVPVH_Activity_Mailings::create_invitation_draft($activity);
+        wp_safe_redirect(AVPVH_Mailings_Admin::url(['view' => 'edit', 'id' => $draft_id]));
+        exit;
+    }
+
+    /** Ensures the activity's participants list exists, creates a draft to it, and opens Mailings. */
+    public function handle_activity_mail_participants(): void {
+        $activity_id = absint(wp_unslash($_POST['activity_id'] ?? 0));
+        check_admin_referer('avpvh_activity_mail_participants_' . $activity_id);
+        if (!AVPVH_Roles::can_manage_activities() || !AVPVH_Mailing_List_Rights::current_user_has_access()) {
+            wp_die(esc_html__('Geen toegang.', 'avpvh-members'), 403);
+        }
+        $activity = AVPVH_DB::get_activity($activity_id);
+        if (!$activity) {
+            wp_die(esc_html__('Activiteit niet gevonden.', 'avpvh-members'), 404);
+        }
+        $draft_id = AVPVH_Activity_Mailings::create_participants_draft($activity);
+        wp_safe_redirect(AVPVH_Mailings_Admin::url(['view' => 'edit', 'id' => $draft_id]));
         exit;
     }
 

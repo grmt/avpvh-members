@@ -23,20 +23,48 @@ function do_action($name, ...$args) { $GLOBALS['actions'][] = [$name, $args]; }
 
 class Fake_Wpdb {
     public $prefix = 'wp_';
+    public int $insert_id = 0;
     public array $activities = [];
+    public array $activity_types = [];
     public array $participation = [];
     public array $deleted = [];
+    public array $inserted = [];
     public function prepare($sql, ...$args) { return [$sql, $args]; }
     public function get_var($q) {
-        [$sql, $args] = $q;
-        if (str_contains($sql, 'avm_activity_participation')) {
-            return count(array_filter($this->participation, fn($p) => $p === $args[0]));
+        if (is_array($q)) {
+            [$sql, $args] = $q;
+            if (str_contains($sql, 'avm_activity_participation')) {
+                return count(array_filter($this->participation, fn($p) => $p === $args[0]));
+            }
+            if (str_contains($sql, 'avm_activities WHERE name')) {
+                foreach ($this->activities as $a) {
+                    if ($a->name === $args[0] && (int) $a->year === (int) $args[1]) {
+                        return $a->id;
+                    }
+                }
+            }
         }
         return null;
+    }
+    public function get_results($q) {
+        $sql = is_array($q) ? $q[0] : (string) $q;
+        if (str_contains($sql, 'registration_open = 1')) {
+            return array_values(array_filter($this->activities, fn($a) => !empty($a->registration_open)));
+        }
+        if (str_contains($sql, 'FROM wp_avm_activity_types')) {
+            return $this->activity_types;
+        }
+        return [];
     }
     public function get_row($q) {
         [, $args] = $q;
         return $this->activities[$args[0]] ?? null;
+    }
+    public function insert($table, $data) {
+        $this->insert_id++;
+        $this->inserted[] = [$table, $data];
+        $this->activities[$this->insert_id] = (object) (['id' => $this->insert_id] + $data);
+        return 1;
     }
     public function delete($table, $where) {
         $this->deleted[] = [$table, $where['id']];
@@ -44,6 +72,7 @@ class Fake_Wpdb {
         return 1;
     }
 }
+function current_time(string $type): string { return '2026-03-05'; }
 
 $wpdb = new Fake_Wpdb();
 require_once __DIR__ . '/../includes/class-db.php';
@@ -94,6 +123,28 @@ check('filter reasons block the delete', AVPVH_DB::delete_activity_if_unused(1) 
 check('reasons combine', AVPVH_DB::get_activity_delete_blockers(2) === [THREE_PARTICIPANTS]);
 $wpdb->activities[3] = (object) ['id' => 3, 'name' => 'Leeg', 'year' => 2026, 'type_name' => ''];
 check('bookkeeping says unused: deleted', AVPVH_DB::delete_activity_if_unused(3) === [] && $wpdb->deleted === [['wp_avm_activities', 3]]);
+
+// Activity registration & default_show_on_site helpers
+$wpdb->activity_types = [
+    (object) ['id' => 2, 'name' => 'Weekend'],
+    (object) ['id' => 7, 'name' => 'Contributie'],
+];
+check('default_show_on_site is true for Weekend, false for Contributie and unknown/zero',
+    AVPVH_DB::default_show_on_site(2) && !AVPVH_DB::default_show_on_site(7) && !AVPVH_DB::default_show_on_site(99) && !AVPVH_DB::default_show_on_site(0));
+check('is_registration_open respects flag, deadline and end_date',
+    AVPVH_DB::is_registration_open((object) ['registration_open' => 1, 'registration_deadline' => '2026-03-10', 'end_date' => '2026-03-22'], '2026-03-05')
+    && !AVPVH_DB::is_registration_open((object) ['registration_open' => 0, 'end_date' => '2026-03-22'], '2026-03-05')
+    && !AVPVH_DB::is_registration_open((object) ['registration_open' => 1, 'registration_deadline' => '2026-03-01', 'end_date' => '2026-03-22'], '2026-03-05')
+    && !AVPVH_DB::is_registration_open((object) ['registration_open' => 1, 'end_date' => '2026-03-04'], '2026-03-05'));
+$wpdb->activities = [
+    10 => (object) ['id' => 10, 'name' => 'Open weekend', 'year' => 2026, 'registration_open' => 1, 'registration_deadline' => '2026-03-10', 'end_date' => '2026-03-22'],
+    11 => (object) ['id' => 11, 'name' => 'Verlopen weekend', 'year' => 2026, 'registration_open' => 1, 'registration_deadline' => '2026-03-01', 'end_date' => '2026-03-22'],
+];
+check('get_registration_activities returns only currently open activities',
+    array_map(fn($a) => $a->id, AVPVH_DB::get_registration_activities('2026-03-05')) === [10]);
+$new_id = AVPVH_DB::get_or_create_activity('Herfstweekend', 2026, 'Weert', '2026-10-02', '2026-10-04', 2, ['show_on_site' => 1, 'registration_open' => 1, 'registration_deadline' => '2026-09-20']);
+check('get_or_create_activity persists extra registration and agenda fields',
+    $new_id > 0 && $wpdb->activities[$new_id]->show_on_site === 1 && $wpdb->activities[$new_id]->registration_open === 1 && $wpdb->activities[$new_id]->registration_deadline === '2026-09-20');
 
 echo $failures ? "$failures FAILED\n" : "All passed\n";
 exit($failures ? 1 : 0);
