@@ -85,23 +85,39 @@ class AVPVH_Role_Emails {
     }
 
     /**
-     * The address of a function (role slug or catalog slug). Empty or unknown
-     * falls back to the general contact address; that one (and no-reply)
-     * default to info@ / no-reply@ the site's host. Filter: avpvh_role_email.
+     * The address of a function (role slug or catalog slug). Without an
+     * address of its own: the address of the role it is linked to (e.g.
+     * declaraties -> penningmeester), then the general contact address,
+     * which (like no-reply) defaults to info@ / no-reply@ the site's host.
+     * With $fallback false only the function's own address, or ''.
+     * Filter: avpvh_role_email ($address, $slug).
      */
-    public static function email(string $slug): string {
+    public static function email(string $slug, bool $fallback = true): string {
         $slug = strtolower(trim($slug));
+        return strtolower((string) apply_filters('avpvh_role_email', self::resolve($slug, $fallback, []), $slug));
+    }
+
+    /** @param string[] $seen slugs already followed, against link loops */
+    private static function resolve(string $slug, bool $fallback, array $seen): string {
         $catalog = self::catalog();
         $address = $catalog[$slug]['address'] ?? '';
-        if ($address === '') {
-            $host = self::site_host();
-            $address = match (true) {
-                $slug === self::NOREPLY => $host !== '' ? 'no-reply@' . $host : '',
-                $slug !== self::GENERAL => self::email(self::GENERAL),
-                default                 => $host !== '' ? 'info@' . $host : '',
-            };
+        if ($address !== '' || !$fallback) {
+            return $address;
         }
-        return strtolower((string) apply_filters('avpvh_role_email', $address, $slug));
+        $role = $catalog[$slug]['role'] ?? '';
+        $seen[] = $slug;
+        if ($role !== '' && $role !== self::ADMINISTRATORS && isset($catalog[$role]) && !in_array($role, $seen, true)) {
+            $linked = self::resolve($role, false, $seen);
+            if ($linked !== '') {
+                return $linked;
+            }
+        }
+        $host = self::site_host();
+        return match (true) {
+            $slug === self::NOREPLY => $host !== '' ? 'no-reply@' . $host : '',
+            $slug !== self::GENERAL => self::resolve(self::GENERAL, true, $seen),
+            default                 => $host !== '' ? 'info@' . $host : '',
+        };
     }
 
     /** The role an address is linked to ('' none, a role, or ADMINISTRATORS); with several entries the strictest wins. */
@@ -109,7 +125,9 @@ class AVPVH_Role_Emails {
         $address = strtolower(trim($address));
         $found = '';
         foreach (self::catalog() as $slug => $entry) {
-            if ($address === '' || self::email($slug) !== $address || ($entry['address'] === '' && $slug !== self::GENERAL && $slug !== self::NOREPLY)) {
+            // Only an entry's own address counts (info and no-reply also by default).
+            $own = ($slug === self::GENERAL || $slug === self::NOREPLY) ? self::email($slug) : $entry['address'];
+            if ($address === '' || $own !== $address) {
                 continue;
             }
             if ($entry['role'] === self::ADMINISTRATORS) {

@@ -85,6 +85,10 @@ final class AVPVH_DB extends Test_Empty_Stub {
 final class AVPVH_Roles extends Test_Empty_Stub {
     const STATUS_GROUPS = ['active' => 'leden', 'inactive' => 'ex-leden', 'visitor' => null];
     const OFFICER_ROLES = ['voorzitter', 'secretaris', 'penningmeester'];
+    const IT_ROLE = 'it_beheerder';
+    const PAGE_PERMISSION_ROLES = ['bestuur', 'voorzitter', 'secretaris', 'penningmeester', self::IT_ROLE];
+    public static function get_role_label($role) { return ucfirst((string) $role); }
+    public static function role_email($slug, $fallback = true) { return AVPVH_Role_Emails::email((string) $slug, (bool) $fallback); }
     public static function can_manage_members() { return true; }
     public static function can_view_roles_page() { return true; }
     public static function can_manage_roles() { return true; }
@@ -121,6 +125,17 @@ final class AVPVH_Fees_Admin extends Test_Empty_Stub {}
 final class AVPVH_Member_Profile_Sections extends Test_Empty_Stub {}
 
 require_once AVPVH_PLUGIN_DIR . 'includes/class-member-status.php';
+if (!function_exists('wp_parse_url')) {
+    function wp_parse_url($url, $component = -1) { return parse_url($url, $component); }
+}
+if (!function_exists('is_email')) {
+    function is_email($email) { return filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : false; }
+}
+if (!function_exists('apply_filters')) {
+    function apply_filters($hook, $value, ...$args) { return $value; }
+}
+require_once AVPVH_PLUGIN_DIR . 'includes/class-site-settings.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-role-emails.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-admin.php';
 
 AVPVH_DB::$member = (object) [
@@ -168,6 +183,9 @@ check('admin pages enqueue the shared behavior script', isset($GLOBALS['enqueued
 ob_start(); $admin->render_settings(); $settings = (string) ob_get_clean();
 check('flag removal confirms through an escaped data attribute', str_contains($settings, 'data-avpvh-confirm=') && str_contains($settings, '&quot;kenmerk') && !str_contains($settings, 'onsubmit='));
 ob_start(); $admin->render_roles(); $roles = (string) ob_get_clean();
+check('settings: site rows with site-derived defaults as placeholder', str_contains($settings, 'name="avpvh_authelia_url"') && str_contains($settings, 'name="avpvh_privacy_url"') && str_contains($settings, 'name="avpvh_mail_from_name"'));
+check('roles: function addresses for administrators, one row per function plus a new one', str_contains($roles, 'Functieadressen') && str_contains($roles, 'name="rows[secretaris][address]"')
+    && str_contains($roles, 'name="new_slug"') && str_contains($roles, 'value="administrators"') && str_contains($roles, 'avpvh_save_role_emails'));
 check('role and delegation actions use shared confirmations', substr_count($roles, 'data-avpvh-confirm=') >= 3 && !str_contains($roles, 'onclick='));
 
 // --- Saving the groups form ----------------------------------------------------

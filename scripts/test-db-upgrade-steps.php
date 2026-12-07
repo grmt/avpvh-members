@@ -23,7 +23,7 @@ $GLOBALS['log'] = [];
 $GLOBALS['options'] = [];
 function note(string $what): void { $GLOBALS['log'][] = preg_replace('/\s+/', ' ', trim($what)); }
 function get_option($key, $default = false) { return $GLOBALS['options'][$key] ?? $default; }
-function update_option($key, $value) { note("update_option $key=$value"); $GLOBALS['options'][$key] = $value; return true; }
+function update_option($key, $value) { note("update_option $key=" . (is_array($value) ? json_encode($value) : $value)); $GLOBALS['options'][$key] = $value; return true; }
 function delete_option($key) { note("delete_option $key"); return true; }
 function dbDelta($sql) { note("dbDelta $sql"); return []; }
 function wp_json_encode($value) { return json_encode($value); }
@@ -50,6 +50,8 @@ class AVPVH_Address_Normalizer {
     public static function split_house_number(string $n) { return [$n, '']; }
 }
 
+require_once dirname(__DIR__) . '/includes/class-site-settings.php';
+require_once dirname(__DIR__) . '/includes/class-role-emails.php';
 require_once getenv('AVPVH_DB_UPGRADE_TEST_CLASS') ?: dirname(__DIR__) . '/includes/class-db.php';
 
 function upgrade_from(string $version, bool $exists): array {
@@ -79,7 +81,7 @@ $before = static function (array $log, string $a, string $b): bool {
 
 $all = ['1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '2.0', '2.1', '2.2', '2.3', '2.4', '2.5', '2.6', '2.7', '2.8', '2.9',
     '2.10', '2.11', '2.12', '2.13', '2.14', '2.15', '2.16', '2.17', '2.18', '2.19', '2.21', '2.22', '2.23', '2.24', '2.25', '2.26',
-    '2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42'];
+    '2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43'];
 
 $log = upgrade_from('0', false);
 check('fresh install: straight to the schema version', $versions($log) === [AVPVH_DB::SCHEMA_VERSION] && !$has($log, 'ALTER TABLE'));
@@ -124,6 +126,11 @@ $GLOBALS['log'] = [];
 $GLOBALS['options'] = ['avpvh_db_version' => '2.34', 'avpvh_role_page_permissions' => ['newsletter' => ['penningmeester', 'it_beheerder']]];
 AVPVH_DB::maybe_upgrade();
 check('2.35: Nieuwsbrief senders follow the saved Paginarechten', $has($GLOBALS['log'], '"sender_groups":"[\\"penningmeester\\",\\"it-beheer\\"]"'));
+
+$log = upgrade_from('2.42', true);
+check('2.43: an existing site keeps its former fixed values as settings', $has($log, 'update_option avpvh_mail_from_name=')
+    && $has($log, 'update_option avpvh_authelia_url=https://auth.') && $has($log, 'update_option avpvh_privacy_url=https://')
+    && $has($log, 'update_option avpvh_role_emails={"info":') && $has($log, '"declaraties":{"address":') && $has($log, '"role":"administrators"'));
 
 $log = upgrade_from(AVPVH_DB::SCHEMA_VERSION, true);
 check('up to date: nothing runs', $log === []);

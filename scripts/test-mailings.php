@@ -60,10 +60,10 @@ check('newsletter mail: how to stop it, with the profile link', str_contains($ht
 $plain = (object) ['from_name' => '', 'reply_to' => ''];
 $own = (object) ['from_name' => 'Werkgroep "Boek" <x>', 'reply_to' => 'boek@example.test'];
 $silent = (object) ['from_name' => '', 'reply_to' => AVPVH_Mailing_Lists::NOREPLY];
-check('defaults: club name and secretaris', AVPVH_Mailing_Mail::from_name([$plain]) === 'AV Philips van Horne' && AVPVH_Mailing_Mail::reply_to([$plain]) === 'info@avphilipsvanhorne.nl');
+check('defaults: club name and secretaris', AVPVH_Mailing_Mail::from_name([$plain]) === 'Voorbeeldvereniging' && AVPVH_Mailing_Mail::reply_to([$plain]) === 'info@club.example.test');
 check('a list of its own: its name (no header characters) and address', AVPVH_Mailing_Mail::from_name([$plain, $own]) === 'Werkgroep Boek x' && AVPVH_Mailing_Mail::reply_to([$plain, $own]) === 'boek@example.test');
-check('no replies: the noreply address, first list wins', AVPVH_Mailing_Mail::reply_to([$silent, $own]) === 'no-reply@avphilipsvanhorne.nl');
-check('a broken reply setting falls back to the default', AVPVH_Mailing_Mail::reply_to([(object) ['reply_to' => 'geen adres']]) === 'info@avphilipsvanhorne.nl');
+check('no replies: the noreply address, first list wins', AVPVH_Mailing_Mail::reply_to([$silent, $own]) === 'no-reply@club.example.test');
+check('a broken reply setting falls back to the default', AVPVH_Mailing_Mail::reply_to([(object) ['reply_to' => 'geen adres']]) === 'info@club.example.test');
 $html = AVPVH_Mailing_Mail::render((object) ['subject' => 'x', 'body' => ''], [(object) ['name' => 'Stil', 'kind' => 'practical', 'reply_to' => AVPVH_Mailing_Lists::NOREPLY]]);
 check('no-reply mail says replies are not read', str_contains($html, 'Antwoorden op deze e-mail worden niet gelezen.'));
 check('other mails do not', !str_contains(AVPVH_Mailing_Mail::render((object) ['subject' => 'x', 'body' => ''], [(object) ['name' => 'x', 'kind' => 'practical', 'reply_to' => '']]), 'niet gelezen'));
@@ -82,8 +82,8 @@ $mailing = AVPVH_Mailings::get_mailing($id);
 check('queue: recipients fixed and counted', $sent === 3 && (int) $mailing->recipient_count === 3 && (int) $mailing->sent_by === 1);
 check('first batch sent in the request: one mail per person, HTML', count($GLOBALS['test']['mails']) === 3
     && array_column($GLOBALS['test']['mails'], 'to') === ['bram@example.test', 'cor@example.test', 'anna@example.test']
-    && $GLOBALS['test']['mails'][0]['headers'] === ['Content-Type: text/html; charset=UTF-8', 'Reply-To: info@avphilipsvanhorne.nl']
-    && $GLOBALS['test']['mails'][0]['from_name'] === 'AV Philips van Horne');
+    && $GLOBALS['test']['mails'][0]['headers'] === ['Content-Type: text/html; charset=UTF-8', 'Reply-To: info@club.example.test']
+    && $GLOBALS['test']['mails'][0]['from_name'] === 'Voorbeeldvereniging');
 check('the sender name filter is removed after each mail', apply_filters('wp_mail_from_name', 'WordPress') === 'WordPress');
 check('all sent: mailing marked sent', $mailing->status === 'sent' && $mailing->finished_at !== null && (int) $mailing->failed_count === 0);
 $rows = AVPVH_Mailings::get_recipients($id);
@@ -160,8 +160,8 @@ $news = make_list('Nieuwsbrief', 'newsletter', ['bestuur'], ['secretaris'], ['ac
 $boek = make_list('Boek', 'practical', ['boek'], ['boek'], [], [['activity', 30]], 1, 'boek@example.test');
 $stil = make_list('Stil', 'practical', ['boek'], ['boek'], [], [['member', 1]], 0);
 check('copy addresses: reply address, default for no replies, none when switched off', AVPVH_Mailing_Mail::copy_addresses(array_map([AVPVH_Mailing_Lists::class, 'get_list'], [$news, $boek, $stil]))
-    === ['info@avphilipsvanhorne.nl', 'boek@example.test']);
-check('a list without the setting keeps a copy', AVPVH_Mailing_Mail::copy_addresses([(object) ['reply_to' => '']]) === ['info@avphilipsvanhorne.nl']);
+    === ['info@club.example.test', 'boek@example.test']);
+check('a list without the setting keeps a copy', AVPVH_Mailing_Mail::copy_addresses([(object) ['reply_to' => '']]) === ['info@club.example.test']);
 $id = AVPVH_Mailings::save_draft(['subject' => 'Boekdag', 'body' => '<p>Kom!</p>', 'list_ids' => [$boek, $stil]]);
 AVPVH_Mailing_Sender::queue($id);
 $copies = array_values(array_filter($GLOBALS['test']['mails'], static fn($m) => str_starts_with($m['subject'], '[Kopie]')));
@@ -178,11 +178,11 @@ check('copy switched off: only the recipient', count($GLOBALS['test']['mails']) 
 // --- Sending address ---------------------------------------------------------
 test_reset();
 check('without FluentSMTP: no sending addresses, site default', AVPVH_Mailing_Mail::sender_addresses() === [] && AVPVH_Mailing_Mail::from_email([(object) ['from_email' => 'boek@example.test']]) === '');
-$GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['Penningmeester@example.test' => 'a', 'boek@example.test' => 'b', 'info@avphilipsvanhorne.nl' => 'c', 'kapot' => 'd']];
-check('sending addresses: FluentSMTP connections, lower case, valid only', AVPVH_Mailing_Mail::sender_addresses() === ['boek@example.test', 'info@avphilipsvanhorne.nl', 'penningmeester@example.test']);
+$GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['Penningmeester@example.test' => 'a', 'boek@example.test' => 'b', 'info@club.example.test' => 'c', 'kapot' => 'd']];
+check('sending addresses: FluentSMTP connections, lower case, valid only', AVPVH_Mailing_Mail::sender_addresses() === ['boek@example.test', 'info@club.example.test', 'penningmeester@example.test']);
 check('own sending address wins', AVPVH_Mailing_Mail::from_email([(object) ['from_email' => 'Penningmeester@example.test', 'reply_to' => 'boek@example.test']]) === 'penningmeester@example.test');
 check('else the reply address when the site can send from it', AVPVH_Mailing_Mail::from_email([(object) ['from_email' => '', 'reply_to' => 'boek@example.test']]) === 'boek@example.test'
-    && AVPVH_Mailing_Mail::from_email([(object) ['reply_to' => '']]) === 'info@avphilipsvanhorne.nl');
+    && AVPVH_Mailing_Mail::from_email([(object) ['reply_to' => '']]) === 'info@club.example.test');
 check('an address without connection falls back to the site default', AVPVH_Mailing_Mail::from_email([(object) ['from_email' => 'weg@example.test', 'reply_to' => 'elders@example.test']]) === '');
 AVPVH_Mailing_Mail::send('x@example.test', (object) ['subject' => 's'], '<p>x</p>', [(object) ['from_email' => '', 'reply_to' => 'boek@example.test']]);
 check('send uses the sending address, filters removed afterwards', $GLOBALS['test']['mails'][0]['from'] === 'boek@example.test' && apply_filters('wp_mail_from', 'site@example.test') === 'site@example.test');
@@ -238,7 +238,7 @@ check('format_body uses wpautop and make_clickable when available',
 
 // --- Per-mailing sender overrides and CC to info@ ----------------------------
 test_reset();
-$GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['secretaris@example.test' => 'a', 'info@avphilipsvanhorne.nl' => 'b']];
+$GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['secretaris@example.test' => 'a', 'info@club.example.test' => 'b']];
 $bestuur = make_list('Bestuur', 'practical', ['bestuur'], ['bestuur'], [], [['member', 1]], 1, 'secretaris@example.test');
 $list_obj = AVPVH_Mailing_Lists::get_list($bestuur);
 
@@ -247,13 +247,13 @@ $override_clean = AVPVH_Mailings::clean_draft([
     'body'       => 'Tekst',
     'list_ids'   => [$bestuur],
     'from_name'  => 'Anna Voorbeeld (IT-beheer)',
-    'from_email' => 'info@avphilipsvanhorne.nl',
+    'from_email' => 'info@club.example.test',
     'reply_to'   => 'anna@example.test',
     'cc_info'    => '1',
 ], [$bestuur]);
 check('clean_draft keeps valid sender overrides and cc_info',
     $override_clean['from_name'] === 'Anna Voorbeeld (IT-beheer)'
-    && $override_clean['from_email'] === 'info@avphilipsvanhorne.nl'
+    && $override_clean['from_email'] === 'info@club.example.test'
     && $override_clean['reply_to'] === 'anna@example.test'
     && $override_clean['cc_info'] === 1);
 
@@ -271,20 +271,20 @@ $oid = AVPVH_Mailings::save_draft($override_clean);
 $omailing = AVPVH_Mailings::get_mailing($oid);
 check('per-mailing overrides win over list defaults',
     AVPVH_Mailing_Mail::from_name([$list_obj], $omailing) === 'Anna Voorbeeld (IT-beheer)'
-    && AVPVH_Mailing_Mail::from_email([$list_obj], $omailing) === 'info@avphilipsvanhorne.nl'
+    && AVPVH_Mailing_Mail::from_email([$list_obj], $omailing) === 'info@club.example.test'
     && AVPVH_Mailing_Mail::reply_to([$list_obj], $omailing) === 'anna@example.test');
 check('cc_info adds info@ to copy addresses alongside list copy',
-    AVPVH_Mailing_Mail::copy_addresses([$list_obj], $omailing) === ['secretaris@example.test', 'info@avphilipsvanhorne.nl']);
+    AVPVH_Mailing_Mail::copy_addresses([$list_obj], $omailing) === ['secretaris@example.test', 'info@club.example.test']);
 
 // When reply_to is overridden to an external personal address and from_email is blank,
 // from_email falls back to info@ (not secretaris@).
 $reply_only = (object) ['from_name' => 'Anna', 'from_email' => '', 'reply_to' => 'anna@example.test', 'cc_info' => 0];
 check('reply_to override without from_email avoids list officer address',
-    AVPVH_Mailing_Mail::from_email([$list_obj], $reply_only) === 'info@avphilipsvanhorne.nl');
+    AVPVH_Mailing_Mail::from_email([$list_obj], $reply_only) === 'info@club.example.test');
 check('reply_to override to a sendable address uses that address as from_email',
-    AVPVH_Mailing_Mail::from_email([$list_obj], (object) ['from_email' => '', 'reply_to' => 'info@avphilipsvanhorne.nl']) === 'info@avphilipsvanhorne.nl');
+    AVPVH_Mailing_Mail::from_email([$list_obj], (object) ['from_email' => '', 'reply_to' => 'info@club.example.test']) === 'info@club.example.test');
 check('per-mailing noreply override returns noreply address',
-    AVPVH_Mailing_Mail::reply_to([$list_obj], (object) ['reply_to' => AVPVH_Mailing_Lists::NOREPLY]) === AVPVH_Mailing_Mail::NOREPLY_ADDRESS);
+    AVPVH_Mailing_Mail::reply_to([$list_obj], (object) ['reply_to' => AVPVH_Mailing_Lists::NOREPLY]) === AVPVH_Mailing_Mail::noreply_address());
 
 AVPVH_Mailing_Sender::queue($oid);
 $recipient_mail = array_values(array_filter($GLOBALS['test']['mails'], static fn($m) => $m['to'] === 'anna@example.test'))[0] ?? null;
@@ -292,38 +292,100 @@ $copy_tos = array_values(array_map(static fn($m) => $m['to'], array_filter($GLOB
 check('queued mailing sends with overridden sender/reply-to and sends copy to info@',
     $recipient_mail !== null
     && $recipient_mail['from_name'] === 'Anna Voorbeeld (IT-beheer)'
-    && $recipient_mail['from'] === 'info@avphilipsvanhorne.nl'
+    && $recipient_mail['from'] === 'info@club.example.test'
     && in_array('Reply-To: anna@example.test', $recipient_mail['headers'], true)
-    && $copy_tos === ['secretaris@example.test', 'info@avphilipsvanhorne.nl']);
+    && $copy_tos === ['secretaris@example.test', 'info@club.example.test']);
 
-// --- Admin-only sending addresses (setting) -----------------------------------
+// --- Role addresses (AVPVH_Role_Emails / AVPVH_Roles::role_email) -------------
 test_reset();
-$GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['info@example.org' => 'a', 'Admin@example.org' => 'b']];
+check('defaults come from the site: info@ and no-reply@ its host, a role falls back to info',
+    AVPVH_Roles::role_email('info') === 'info@club.example.test' && AVPVH_Roles::role_email('noreply') === 'no-reply@club.example.test'
+    && AVPVH_Roles::role_email('secretaris') === 'info@club.example.test' && AVPVH_Roles::role_email('onbekend') === 'info@club.example.test');
+check('without fallback: only an own address', AVPVH_Roles::role_email('secretaris', false) === '' && AVPVH_Roles::role_email('info', false) === '');
+$GLOBALS['test']['options'][AVPVH_Role_Emails::OPTION] = [
+    'info'           => ['address' => 'Info@example.org', 'role' => ''],
+    'penningmeester' => ['address' => 'penningmeester@example.org', 'role' => 'penningmeester'],
+    'secretaris'     => ['address' => 'secretaris@example.org', 'role' => 'secretaris'],
+    'declaraties'    => ['address' => '', 'role' => 'penningmeester', 'label' => 'Declaraties'],
+    'admin'          => ['address' => 'admin@example.org', 'role' => AVPVH_Role_Emails::ADMINISTRATORS, 'label' => 'Beheer'],
+];
+check('own addresses, lower case', AVPVH_Roles::role_email('info') === 'info@example.org' && AVPVH_Roles::role_email('penningmeester', false) === 'penningmeester@example.org');
+check('no own address: the linked role, then info', AVPVH_Roles::role_email('declaraties') === 'penningmeester@example.org'
+    && AVPVH_Roles::role_email('declaraties', false) === '' && AVPVH_Roles::role_email('voorzitter') === 'info@example.org');
+$GLOBALS['test']['options'][AVPVH_Role_Emails::OPTION]['penningmeester']['address'] = '';
+check('linked role without address: info', AVPVH_Roles::role_email('declaraties') === 'info@example.org');
+$GLOBALS['test']['options'][AVPVH_Role_Emails::OPTION]['penningmeester']['address'] = 'penningmeester@example.org';
+$GLOBALS['test']['actions']['avpvh_role_email'] = [static fn(string $email, string $slug): string => $slug === 'secretaris' ? 'Ander@example.org' : $email];
+check('the filter gets address and slug', AVPVH_Roles::role_email('secretaris') === 'ander@example.org' && AVPVH_Roles::role_email('info') === 'info@example.org');
+unset($GLOBALS['test']['actions']['avpvh_role_email']);
+check('catalog: built-in entries always, extras when stored', isset(AVPVH_Role_Emails::catalog()['bestuur'], AVPVH_Role_Emails::catalog()['declaraties'])
+    && AVPVH_Role_Emails::catalog()['declaraties']['label'] === 'Declaraties');
+check('linked role of an address', AVPVH_Role_Emails::linked_role('Admin@example.org') === AVPVH_Role_Emails::ADMINISTRATORS
+    && AVPVH_Role_Emails::linked_role('secretaris@example.org') === 'secretaris' && AVPVH_Role_Emails::linked_role('info@example.org') === ''
+    && AVPVH_Role_Emails::linked_role('elders@example.org') === '');
+
+// Sender rights follow the links.
+$GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['info@example.org' => 'a', 'admin@example.org' => 'b', 'secretaris@example.org' => 'c', 'penningmeester@example.org' => 'd']];
 $admin_list = AVPVH_Mailing_Lists::get_list(make_list('Admin', 'practical', ['bestuur'], ['bestuur'], [], [['member', 1]], 1, 'info@example.org'));
-check('by default no address is admin-only', AVPVH_Mailing_Mail::admin_only_senders() === []
-    && AVPVH_Mailing_Mail::choosable_sender_addresses() === ['admin@example.org', 'info@example.org']);
-AVPVH_Mailing_Mail::save_admin_only_senders([' ADMIN@example.org ', 'geen-verbinding@example.org']);
-check('the setting keeps only addresses the site can send from, lower case',
-    $GLOBALS['test']['options'][AVPVH_Mailing_Mail::ADMIN_ONLY_OPTION] === ['admin@example.org'] && AVPVH_Mailing_Mail::admin_only_senders() === ['admin@example.org']);
-check('an admin-only address is not choosable for a non-administrator',
+$GLOBALS['test']['groups'] = ['secretaris'];
+check('a role holder may choose their role address and unlinked ones, not others',
+    AVPVH_Mailing_Mail::choosable_sender_addresses() === ['info@example.org', 'secretaris@example.org']);
+$GLOBALS['test']['groups'] = [];
+check('someone without a role: only unlinked addresses, plus one already stored',
     AVPVH_Mailing_Mail::choosable_sender_addresses() === ['info@example.org']
-    && in_array('admin@example.org', AVPVH_Mailing_Mail::sender_addresses(), true));
-check('an already stored admin-only address stays choosable for a non-administrator',
-    in_array('admin@example.org', AVPVH_Mailing_Mail::choosable_sender_addresses('Admin@example.org'), true));
+    && AVPVH_Mailing_Mail::choosable_sender_addresses('Admin@example.org') === ['admin@example.org', 'info@example.org']);
 $crafted = ['subject' => 'x', 'body' => 'y', 'list_ids' => [$admin_list->id], 'from_email' => 'ADMIN@example.org'];
-check('clean_draft drops an admin-only address from a non-administrator', AVPVH_Mailings::clean_draft($crafted, [$admin_list->id])['from_email'] === '');
-check('clean_draft keeps an admin-only address a non-administrator did not change',
-    AVPVH_Mailings::clean_draft($crafted, [$admin_list->id], 'admin@example.org')['from_email'] === 'admin@example.org');
-check('a reply address never makes an admin-only address the sender',
-    AVPVH_Mailing_Mail::from_email([$admin_list], (object) ['from_email' => '', 'reply_to' => 'admin@example.org']) === ''
+check('clean_draft drops an address the user may not choose', AVPVH_Mailings::clean_draft($crafted, [$admin_list->id])['from_email'] === ''
+    && AVPVH_Mailings::clean_draft(['from_email' => 'secretaris@example.org'] + $crafted, [$admin_list->id])['from_email'] === '');
+check('clean_draft keeps one the user did not change', AVPVH_Mailings::clean_draft($crafted, [$admin_list->id], 'admin@example.org')['from_email'] === 'admin@example.org');
+check('a reply address never makes an administrators-only address the sender',
+    AVPVH_Mailing_Mail::from_email([$admin_list], (object) ['from_email' => '', 'reply_to' => 'admin@example.org']) === 'info@example.org'
     && AVPVH_Mailing_Mail::from_email([(object) ['from_email' => '', 'reply_to' => 'admin@example.org']]) === '');
+check('a role address as reply address still becomes the sender (as before)',
+    AVPVH_Mailing_Mail::from_email([(object) ['from_email' => '', 'reply_to' => 'secretaris@example.org']]) === 'secretaris@example.org');
 $GLOBALS['test']['wp_admin'] = true;
-check('an admin-only address is choosable for an administrator', in_array('admin@example.org', AVPVH_Mailing_Mail::choosable_sender_addresses(), true));
-check('clean_draft keeps an admin-only address from an administrator', AVPVH_Mailings::clean_draft($crafted, [$admin_list->id])['from_email'] === 'admin@example.org');
-check('a chosen admin-only address is the sender', AVPVH_Mailing_Mail::from_email([$admin_list], (object) ['from_email' => 'admin@example.org', 'reply_to' => '']) === 'admin@example.org');
+check('an administrator may choose every address', AVPVH_Mailing_Mail::choosable_sender_addresses() === AVPVH_Mailing_Mail::sender_addresses());
+check('clean_draft keeps an administrators-only address from an administrator', AVPVH_Mailings::clean_draft($crafted, [$admin_list->id])['from_email'] === 'admin@example.org');
 $GLOBALS['test']['wp_admin'] = false;
-$GLOBALS['test']['actions']['avpvh_mailing_admin_only_senders'] = [static fn(array $a): array => [...$a, 'Info@example.org']];
-check('the filter can add admin-only addresses', AVPVH_Mailing_Mail::admin_only_senders() === ['admin@example.org', 'info@example.org']);
-unset($GLOBALS['test']['actions']['avpvh_mailing_admin_only_senders']);
+
+// Saving the catalog.
+AVPVH_Role_Emails::save([
+    'rows' => [
+        'info'        => ['address' => ' INFO@example.org ', 'role' => ''],
+        'secretaris'  => ['address' => 'geen adres', 'role' => 'secretaris'],
+        'declaraties' => ['address' => '', 'role' => 'penningmeester', 'label' => 'Declaraties'],
+        'admin'       => ['address' => 'admin@example.org', 'role' => 'iets-anders', 'label' => 'Beheer'],
+    ],
+    'new_slug' => 'Boek!', 'new_label' => 'Boek', 'new_address' => 'boek@example.org', 'new_role' => 'bestuur',
+]);
+$saved = $GLOBALS['test']['options'][AVPVH_Role_Emails::OPTION];
+check('save: addresses cleaned, invalid ones emptied', $saved['info']['address'] === 'info@example.org' && $saved['secretaris']['address'] === '');
+check('save: an extra entry without address is removed, an unknown link becomes none', !isset($saved['declaraties']) && $saved['admin']['role'] === '');
+check('save: a new entry with a cleaned slug', ($saved['boek'] ?? null) === ['address' => 'boek@example.org', 'role' => 'bestuur', 'label' => 'Boek']);
+check('save: rows not posted keep their values', $saved['penningmeester'] === ['address' => 'penningmeester@example.org', 'role' => 'penningmeester']);
+
+// Upgrade 2.43 keeps an existing site's addresses; never over a stored catalog.
+$GLOBALS['test']['options'][AVPVH_Role_Emails::OPTION] = [];
+AVPVH_Role_Emails::seed_previous_values();
+$seeded = $GLOBALS['test']['options'][AVPVH_Role_Emails::OPTION];
+check('seed: the former fixed addresses, linked to their roles', count($seeded) === 7 && $seeded['declaraties']['role'] === 'penningmeester'
+    && $seeded['admin']['role'] === AVPVH_Role_Emails::ADMINISTRATORS && $seeded['secretaris']['role'] === 'secretaris');
+$GLOBALS['test']['options'][AVPVH_Role_Emails::OPTION] = ['info' => ['address' => 'info@example.org', 'role' => '']];
+AVPVH_Role_Emails::seed_previous_values();
+check('seed: a stored catalog is left alone', $GLOBALS['test']['options'][AVPVH_Role_Emails::OPTION] === ['info' => ['address' => 'info@example.org', 'role' => '']]);
+
+// Site settings (sender name, Authelia, privacy statement).
+test_reset();
+check('site settings: defaults from the site', AVPVH_Site_Settings::mail_from_name() === 'Voorbeeldvereniging' && AVPVH_Site_Settings::authelia_url() === ''
+    && AVPVH_Site_Settings::privacy_url() === '');
+AVPVH_Site_Settings::save(['avpvh_mail_from_name' => "Club <x>\n", 'avpvh_authelia_url' => 'https://auth.example.org/', 'avpvh_privacy_url' => 'javascript:alert(1)']);
+check('site settings: cleaned on save', AVPVH_Site_Settings::mail_from_name() === 'Club' && AVPVH_Site_Settings::authelia_url() === 'https://auth.example.org'
+    && AVPVH_Site_Settings::privacy_url() === '');
+$GLOBALS['test']['actions']['avpvh_privacy_url'] = [static fn(string $url): string => 'https://example.org/privacy'];
+check('site settings: a filter per option', AVPVH_Site_Settings::privacy_url() === 'https://example.org/privacy');
+unset($GLOBALS['test']['actions']['avpvh_privacy_url']);
+AVPVH_Site_Settings::seed_previous_values();
+check('site settings: seed fills only empty options', AVPVH_Site_Settings::mail_from_name() === 'Club' && str_starts_with(AVPVH_Site_Settings::authelia_url(), 'https://auth.')
+    && str_ends_with(AVPVH_Site_Settings::privacy_url(), '.pdf'));
 
 finish_tests('Mailing');

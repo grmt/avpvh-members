@@ -76,6 +76,13 @@ function wp_remote_post(string $url, array $args = []): array { return ['code' =
 function is_wp_error(mixed $value): bool { return false; }
 function wp_remote_retrieve_response_code(array $response): int { return $response['code']; }
 
+if (!function_exists('get_option')) {
+    function get_option($name, $default = false) { return $name === 'avpvh_authelia_url' ? 'https://auth.avphilipsvanhorne.nl' : $default; }
+}
+if (!function_exists('apply_filters')) {
+    function apply_filters($hook, $value, ...$args) { return $value; }
+}
+require_once dirname(__DIR__) . '/includes/class-site-settings.php';
 require_once dirname(__DIR__) . '/includes/class-nav-auth.php';
 
 function check(string $label, bool $ok): void {

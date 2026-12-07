@@ -126,7 +126,7 @@ $html = render_page(['view' => 'mailing', 'id' => $draft, 'test_sent' => '1']);
 check('draft: test, send with count and confirmation, delete', str_contains($html, 'Testmail naar anna@example.test')
     && str_contains($html, 'Versturen naar 2 personen') && str_contains($html, 'data-avpvh-confirm=') && str_contains($html, 'Concept verwijderen'));
 check('draft: who would get it', str_contains($html, 'Ontvangers (2)') && str_contains($html, 'Bram Proef, Cor Fictief'));
-check('draft: shows sender and reply-to address', str_contains($html, 'Afzender:') && str_contains($html, 'AV Philips van Horne') && str_contains($html, 'Antwoord naar:') && str_contains($html, 'info@avphilipsvanhorne.nl'));
+check('draft: shows sender and reply-to address', str_contains($html, 'Afzender:') && str_contains($html, 'Voorbeeldvereniging') && str_contains($html, 'Antwoord naar:') && str_contains($html, 'info@club.example.test'));
 check('preview iframe opens links in a new normal tab', str_contains($html, 'sandbox="allow-popups allow-popups-to-escape-sandbox"') && str_contains($html, '&lt;base target=&quot;_blank&quot;&gt;'));
 $GLOBALS['wpdb']->update('wp_avm_mailings', ['list_ids' => json_encode([])], ['id' => $draft]);
 $html = render_page(['view' => 'mailing', 'id' => $draft, 'mailing_error' => 'nobody']);
@@ -232,20 +232,12 @@ check('no mailings yet', str_contains(render_page([]), 'Nog geen mailings.'));
 check('no list to send to yet', str_contains(render_page(['view' => 'edit']), 'nog geen verzendlijst'));
 check('no lists yet', str_contains(render_page(['view' => 'lists']), 'Nog geen verzendlijsten.'));
 
-// --- Admin-only sending addresses (setting) -----------------------------------
+// --- Sending addresses linked to administrators (AVPVH_Role_Emails) --------------
 test_reset();
 $GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['info@example.org' => 'a', 'admin@example.org' => 'b']];
+$GLOBALS['test']['options'][AVPVH_Role_Emails::OPTION] = ['admin' => ['address' => 'admin@example.org', 'role' => AVPVH_Role_Emails::ADMINISTRATORS, 'label' => 'Beheer']];
 as_manager();
 $admin_list = make_list('Admin', 'practical', ['bestuur'], ['bestuur'], [], []);
-check('setting: hidden from a non-administrator', !str_contains(render_page(['view' => 'lists']), 'Verzendadressen alleen voor beheerders'));
-check('setting: a non-administrator cannot save it', str_starts_with(post('handle_list_admin_senders', ['admin_only' => ['admin@example.org']]), 'die: Alleen beheerders')
-    && AVPVH_Mailing_Mail::admin_only_senders() === []);
-$GLOBALS['test']['wp_admin'] = true;
-$html = render_page(['view' => 'lists']);
-check('setting: an administrator sees a box per sending address', str_contains($html, 'Verzendadressen alleen voor beheerders')
-    && str_contains($html, 'name="admin_only[]" value="admin@example.org"') && str_contains($html, 'name="admin_only[]" value="info@example.org"'));
-check('setting: an administrator saves it', str_contains(post('handle_list_admin_senders', ['admin_only' => ['admin@example.org']]), 'admin_senders_saved=1')
-    && AVPVH_Mailing_Mail::admin_only_senders() === ['admin@example.org'] && in_array('avpvh_mailing_admin_senders', $GLOBALS['test']['nonces'], true));
 $GLOBALS['test']['wp_admin'] = false;
 check('forms: an admin-only address is not offered to a non-administrator', !str_contains(render_page(['view' => 'lists']), 'value="admin@example.org"')
     && !str_contains(render_page(['view' => 'edit']), 'value="admin@example.org"')

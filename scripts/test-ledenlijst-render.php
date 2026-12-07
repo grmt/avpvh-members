@@ -84,6 +84,14 @@ class AVPVH_Roles {
     }
 }
 
+$GLOBALS['privacy_url'] = 'https://example.test/privacy';
+if (!function_exists('get_option')) {
+    function get_option($name, $default = false) { return $name === 'avpvh_privacy_url' ? $GLOBALS['privacy_url'] : $default; }
+}
+if (!function_exists('apply_filters')) {
+    function apply_filters($hook, $value, ...$args) { return $value; }
+}
+require_once dirname(__DIR__) . '/includes/class-site-settings.php';
 require_once getenv('AVPVH_LEDENLIJST_TEST_CLASS') ?: dirname(__DIR__) . '/includes/class-ledenlijst.php';
 
 AVPVH_DB::$viewers = [

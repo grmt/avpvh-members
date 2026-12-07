@@ -58,7 +58,7 @@ class AVPVH_I18n {
     public static function get_supported_locales(): array { return ['nl_NL' => 'Nederlands', 'en_GB' => 'English']; }
     public static function remember_locale(string $locale): void { $GLOBALS['remembered_locale'] = $locale; }
 }
-class AVPVH_Nav_Auth { const AUTHELIA_URL = 'https://auth.example.invalid'; }
+class AVPVH_Nav_Auth { const AUTHELIA_URL = 'https://auth.example.invalid'; public static function authelia_url(): string { return self::AUTHELIA_URL; } }
 class AVPVH_Directory {
     public static function update_user(string $uid, array $fields): true|WP_Error {
         $GLOBALS['directory_writes'][] = compact('uid', 'fields');
