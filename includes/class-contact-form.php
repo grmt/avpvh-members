@@ -58,36 +58,56 @@ class AVPVH_Contact_Form {
      */
     public static function process(array $post): array {
         $values = self::clean_values($post);
-        $fail = static fn(string $field, string $message): array => ['errors' => [$field => $message], 'values' => $values];
-
-        if (!wp_verify_nonce((string) ($post['_wpnonce'] ?? ''), self::NONCE)) {
-            return $fail('form', __('Het formulier is verlopen. Verstuur je bericht opnieuw.', 'avpvh-members'));
+        $to = '';
+        $errors = self::check_post($post, $values, $to);
+        if ($errors === []) {
+            $errors = self::deliver($to, $values);
         }
-        $token = self::read_token((string) ($post['avpvh_contact_token'] ?? ''));
+        // null: a bot, which gets the same answer as a sent message.
+        return $errors ? ['errors' => $errors, 'values' => $values] : ['errors' => [], 'values' => []];
+    }
+
+    /**
+     * Everything checked before sending: [] when the post may be sent, null
+     * when it comes from a bot (dropped silently), else field => message.
+     * Sets $to to the recipient slug from the form token.
+     *
+     * @param array<string, mixed> $post
+     * @param array{name: string, email: string, subject: string, message: string} $values
+     * @return array<string, string>|null
+     */
+    private static function check_post(array $post, array $values, string &$to): ?array {
+        $token = wp_verify_nonce((string) ($post['_wpnonce'] ?? ''), self::NONCE)
+            ? self::read_token((string) ($post['avpvh_contact_token'] ?? ''))
+            : null;
         if ($token === null || time() - $token['time'] > self::MAX_AGE) {
-            return $fail('form', __('Het formulier is verlopen. Verstuur je bericht opnieuw.', 'avpvh-members'));
+            return ['form' => __('Het formulier is verlopen. Verstuur je bericht opnieuw.', 'avpvh-members')];
         }
-        // Bots: report success, send nothing.
+        $to = $token['to'];
         if (trim((string) ($post['website'] ?? '')) !== '' || time() - $token['time'] < self::MIN_SECONDS) {
-            return ['errors' => [], 'values' => []];
+            return null;
         }
+        return self::validate($values);
+    }
 
-        $errors = self::validate($values);
-        if ($errors !== []) {
-            return ['errors' => $errors, 'values' => $values];
-        }
-
+    /**
+     * Sends a checked message, within the hourly limit per IP address.
+     *
+     * @param array{name: string, email: string, subject: string, message: string} $values
+     * @return array<string, string> [] when sent, else ['form' => message].
+     */
+    private static function deliver(string $to, array $values): array {
         $rate_key = 'avpvh_contact_rate_' . substr(hash('sha256', sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'] ?? ''))), 0, 32);
         $sent = (int) get_transient($rate_key);
+        $error = '';
         if ($sent >= self::MAX_PER_HOUR) {
-            return $fail('form', __('Je hebt het afgelopen uur al een paar berichten gestuurd. Probeer het later opnieuw.', 'avpvh-members'));
+            $error = __('Je hebt het afgelopen uur al een paar berichten gestuurd. Probeer het later opnieuw.', 'avpvh-members');
+        } elseif (!self::send($to, $values)) {
+            $error = __('Je bericht kon niet worden verstuurd. Probeer het later opnieuw.', 'avpvh-members');
+        } else {
+            set_transient($rate_key, $sent + 1, HOUR_IN_SECONDS);
         }
-
-        if (!self::send($token['to'], $values)) {
-            return $fail('form', __('Je bericht kon niet worden verstuurd. Probeer het later opnieuw.', 'avpvh-members'));
-        }
-        set_transient($rate_key, $sent + 1, HOUR_IN_SECONDS);
-        return ['errors' => [], 'values' => []];
+        return $error === '' ? [] : ['form' => $error];
     }
 
     /**
