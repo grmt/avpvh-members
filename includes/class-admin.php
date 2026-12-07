@@ -284,7 +284,7 @@ class AVPVH_Admin {
         }
         AVPVH_Role_Emails::save(wp_unslash($_POST));
         wp_safe_redirect(add_query_arg(['page' => 'avpvh-roles', 'role_emails_ok' => '1'], admin_url('admin.php')));
-        exit;
+        exit; // @codeCoverageIgnore
     }
 
     public function handle_save_page_permissions(): void {
