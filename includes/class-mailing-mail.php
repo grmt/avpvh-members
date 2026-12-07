@@ -13,8 +13,8 @@ class AVPVH_Mailing_Mail {
     const DEFAULT_REPLY_TO = 'info@avphilipsvanhorne.nl';
     /** Reply address of a list that wants no replies. No mailbox: a reply bounces, and the mail says replies are not read. */
     const NOREPLY_ADDRESS = 'no-reply@avphilipsvanhorne.nl';
-    /** Sending addresses only administrators (manage_options) may choose. */
-    const ADMIN_ONLY_SENDERS = ['admin@avphilipsvanhorne.nl'];
+    /** Option: sending addresses only administrators (manage_options) may choose. Empty by default. */
+    const ADMIN_ONLY_OPTION = 'avpvh_mailing_admin_only_senders';
 
     /**
      * Public HTTPS URL of the site icon (the troffel favicon on AV-PvH),
@@ -169,9 +169,28 @@ class AVPVH_Mailing_Mail {
         return array_values(array_unique($addresses));
     }
 
+    /**
+     * The sending addresses only administrators may choose: the setting on
+     * the Verzendlijsten page, through the avpvh_mailing_admin_only_senders
+     * filter. Lower case; empty by default.
+     *
+     * @return string[]
+     */
+    public static function admin_only_senders(): array {
+        $stored = get_option(self::ADMIN_ONLY_OPTION, []);
+        $addresses = (array) apply_filters('avpvh_mailing_admin_only_senders', is_array($stored) ? $stored : []);
+        return array_values(array_unique(array_filter(array_map(static fn($address): string => strtolower(trim((string) $address)), $addresses))));
+    }
+
+    /** Stores the admin-only sending addresses; only addresses the site can send from are kept. */
+    public static function save_admin_only_senders(array $addresses): void {
+        $wanted = array_map(static fn($address): string => strtolower(trim((string) $address)), $addresses);
+        update_option(self::ADMIN_ONLY_OPTION, array_values(array_intersect(self::sender_addresses(), $wanted)));
+    }
+
     /** Whether only administrators may choose this sending address. */
     public static function is_admin_only_sender(string $address): bool {
-        return in_array(strtolower(trim($address)), self::ADMIN_ONLY_SENDERS, true);
+        return in_array(strtolower(trim($address)), self::admin_only_senders(), true);
     }
 
     /**

@@ -80,6 +80,7 @@ $notices = [
     'source_removed' => __('Bron verwijderd.', 'avpvh-members'),
     'excluded'       => __('Persoon uitgesloten van deze lijst.', 'avpvh-members'),
     'included'       => __('Uitsluiting opgeheven.', 'avpvh-members'),
+    'admin_senders_saved' => __('Verzendadressen voor beheerders opgeslagen.', 'avpvh-members'),
 ];
 $list_errors = [
     'name'     => __('Geef de verzendlijst een naam.', 'avpvh-members'),
@@ -391,6 +392,20 @@ $list_errors = [
             </table>
             <p class="description"><?php esc_html_e('Na het aanmaken voeg je de bronnen toe: groepen, kenmerken, activiteiten of losse personen.', 'avpvh-members'); ?></p>
             <?php submit_button(__('Verzendlijst aanmaken', 'avpvh-members')); ?>
+        </form>
+    <?php endif; ?>
+
+    <?php $all_senders = AVPVH_Mailing_Mail::sender_addresses(); ?>
+    <?php if ($all_senders && current_user_can('manage_options')) : ?>
+        <h2><?php esc_html_e('Verzendadressen alleen voor beheerders', 'avpvh-members'); ?></h2>
+        <form method="post" action="<?php echo esc_url($post_url); ?>">
+            <?php $hidden('avpvh_mailing_admin_senders', 0); ?>
+            <?php $admin_only = AVPVH_Mailing_Mail::admin_only_senders(); ?>
+            <?php foreach ($all_senders as $address) : ?>
+                <label style="display:block;"><input type="checkbox" name="admin_only[]" value="<?php echo esc_attr($address); ?>" <?php checked(in_array($address, $admin_only, true)); ?>> <?php echo esc_html($address); ?></label>
+            <?php endforeach; ?>
+            <p class="description"><?php esc_html_e('Aangevinkte adressen kunnen alleen beheerders als verzendadres van een mailing of verzendlijst kiezen. Een adres dat een beheerder al heeft gekozen, blijft staan als iemand anders die lijst of mailing wijzigt.', 'avpvh-members'); ?></p>
+            <?php submit_button(__('Opslaan', 'avpvh-members'), 'secondary'); ?>
         </form>
     <?php endif; ?>
 <?php endif; ?>

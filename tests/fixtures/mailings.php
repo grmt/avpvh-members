@@ -72,6 +72,7 @@ function checked($a, $b = true, $echo = true) { $out = $a == $b ? ' checked="che
 function disabled($a, $b = true, $echo = true) { $out = $a == $b ? ' disabled="disabled"' : ''; if ($echo) { echo $out; } return $out; }
 function selected($a, $b = true, $echo = true) { $out = (string) $a === (string) $b ? ' selected="selected"' : ''; if ($echo) { echo $out; } return $out; }
 function get_option($name, $default = false) { return $GLOBALS['test']['options'][$name] ?? $default; }
+function update_option($name, $value) { $GLOBALS['test']['options'][$name] = $value; return true; }
 function wp_nonce_field($action) { echo '<input type="hidden" name="_wpnonce" value="' . $action . '">'; }
 function check_admin_referer($action) { $GLOBALS['test']['nonces'][] = $action; return true; }
 function admin_url($path = '') { return 'https://club.example.test/wp-admin/' . $path; }

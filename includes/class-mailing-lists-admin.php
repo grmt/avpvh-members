@@ -16,6 +16,7 @@ class AVPVH_Mailing_Lists_Admin {
             'avpvh_mailing_list_unsource' => 'handle_list_unsource',
             'avpvh_mailing_list_exclude'  => 'handle_list_exclude',
             'avpvh_mailing_list_include'  => 'handle_list_include',
+            'avpvh_mailing_admin_senders' => 'handle_list_admin_senders',
         ] as $action => $method) {
             add_action('admin_post_' . $action, [self::class, $method]);
         }
@@ -61,6 +62,16 @@ class AVPVH_Mailing_Lists_Admin {
         }
         $saved = AVPVH_Mailing_Lists::save_list($clean, $id);
         AVPVH_Mailings_Admin::back(['view' => 'list', 'id' => $saved, 'list_saved' => '1']);
+    }
+
+    /** Administrators choose which sending addresses only they may use. */
+    public static function handle_list_admin_senders(): void {
+        check_admin_referer('avpvh_mailing_admin_senders');
+        if (!current_user_can('manage_options')) {
+            wp_die(esc_html__('Alleen beheerders wijzigen dit.', 'avpvh-members'), '', ['response' => 403]);
+        }
+        AVPVH_Mailing_Mail::save_admin_only_senders(array_map('strval', (array) wp_unslash($_POST['admin_only'] ?? [])));
+        AVPVH_Mailings_Admin::back(['view' => 'lists', 'admin_senders_saved' => '1']);
     }
 
     public static function handle_list_delete(): void {

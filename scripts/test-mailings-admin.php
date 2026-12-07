@@ -232,32 +232,43 @@ check('no mailings yet', str_contains(render_page([]), 'Nog geen mailings.'));
 check('no list to send to yet', str_contains(render_page(['view' => 'edit']), 'nog geen verzendlijst'));
 check('no lists yet', str_contains(render_page(['view' => 'lists']), 'Nog geen verzendlijsten.'));
 
-// --- Admin-only sending address (admin@) ------------------------------------------
+// --- Admin-only sending addresses (setting) -----------------------------------
 test_reset();
-$GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['info@avphilipsvanhorne.nl' => 'a', 'admin@avphilipsvanhorne.nl' => 'b']];
+$GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['info@example.org' => 'a', 'admin@example.org' => 'b']];
 as_manager();
 $admin_list = make_list('Admin', 'practical', ['bestuur'], ['bestuur'], [], []);
+check('setting: hidden from a non-administrator', !str_contains(render_page(['view' => 'lists']), 'Verzendadressen alleen voor beheerders'));
+check('setting: a non-administrator cannot save it', str_starts_with(post('handle_list_admin_senders', ['admin_only' => ['admin@example.org']]), 'die: Alleen beheerders')
+    && AVPVH_Mailing_Mail::admin_only_senders() === []);
+$GLOBALS['test']['wp_admin'] = true;
+$html = render_page(['view' => 'lists']);
+check('setting: an administrator sees a box per sending address', str_contains($html, 'Verzendadressen alleen voor beheerders')
+    && str_contains($html, 'name="admin_only[]" value="admin@example.org"') && str_contains($html, 'name="admin_only[]" value="info@example.org"'));
+check('setting: an administrator saves it', str_contains(post('handle_list_admin_senders', ['admin_only' => ['admin@example.org']]), 'admin_senders_saved=1')
+    && AVPVH_Mailing_Mail::admin_only_senders() === ['admin@example.org'] && in_array('avpvh_mailing_admin_senders', $GLOBALS['test']['nonces'], true));
 $GLOBALS['test']['wp_admin'] = false;
-check('lists form: admin@ not offered to a non-administrator', !str_contains(render_page(['view' => 'lists']), 'admin@avphilipsvanhorne.nl')
-    && !str_contains(render_page(['view' => 'edit']), 'admin@avphilipsvanhorne.nl'));
-check('a crafted list save with admin@ from a non-administrator is refused',
-    str_contains(post('handle_list_save', ['id' => $admin_list, 'name' => 'Werkgroep', 'from_email' => 'admin@avphilipsvanhorne.nl']), 'list_error=from_email')
+check('forms: an admin-only address is not offered to a non-administrator', !str_contains(render_page(['view' => 'lists']), 'value="admin@example.org"')
+    && !str_contains(render_page(['view' => 'edit']), 'value="admin@example.org"')
+    && str_contains(render_page(['view' => 'edit']), 'value="info@example.org"'));
+check('a crafted list save with an admin-only address from a non-administrator is refused',
+    str_contains(post('handle_list_save', ['id' => $admin_list, 'name' => 'Admin', 'from_email' => 'admin@example.org']), 'list_error=from_email')
     && AVPVH_Mailing_Lists::get_list($admin_list)->from_email === '');
 $draft = AVPVH_Mailings::save_draft(['subject' => 'Admin', 'body' => '<p>x</p>', 'list_ids' => [$admin_list]]);
-post('handle_save', ['id' => $draft, 'subject' => 'Admin', 'body' => '<p>x</p>', 'list_ids' => [$admin_list], 'from_email' => 'admin@avphilipsvanhorne.nl']);
-check('a crafted mailing save with admin@ from a non-administrator falls back to the default', AVPVH_Mailings::get_mailing($draft)->from_email === '');
+post('handle_save', ['id' => $draft, 'subject' => 'Admin', 'body' => '<p>x</p>', 'list_ids' => [$admin_list], 'from_email' => 'admin@example.org']);
+check('a crafted mailing save with an admin-only address from a non-administrator falls back to the default', AVPVH_Mailings::get_mailing($draft)->from_email === '');
 $GLOBALS['test']['wp_admin'] = true;
-check('lists form: admin@ offered to an administrator', str_contains(render_page(['view' => 'lists']), 'value="admin@avphilipsvanhorne.nl"')
-    && str_contains(render_page(['view' => 'edit']), 'value="admin@avphilipsvanhorne.nl"'));
-check('an administrator sets admin@ on a list', str_contains(post('handle_list_save', ['id' => $admin_list, 'name' => 'Werkgroep', 'from_email' => 'admin@avphilipsvanhorne.nl']), 'list_saved=1')
-    && AVPVH_Mailing_Lists::get_list($admin_list)->from_email === 'admin@avphilipsvanhorne.nl');
-post('handle_save', ['id' => $draft, 'subject' => 'Admin', 'body' => '<p>x</p>', 'list_ids' => [$admin_list], 'from_email' => 'admin@avphilipsvanhorne.nl']);
-check('an administrator sets admin@ on a mailing', AVPVH_Mailings::get_mailing($draft)->from_email === 'admin@avphilipsvanhorne.nl');
+check('forms: an admin-only address is offered to an administrator', str_contains(render_page(['view' => 'lists']), 'value="admin@example.org"')
+    && str_contains(render_page(['view' => 'edit']), 'value="admin@example.org"'));
+check('an administrator sets an admin-only address on a list', str_contains(post('handle_list_save', ['id' => $admin_list, 'name' => 'Admin', 'from_email' => 'admin@example.org']), 'list_saved=1')
+    && AVPVH_Mailing_Lists::get_list($admin_list)->from_email === 'admin@example.org');
+post('handle_save', ['id' => $draft, 'subject' => 'Admin', 'body' => '<p>x</p>', 'list_ids' => [$admin_list], 'from_email' => 'admin@example.org']);
+check('an administrator sets an admin-only address on a mailing', AVPVH_Mailings::get_mailing($draft)->from_email === 'admin@example.org');
 $GLOBALS['test']['wp_admin'] = false;
-check('a non-administrator editing that list keeps admin@ and sees it selected',
-    str_contains(render_page(['view' => 'list', 'id' => $admin_list]), 'value="admin@avphilipsvanhorne.nl"  selected')
-    && str_contains(post('handle_list_save', ['id' => $admin_list, 'name' => 'Werkgroep', 'from_email' => 'admin@avphilipsvanhorne.nl']), 'list_saved=1')
-    && AVPVH_Mailing_Lists::get_list($admin_list)->from_email === 'admin@avphilipsvanhorne.nl');
-post('handle_save', ['id' => $draft, 'subject' => 'Admin', 'body' => '<p>y</p>', 'list_ids' => [$admin_list], 'from_email' => 'admin@avphilipsvanhorne.nl']);
-check('a non-administrator editing that mailing keeps admin@', AVPVH_Mailings::get_mailing($draft)->from_email === 'admin@avphilipsvanhorne.nl');
+check('a non-administrator editing that list keeps the address and sees it selected',
+    str_contains(render_page(['view' => 'list', 'id' => $admin_list]), 'value="admin@example.org"  selected')
+    && str_contains(post('handle_list_save', ['id' => $admin_list, 'name' => 'Admin', 'from_email' => 'admin@example.org']), 'list_saved=1')
+    && AVPVH_Mailing_Lists::get_list($admin_list)->from_email === 'admin@example.org');
+post('handle_save', ['id' => $draft, 'subject' => 'Admin', 'body' => '<p>y</p>', 'list_ids' => [$admin_list], 'from_email' => 'admin@example.org']);
+check('a non-administrator editing that mailing keeps the address', AVPVH_Mailings::get_mailing($draft)->from_email === 'admin@example.org');
+
 finish_tests('Mailings admin');

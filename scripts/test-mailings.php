@@ -283,29 +283,6 @@ check('reply_to override without from_email avoids list officer address',
     AVPVH_Mailing_Mail::from_email([$list_obj], $reply_only) === 'info@avphilipsvanhorne.nl');
 check('reply_to override to a sendable address uses that address as from_email',
     AVPVH_Mailing_Mail::from_email([$list_obj], (object) ['from_email' => '', 'reply_to' => 'info@avphilipsvanhorne.nl']) === 'info@avphilipsvanhorne.nl');
-// --- Admin-only sending address ---------------------------------------------
-$GLOBALS['test']['options']['fluentmail-settings']['mappings']['Admin@avphilipsvanhorne.nl'] = 'c';
-$GLOBALS['test']['wp_admin'] = false;
-check('admin@ is not choosable for a non-administrator',
-    !in_array('admin@avphilipsvanhorne.nl', AVPVH_Mailing_Mail::choosable_sender_addresses(), true)
-    && in_array('admin@avphilipsvanhorne.nl', AVPVH_Mailing_Mail::sender_addresses(), true)
-    && in_array('info@avphilipsvanhorne.nl', AVPVH_Mailing_Mail::choosable_sender_addresses(), true));
-check('an already stored admin@ stays choosable for a non-administrator',
-    in_array('admin@avphilipsvanhorne.nl', AVPVH_Mailing_Mail::choosable_sender_addresses('Admin@avphilipsvanhorne.nl'), true));
-$crafted = ['subject' => 'x', 'body' => 'y', 'list_ids' => [$bestuur], 'from_email' => 'ADMIN@avphilipsvanhorne.nl'];
-check('clean_draft drops admin@ from a non-administrator', AVPVH_Mailings::clean_draft($crafted, [$bestuur])['from_email'] === '');
-check('clean_draft keeps admin@ a non-administrator did not change',
-    AVPVH_Mailings::clean_draft($crafted, [$bestuur], 'admin@avphilipsvanhorne.nl')['from_email'] === 'admin@avphilipsvanhorne.nl');
-check('a reply address of admin@ never makes admin@ the sender',
-    AVPVH_Mailing_Mail::from_email([$list_obj], (object) ['from_email' => '', 'reply_to' => 'admin@avphilipsvanhorne.nl']) === 'info@avphilipsvanhorne.nl'
-    && AVPVH_Mailing_Mail::from_email([(object) ['from_email' => '', 'reply_to' => 'admin@avphilipsvanhorne.nl']]) === '');
-$GLOBALS['test']['wp_admin'] = true;
-check('admin@ is choosable for an administrator', in_array('admin@avphilipsvanhorne.nl', AVPVH_Mailing_Mail::choosable_sender_addresses(), true));
-check('clean_draft keeps admin@ from an administrator', AVPVH_Mailings::clean_draft($crafted, [$bestuur])['from_email'] === 'admin@avphilipsvanhorne.nl');
-check('a chosen admin@ is the sender', AVPVH_Mailing_Mail::from_email([$list_obj], (object) ['from_email' => 'admin@avphilipsvanhorne.nl', 'reply_to' => '']) === 'admin@avphilipsvanhorne.nl');
-$GLOBALS['test']['wp_admin'] = false;
-unset($GLOBALS['test']['options']['fluentmail-settings']['mappings']['Admin@avphilipsvanhorne.nl']);
-
 check('per-mailing noreply override returns noreply address',
     AVPVH_Mailing_Mail::reply_to([$list_obj], (object) ['reply_to' => AVPVH_Mailing_Lists::NOREPLY]) === AVPVH_Mailing_Mail::NOREPLY_ADDRESS);
 
@@ -318,5 +295,35 @@ check('queued mailing sends with overridden sender/reply-to and sends copy to in
     && $recipient_mail['from'] === 'info@avphilipsvanhorne.nl'
     && in_array('Reply-To: anna@example.test', $recipient_mail['headers'], true)
     && $copy_tos === ['secretaris@example.test', 'info@avphilipsvanhorne.nl']);
+
+// --- Admin-only sending addresses (setting) -----------------------------------
+test_reset();
+$GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['info@example.org' => 'a', 'Admin@example.org' => 'b']];
+$admin_list = AVPVH_Mailing_Lists::get_list(make_list('Admin', 'practical', ['bestuur'], ['bestuur'], [], [['member', 1]], 1, 'info@example.org'));
+check('by default no address is admin-only', AVPVH_Mailing_Mail::admin_only_senders() === []
+    && AVPVH_Mailing_Mail::choosable_sender_addresses() === ['admin@example.org', 'info@example.org']);
+AVPVH_Mailing_Mail::save_admin_only_senders([' ADMIN@example.org ', 'geen-verbinding@example.org']);
+check('the setting keeps only addresses the site can send from, lower case',
+    $GLOBALS['test']['options'][AVPVH_Mailing_Mail::ADMIN_ONLY_OPTION] === ['admin@example.org'] && AVPVH_Mailing_Mail::admin_only_senders() === ['admin@example.org']);
+check('an admin-only address is not choosable for a non-administrator',
+    AVPVH_Mailing_Mail::choosable_sender_addresses() === ['info@example.org']
+    && in_array('admin@example.org', AVPVH_Mailing_Mail::sender_addresses(), true));
+check('an already stored admin-only address stays choosable for a non-administrator',
+    in_array('admin@example.org', AVPVH_Mailing_Mail::choosable_sender_addresses('Admin@example.org'), true));
+$crafted = ['subject' => 'x', 'body' => 'y', 'list_ids' => [$admin_list->id], 'from_email' => 'ADMIN@example.org'];
+check('clean_draft drops an admin-only address from a non-administrator', AVPVH_Mailings::clean_draft($crafted, [$admin_list->id])['from_email'] === '');
+check('clean_draft keeps an admin-only address a non-administrator did not change',
+    AVPVH_Mailings::clean_draft($crafted, [$admin_list->id], 'admin@example.org')['from_email'] === 'admin@example.org');
+check('a reply address never makes an admin-only address the sender',
+    AVPVH_Mailing_Mail::from_email([$admin_list], (object) ['from_email' => '', 'reply_to' => 'admin@example.org']) === ''
+    && AVPVH_Mailing_Mail::from_email([(object) ['from_email' => '', 'reply_to' => 'admin@example.org']]) === '');
+$GLOBALS['test']['wp_admin'] = true;
+check('an admin-only address is choosable for an administrator', in_array('admin@example.org', AVPVH_Mailing_Mail::choosable_sender_addresses(), true));
+check('clean_draft keeps an admin-only address from an administrator', AVPVH_Mailings::clean_draft($crafted, [$admin_list->id])['from_email'] === 'admin@example.org');
+check('a chosen admin-only address is the sender', AVPVH_Mailing_Mail::from_email([$admin_list], (object) ['from_email' => 'admin@example.org', 'reply_to' => '']) === 'admin@example.org');
+$GLOBALS['test']['wp_admin'] = false;
+$GLOBALS['test']['actions']['avpvh_mailing_admin_only_senders'] = [static fn(array $a): array => [...$a, 'Info@example.org']];
+check('the filter can add admin-only addresses', AVPVH_Mailing_Mail::admin_only_senders() === ['admin@example.org', 'info@example.org']);
+unset($GLOBALS['test']['actions']['avpvh_mailing_admin_only_senders']);
 
 finish_tests('Mailing');
