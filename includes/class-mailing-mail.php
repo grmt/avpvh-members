@@ -13,6 +13,8 @@ class AVPVH_Mailing_Mail {
     const DEFAULT_REPLY_TO = 'info@avphilipsvanhorne.nl';
     /** Reply address of a list that wants no replies. No mailbox: a reply bounces, and the mail says replies are not read. */
     const NOREPLY_ADDRESS = 'no-reply@avphilipsvanhorne.nl';
+    /** Sending addresses only administrators (manage_options) may choose. */
+    const ADMIN_ONLY_SENDERS = ['admin@avphilipsvanhorne.nl'];
 
     /**
      * Public HTTPS URL of the site icon (the troffel favicon on AV-PvH),
@@ -167,12 +169,38 @@ class AVPVH_Mailing_Mail {
         return array_values(array_unique($addresses));
     }
 
+    /** Whether only administrators may choose this sending address. */
+    public static function is_admin_only_sender(string $address): bool {
+        return in_array(strtolower(trim($address)), self::ADMIN_ONLY_SENDERS, true);
+    }
+
+    /**
+     * The sending addresses the current user may choose: all of
+     * sender_addresses() for an administrator, without the admin-only ones
+     * for anyone else. $keep (the address already stored) stays choosable,
+     * so editing a list or mailing an administrator set up keeps its sender.
+     *
+     * @return string[]
+     */
+    public static function choosable_sender_addresses(string $keep = ''): array {
+        $keep = strtolower(trim($keep));
+        if (current_user_can('manage_options')) {
+            return self::sender_addresses();
+        }
+        return array_values(array_filter(
+            self::sender_addresses(),
+            static fn(string $address): bool => !self::is_admin_only_sender($address) || $address === $keep
+        ));
+    }
+
     /**
      * The sending address: the mailing's own choice (if still sendable), else
      * if the mailing overrides reply_to we try that or fall back to info@/site
      * default rather than silently keeping a list's officer address; otherwise
      * the first list's own choice, else the first list's reply address if the
      * site can send from it; '' leaves FluentSMTP's default connection.
+     * An admin-only address is used only when chosen as sending address
+     * (which only an administrator can do), never via a reply address.
      *
      * @param list<object> $lists
      */
@@ -186,7 +214,7 @@ class AVPVH_Mailing_Mail {
             $override_reply = trim((string) ($mailing->reply_to ?? ''));
             if ($override_reply !== '') {
                 $reply_addr = strtolower(AVPVH_Mailing_Lists::real_email($override_reply));
-                if ($reply_addr !== '' && in_array($reply_addr, $sendable, true)) {
+                if ($reply_addr !== '' && in_array($reply_addr, $sendable, true) && !self::is_admin_only_sender($reply_addr)) {
                     return $reply_addr;
                 }
                 return in_array(self::DEFAULT_REPLY_TO, $sendable, true) ? self::DEFAULT_REPLY_TO : '';
@@ -200,7 +228,7 @@ class AVPVH_Mailing_Mail {
         }
         foreach ($lists as $list) {
             $reply = strtolower(self::reply_to([$list]));
-            if (in_array($reply, $sendable, true)) {
+            if (in_array($reply, $sendable, true) && !self::is_admin_only_sender($reply)) {
                 return $reply;
             }
         }

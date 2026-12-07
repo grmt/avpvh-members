@@ -35,6 +35,8 @@ function test_reset(): void {
         'display_name' => 'Anna Voorbeeld',
         'member'      => (object) ['id' => 1, 'email' => 'anna@example.test'],
         'options'     => [],
+        'wp_admin'    => false,
+        'activities'  => [],
     ];
     $GLOBALS['wpdb'] = new Test_Mailings_Wpdb();
     $_GET = [];
@@ -99,6 +101,7 @@ function apply_filters($hook, $value, ...$args) {
 }
 function add_filter($hook, $callback, $priority = 10, $args = 1) { add_action($hook, $callback, $priority, $args); }
 function remove_filter($hook, $callback, $priority = 10) { remove_action($hook, $callback); }
+function current_user_can($cap) { return $cap === 'manage_options' && $GLOBALS['test']['wp_admin']; }
 function wp_get_current_user() { return (object) ['user_email' => $GLOBALS['test']['user_email'], 'display_name' => $GLOBALS['test']['display_name']]; }
 function avpvh_get_member_by_wp_user($id) { return $GLOBALS['test']['member']; }
 function add_action($hook, $callback, $priority = 10, $args = 1) { $GLOBALS['test']['actions'][$hook][] = $callback; }

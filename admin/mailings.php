@@ -115,7 +115,7 @@ $list_names = static function (object $mailing): string {
                     </td>
                 </tr>
                 <?php
-                $sender_addresses = AVPVH_Mailing_Mail::sender_addresses();
+                $sender_addresses = AVPVH_Mailing_Mail::choosable_sender_addresses((string) ($mailing->from_email ?? ''));
                 $own_email = AVPVH_Mailings_Admin::test_address();
                 $current_user_obj = wp_get_current_user();
                 $own_name = $current_user_obj && !empty($current_user_obj->display_name) ? (string) $current_user_obj->display_name : '';

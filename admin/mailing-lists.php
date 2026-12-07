@@ -49,7 +49,7 @@ $sender_rows = static function (object $list): void {
     <tr><th scope="row"><label for="avpvh-from-email-<?php echo (int) $list->id; ?>"><?php esc_html_e('Verzendadres', 'avpvh-members'); ?></label></th><td>
         <select id="avpvh-from-email-<?php echo (int) $list->id; ?>" name="from_email">
             <option value=""><?php esc_html_e('automatisch: het antwoordadres als de site daarvandaan kan versturen, anders het standaardadres', 'avpvh-members'); ?></option>
-            <?php foreach (AVPVH_Mailing_Mail::sender_addresses() as $address) : ?>
+            <?php foreach (AVPVH_Mailing_Mail::choosable_sender_addresses((string) ($list->from_email ?? '')) as $address) : ?>
                 <option value="<?php echo esc_attr($address); ?>" <?php selected(strtolower((string) ($list->from_email ?? '')), $address); ?>><?php echo esc_html($address); ?></option>
             <?php endforeach; ?>
         </select>

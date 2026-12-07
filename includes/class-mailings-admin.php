@@ -107,9 +107,7 @@ class AVPVH_Mailings_Admin {
             wp_die(esc_html__('Geen toegang.', 'avpvh-members'), '', ['response' => 403]);
         }
         $id = absint(wp_unslash($_POST['id'] ?? 0));
-        if ($id) {
-            self::require_mailing($id);
-        }
+        $existing = $id ? self::require_mailing($id) : null;
         $data = wp_unslash($_POST);
         $upload = $_FILES['html_file'] ?? []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- name only compared, path checked by is_uploaded_file(), content cleaned by html_from_upload()
         $name = strtolower((string) ($upload['name'] ?? ''));
@@ -122,7 +120,7 @@ class AVPVH_Mailings_Admin {
             $data['body'] = AVPVH_Mailings::html_from_upload((string) file_get_contents((string) $upload['tmp_name'])); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- an uploaded temp file
             // @codeCoverageIgnoreEnd
         }
-        $saved = AVPVH_Mailings::save_draft(AVPVH_Mailings::clean_draft($data, self::sendable_list_ids()), $id);
+        $saved = AVPVH_Mailings::save_draft(AVPVH_Mailings::clean_draft($data, self::sendable_list_ids(), (string) ($existing->from_email ?? '')), $id);
         if (!$saved) {
             self::back(['view' => 'mailing', 'id' => $id, 'mailing_error' => 'state']);
         }
