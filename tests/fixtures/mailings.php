@@ -35,6 +35,8 @@ function test_reset(): void {
         'display_name' => 'Anna Voorbeeld',
         'member'      => (object) ['id' => 1, 'email' => 'anna@example.test'],
         'options'     => [],
+        'wp_admin'    => false,
+        'activities'  => [],
     ];
     $GLOBALS['wpdb'] = new Test_Mailings_Wpdb();
     $_GET = [];
@@ -70,11 +72,14 @@ function checked($a, $b = true, $echo = true) { $out = $a == $b ? ' checked="che
 function disabled($a, $b = true, $echo = true) { $out = $a == $b ? ' disabled="disabled"' : ''; if ($echo) { echo $out; } return $out; }
 function selected($a, $b = true, $echo = true) { $out = (string) $a === (string) $b ? ' selected="selected"' : ''; if ($echo) { echo $out; } return $out; }
 function get_option($name, $default = false) { return $GLOBALS['test']['options'][$name] ?? $default; }
+function update_option($name, $value) { $GLOBALS['test']['options'][$name] = $value; return true; }
 function wp_nonce_field($action) { echo '<input type="hidden" name="_wpnonce" value="' . $action . '">'; }
 function check_admin_referer($action) { $GLOBALS['test']['nonces'][] = $action; return true; }
 function admin_url($path = '') { return 'https://club.example.test/wp-admin/' . $path; }
 function wp_nonce_url($url, $action = -1) { return $url . '&_wpnonce=' . $action; }
 function _x($text, $context, $domain = null) { return $text; }
+function esc_url_raw($url, $protocols = null) { return filter_var($url, FILTER_SANITIZE_URL); }
+function get_bloginfo($show = '') { return $show === 'name' ? 'Voorbeeldvereniging' : ''; }
 function home_url($path = '/') { return 'https://club.example.test' . $path; }
 function date_i18n($format, $timestamp) { return gmdate($format, (int) $timestamp); }
 function add_query_arg($args, $url, $extra = null) {
@@ -99,6 +104,7 @@ function apply_filters($hook, $value, ...$args) {
 }
 function add_filter($hook, $callback, $priority = 10, $args = 1) { add_action($hook, $callback, $priority, $args); }
 function remove_filter($hook, $callback, $priority = 10) { remove_action($hook, $callback); }
+function current_user_can($cap) { return $cap === 'manage_options' && $GLOBALS['test']['wp_admin']; }
 function wp_get_current_user() { return (object) ['user_email' => $GLOBALS['test']['user_email'], 'display_name' => $GLOBALS['test']['display_name']]; }
 function avpvh_get_member_by_wp_user($id) { return $GLOBALS['test']['member']; }
 function add_action($hook, $callback, $priority = 10, $args = 1) { $GLOBALS['test']['actions'][$hook][] = $callback; }
@@ -220,6 +226,12 @@ class AVPVH_Roles {
     public static function current_user_can_access_page(string $page): bool { return $page === 'mailing_lists' && $GLOBALS['test']['manager']; }
     public static function user_filelist_groups(array $groups, int $user_id): array { return $GLOBALS['test']['groups']; }
     public static function can_manage_activities(): bool { return $GLOBALS['test']['manager'] || in_array('secretaris', $GLOBALS['test']['groups'], true); }
+    const IT_ROLE = 'it_beheerder';
+    const PAGE_PERMISSION_ROLES = ['bestuur', 'voorzitter', 'secretaris', 'penningmeester', self::IT_ROLE];
+    public static function get_role_label(string $role): string { return ucfirst($role); }
+    public static function current_user_has_role(string $role): bool { return in_array($role, $GLOBALS['test']['groups'], true); }
+    public static function current_user_is_it_admin(): bool { return in_array('it-beheer', $GLOBALS['test']['groups'], true); }
+    public static function role_email(string $slug, bool $fallback = true): string { return AVPVH_Role_Emails::email($slug, $fallback); }
 }
 
 class AVPVH_Nav_Auth {
@@ -393,6 +405,8 @@ final class Test_Mailings_Wpdb {
     }
 }
 
+require_once AVPVH_PLUGIN_DIR . 'includes/class-site-settings.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-role-emails.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-mailing-lists.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-mailing-list-sources.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-mailing-list-rights.php';

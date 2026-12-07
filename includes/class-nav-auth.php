@@ -3,7 +3,6 @@ defined('ABSPATH') || exit;
 
 class AVPVH_Nav_Auth {
 
-    const AUTHELIA_URL = 'https://auth.avphilipsvanhorne.nl';
     const AUTHELIA_SESSION_COOKIE = 'avpvh_session';
     // Short-lived, read once by nav-auth.js to show "Uitgelogd als ...".
     const SIGNED_OUT_COOKIE = 'avpvh_signed_out';
@@ -35,11 +34,19 @@ class AVPVH_Nav_Auth {
         add_filter('allowed_redirect_hosts', [$this, 'allow_authelia_host']);
     }
 
+    /** Authelia's base URL (AVPVH_Site_Settings), without a trailing slash; '' when the site has no SSO. */
+    public static function authelia_url(): string {
+        return AVPVH_Site_Settings::authelia_url();
+    }
+
     // Lets wp_safe_redirect() send the user on to Authelia's own logout
     // endpoint instead of treating it as an unsafe external target —
-    // self::AUTHELIA_URL is a fixed constant, never user input.
+    // the address is an administrator's setting, never request input.
     public function allow_authelia_host(array $hosts): array {
-        $hosts[] = wp_parse_url(self::AUTHELIA_URL, PHP_URL_HOST);
+        $host = wp_parse_url(self::authelia_url(), PHP_URL_HOST);
+        if (is_string($host) && $host !== '') {
+            $hosts[] = $host;
+        }
         return $hosts;
     }
 
@@ -240,12 +247,12 @@ class AVPVH_Nav_Auth {
 
     /**
      * Common parent cookie domain shared between WordPress and Authelia
-     * (e.g. ".avphilipsvanhorne.nl"), or '' when the hosts share no parent
+     * (e.g. ".example.org"), or '' when the hosts share no parent
      * domain of at least two labels (such as localhost dev environments).
      */
     public static function shared_cookie_domain(?string $site_host = null, ?string $authelia_host = null): string {
         $a = strtolower(rtrim((string) ($site_host ?? wp_parse_url(home_url('/'), PHP_URL_HOST) ?? ''), '.'));
-        $b = strtolower(rtrim((string) ($authelia_host ?? wp_parse_url(self::AUTHELIA_URL, PHP_URL_HOST) ?? ''), '.'));
+        $b = strtolower(rtrim((string) ($authelia_host ?? wp_parse_url(self::authelia_url(), PHP_URL_HOST) ?? ''), '.'));
         if ($a === '' || $b === '' || filter_var($a, FILTER_VALIDATE_IP) || filter_var($b, FILTER_VALIDATE_IP)) {
             return '';
         }
@@ -407,10 +414,10 @@ class AVPVH_Nav_Auth {
     /** E-mail of the member the current Authelia browser session belongs to, or ''. */
     public static function authelia_session_identity_email(): string {
         $session = self::authelia_session_cookie();
-        if ($session === '') {
+        if ($session === '' || self::authelia_url() === '') {
             return '';
         }
-        $response = wp_remote_get(self::AUTHELIA_URL . '/api/state', [
+        $response = wp_remote_get(self::authelia_url() . '/api/state', [
             'timeout'     => 5,
             'redirection' => 0,
             'headers'     => [
@@ -445,8 +452,12 @@ class AVPVH_Nav_Auth {
         return !empty($_COOKIE[self::AUTHELIA_SESSION_COOKIE]);
     }
 
+    /** Authelia's logout, then on to $redirect_url; without SSO straight to $redirect_url. */
     public static function authelia_logout_url(string $redirect_url): string {
-        return add_query_arg('rd', rawurlencode($redirect_url), self::AUTHELIA_URL . '/logout');
+        if (self::authelia_url() === '') {
+            return $redirect_url;
+        }
+        return add_query_arg('rd', rawurlencode($redirect_url), self::authelia_url() . '/logout');
     }
 
     /**
@@ -456,11 +467,11 @@ class AVPVH_Nav_Auth {
      */
     public static function invalidate_authelia_session(): bool {
         $session = self::authelia_session_cookie();
-        if ($session === '') {
+        if ($session === '' || self::authelia_url() === '') {
             return false;
         }
 
-        $response = wp_remote_post(self::AUTHELIA_URL . '/api/logout', [
+        $response = wp_remote_post(self::authelia_url() . '/api/logout', [
             'timeout'     => 5,
             'redirection' => 0,
             'headers'     => [

@@ -63,7 +63,7 @@ $GLOBALS['test']['mails'] = [];
 $result = AVPVH_Filelist_Send::send(null, 'list:' . $board, $mail);
 $mailing = AVPVH_Mailings::get_mailings()[0];
 check('to a mailing list: its people, through the list', $result === 2 && $mailing->list_ids === [$board] && $mailing->group_names === [] && $mailing->reply_to === '');
-check('to a mailing list: the list\'s reply address and footer', in_array('Reply-To: info@avphilipsvanhorne.nl', $GLOBALS['test']['mails'][0]['headers'], true)
+check('to a mailing list: the list\'s reply address and footer', in_array('Reply-To: info@club.example.test', $GLOBALS['test']['mails'][0]['headers'], true)
     && str_contains($GLOBALS['test']['mails'][0]['body'], 'op de verzendlijst “Bestuursleden” staat'));
 check('a list the user may not send to is refused', is_wp_error(AVPVH_Filelist_Send::send(null, 'list:' . $news, $mail)));
 

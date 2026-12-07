@@ -46,6 +46,7 @@ class AVPVH_Admin {
         add_action('admin_post_avpvh_address_close_older', [$this, 'handle_address_close_older']);
         add_action('admin_post_avpvh_address_merge_same_place', [$this, 'handle_address_merge_same_place']);
         add_action('admin_post_avpvh_delete_visitor',     [$this, 'handle_delete_visitor']);
+        add_action('admin_post_avpvh_save_role_emails',   [$this, 'handle_save_role_emails']);
         add_action('admin_post_avpvh_save_page_permissions', [$this, 'handle_save_page_permissions']);
         add_action('admin_enqueue_scripts',               [$this, 'enqueue_admin_assets']);
     }
@@ -276,6 +277,16 @@ class AVPVH_Admin {
         require_once AVPVH_PLUGIN_DIR . 'admin/page-permissions.php';
     }
 
+    public function handle_save_role_emails(): void {
+        check_admin_referer('avpvh_save_role_emails');
+        if (!current_user_can('manage_options')) {
+            wp_die(esc_html__('Geen toegang.', 'avpvh-members'), '', ['response' => 403]);
+        }
+        AVPVH_Role_Emails::save(wp_unslash($_POST));
+        wp_safe_redirect(add_query_arg(['page' => 'avpvh-roles', 'role_emails_ok' => '1'], admin_url('admin.php')));
+        exit; // @codeCoverageIgnore
+    }
+
     public function handle_save_page_permissions(): void {
         if (!AVPVH_Roles::can_manage_page_permissions()) {
             wp_die(esc_html__('Geen toegang.', 'avpvh-members'), '', ['response' => 403]);
@@ -390,6 +401,7 @@ class AVPVH_Admin {
                 <?php wp_nonce_field('avpvh_save_settings'); ?>
                 <input type="hidden" name="action" value="avpvh_save_settings">
                 <table class="form-table">
+                    <?php AVPVH_Site_Settings::render_rows(); ?>
                     <tr><th colspan="2"><h2 style="margin:0">Google OAuth</h2></th></tr>
                     <tr>
                         <th><label for="oauth_google_client_id"><?php esc_html_e('Client ID', 'avpvh-members'); ?></label></th>
@@ -517,6 +529,7 @@ class AVPVH_Admin {
         if (!current_user_can('manage_options')) {
             wp_die(esc_html__('Geen toegang.', 'avpvh-members'), 403);
         }
+        AVPVH_Site_Settings::save(wp_unslash($_POST));
         update_option('avpvh_oauth_google_client_id',         sanitize_text_field(wp_unslash($_POST['oauth_google_client_id'] ?? '')));
         update_option('avpvh_oauth_microsoft_client_id',      sanitize_text_field(wp_unslash($_POST['oauth_microsoft_client_id'] ?? '')));
         // The secrets aren't shown on the page (so not in its HTML either):

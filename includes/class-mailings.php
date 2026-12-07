@@ -64,16 +64,18 @@ class AVPVH_Mailings {
     }
 
     /**
-     * Cleans a posted draft. Only lists the user may send to are kept.
+     * Cleans a posted draft. Only lists the user may send to are kept, and
+     * only a sending address the user may choose (an admin-only one only for
+     * an administrator, or when $keep_from_email already holds it).
      *
      * @param int[] $sendable_list_ids
      * @return array{subject: string, body: string, list_ids: int[], from_name: string, from_email: string, reply_to: string, cc_info: int}
      */
-    public static function clean_draft(array $data, array $sendable_list_ids): array {
+    public static function clean_draft(array $data, array $sendable_list_ids, string $keep_from_email = ''): array {
         $list_ids = array_values(array_intersect($sendable_list_ids, array_map('intval', (array) ($data['list_ids'] ?? []))));
         $from_name = str_replace(["\r", "\n", '<', '>', '"'], '', sanitize_text_field((string) ($data['from_name'] ?? '')));
         $from_email_raw = strtolower(trim((string) ($data['from_email'] ?? '')));
-        $from_email = ($from_email_raw !== '' && in_array($from_email_raw, AVPVH_Mailing_Mail::sender_addresses(), true)) ? $from_email_raw : '';
+        $from_email = ($from_email_raw !== '' && in_array($from_email_raw, AVPVH_Mailing_Mail::choosable_sender_addresses($keep_from_email), true)) ? $from_email_raw : '';
         $reply_raw = trim((string) ($data['reply_to'] ?? ''));
         $reply_to = $reply_raw === AVPVH_Mailing_Lists::NOREPLY ? AVPVH_Mailing_Lists::NOREPLY : AVPVH_Mailing_Lists::real_email($reply_raw);
         return [

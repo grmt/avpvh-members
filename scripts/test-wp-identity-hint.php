@@ -33,7 +33,8 @@ $GLOBALS['test_logged_in'] = false;
 $GLOBALS['test_current_user_id'] = 0;
 $GLOBALS['test_ajax'] = false;
 $GLOBALS['test_cron'] = false;
-$GLOBALS['test_home'] = 'https://www.avphilipsvanhorne.nl';
+$GLOBALS['test_home'] = 'https://www.example.org';
+$GLOBALS['authelia_url'] = 'https://auth.example.org';
 $GLOBALS['test_members'] = [];
 $GLOBALS['test_users'] = [];
 $GLOBALS['test_logout_called'] = false;
@@ -76,6 +77,13 @@ function wp_remote_post(string $url, array $args = []): array { return ['code' =
 function is_wp_error(mixed $value): bool { return false; }
 function wp_remote_retrieve_response_code(array $response): int { return $response['code']; }
 
+if (!function_exists('get_option')) {
+    function get_option($name, $default = false) { return $name === 'avpvh_authelia_url' ? $GLOBALS['authelia_url'] : $default; }
+}
+if (!function_exists('apply_filters')) {
+    function apply_filters($hook, $value, ...$args) { return $value; }
+}
+require_once dirname(__DIR__) . '/includes/class-site-settings.php';
 require_once dirname(__DIR__) . '/includes/class-nav-auth.php';
 
 function check(string $label, bool $ok): void {
@@ -86,14 +94,14 @@ function check(string $label, bool $ok): void {
 }
 
 // 1. Shared cookie domain calculation
-check('www + auth share .avphilipsvanhorne.nl',
-    AVPVH_Nav_Auth::shared_cookie_domain('www.avphilipsvanhorne.nl', 'auth.avphilipsvanhorne.nl') === '.avphilipsvanhorne.nl');
-check('apex + auth share .avphilipsvanhorne.nl',
-    AVPVH_Nav_Auth::shared_cookie_domain('avphilipsvanhorne.nl', 'auth.avphilipsvanhorne.nl') === '.avphilipsvanhorne.nl');
+check('www + auth share .example.org',
+    AVPVH_Nav_Auth::shared_cookie_domain('www.example.org', 'auth.example.org') === '.example.org');
+check('apex + auth share .example.org',
+    AVPVH_Nav_Auth::shared_cookie_domain('example.org', 'auth.example.org') === '.example.org');
 check('unrelated .nl domains never share bare TLD',
-    AVPVH_Nav_Auth::shared_cookie_domain('example.nl', 'auth.avphilipsvanhorne.nl') === '');
+    AVPVH_Nav_Auth::shared_cookie_domain('example.nl', 'auth.example.org') === '');
 check('localhost returns empty domain',
-    AVPVH_Nav_Auth::shared_cookie_domain('localhost', 'auth.avphilipsvanhorne.nl') === '');
+    AVPVH_Nav_Auth::shared_cookie_domain('localhost', 'auth.example.org') === '');
 check('IP host returns empty domain',
     AVPVH_Nav_Auth::shared_cookie_domain('127.0.0.1', '127.0.0.1') === '');
 
@@ -164,23 +172,23 @@ $GLOBALS['test_logged_in'] = false;
 
 // 4. Safe post-logout redirect validation
 check('empty redirect_to falls back to home',
-    AVPVH_Nav_Auth::safe_logout_redirect('') === 'https://www.avphilipsvanhorne.nl/');
+    AVPVH_Nav_Auth::safe_logout_redirect('') === 'https://www.example.org/');
 check('malformed redirect_to falls back to home',
-    AVPVH_Nav_Auth::safe_logout_redirect('http://:invalid') === 'https://www.avphilipsvanhorne.nl/');
+    AVPVH_Nav_Auth::safe_logout_redirect('http://:invalid') === 'https://www.example.org/');
 check('same-site redirect_to allowed',
-    AVPVH_Nav_Auth::safe_logout_redirect('https://www.avphilipsvanhorne.nl/wp-admin/about.php')
-        === 'https://www.avphilipsvanhorne.nl/wp-admin/about.php');
+    AVPVH_Nav_Auth::safe_logout_redirect('https://www.example.org/wp-admin/about.php')
+        === 'https://www.example.org/wp-admin/about.php');
 check('off-site redirect_to rejected',
-    AVPVH_Nav_Auth::safe_logout_redirect('https://evil.example/phish') === 'https://www.avphilipsvanhorne.nl/');
+    AVPVH_Nav_Auth::safe_logout_redirect('https://evil.example/phish') === 'https://www.example.org/');
 check('javascript redirect_to rejected',
-    AVPVH_Nav_Auth::safe_logout_redirect('javascript:alert(1)') === 'https://www.avphilipsvanhorne.nl/');
+    AVPVH_Nav_Auth::safe_logout_redirect('javascript:alert(1)') === 'https://www.example.org/');
 
 // 5. handle_logout with redirect_to
 // 5a. Logged out with stale cookie -> clears cookie and redirects to target
 $_COOKIE[AVPVH_Nav_Auth::WP_IDENTITY_COOKIE] = 'stale@example.invalid';
 $_GET = [
     AVPVH_Nav_Auth::LOGOUT_ACTION => 'confirm',
-    'redirect_to' => 'https://www.avphilipsvanhorne.nl/wp-admin/about.php',
+    'redirect_to' => 'https://www.example.org/wp-admin/about.php',
 ];
 $GLOBALS['test_logged_in'] = false;
 try {
@@ -188,7 +196,7 @@ try {
     check('logged-out logout redirected', false);
 } catch (Test_Redirect $r) {
     check('logged-out logout clears stale cookie', !isset($_COOKIE[AVPVH_Nav_Auth::WP_IDENTITY_COOKIE]));
-    check('logged-out logout redirects to safe target', $r->url === 'https://www.avphilipsvanhorne.nl/wp-admin/about.php');
+    check('logged-out logout redirects to safe target', $r->url === 'https://www.example.org/wp-admin/about.php');
 }
 
 // 5b. Logged in with confirm (invalid nonce) -> confirmation button preserves redirect_to
@@ -199,7 +207,7 @@ try {
     check('confirm logout prompted', false);
 } catch (Test_Die $d) {
     check('confirm dialog preserves redirect_to in nonce link',
-        str_contains($d->html, 'valid-nonce-avpvh_logout') && str_contains($d->html, rawurlencode('https://www.avphilipsvanhorne.nl/wp-admin/about.php')));
+        str_contains($d->html, 'valid-nonce-avpvh_logout') && str_contains($d->html, rawurlencode('https://www.example.org/wp-admin/about.php')));
 }
 
 // 5c. Logged in with valid nonce -> logs out, clears cookie, redirects through Authelia logout to target
@@ -212,27 +220,41 @@ try {
     check('confirmed logout called wp_logout', $GLOBALS['test_logout_called']);
     check('confirmed logout cleared hint cookie', !isset($_COOKIE[AVPVH_Nav_Auth::WP_IDENTITY_COOKIE]));
     check('confirmed logout redirects via Authelia logout to target',
-        str_contains($r->url, 'https://auth.avphilipsvanhorne.nl/logout?')
-        && str_contains($r->url, rawurlencode(rawurlencode('https://www.avphilipsvanhorne.nl/wp-admin/about.php'))));
+        str_contains($r->url, 'https://auth.example.org/logout?')
+        && str_contains($r->url, rawurlencode(rawurlencode('https://www.example.org/wp-admin/about.php'))));
 }
 
 // 6. safe_logout_redirect delegates to AVPVH_Access when loaded
 if (!class_exists('AVPVH_Access', false)) {
     class AVPVH_Access {
         public static function safe_same_site_redirect(string $url): string {
-            return 'https://www.avphilipsvanhorne.nl/delegated';
+            return 'https://www.example.org/delegated';
         }
     }
 }
 check('safe_logout_redirect delegates to AVPVH_Access when available',
-    AVPVH_Nav_Auth::safe_logout_redirect('https://www.avphilipsvanhorne.nl/anything')
-        === 'https://www.avphilipsvanhorne.nl/delegated');
+    AVPVH_Nav_Auth::safe_logout_redirect('https://www.example.org/anything')
+        === 'https://www.example.org/delegated');
 
 // 7. has_authelia_session_cookie reflects presence of the Authelia session cookie
 unset($_COOKIE[AVPVH_Nav_Auth::AUTHELIA_SESSION_COOKIE]);
 check('has_authelia_session_cookie is false without cookie', !AVPVH_Nav_Auth::has_authelia_session_cookie());
 $_COOKIE[AVPVH_Nav_Auth::AUTHELIA_SESSION_COOKIE] = 'fixture-session';
 check('has_authelia_session_cookie is true with cookie', AVPVH_Nav_Auth::has_authelia_session_cookie());
+unset($_COOKIE[AVPVH_Nav_Auth::AUTHELIA_SESSION_COOKIE]);
+
+// --- Authelia address is a setting; empty means no SSO ---------------------------
+$nav = new AVPVH_Nav_Auth();
+check('the Authelia host is an allowed redirect host', $nav->allow_authelia_host(['www.example.org']) === ['www.example.org', 'auth.example.org']);
+$_COOKIE[AVPVH_Nav_Auth::AUTHELIA_SESSION_COOKIE] = 'fixture-session';
+check('session identity: asks Authelia, nothing on a refusal', AVPVH_Nav_Auth::authelia_session_identity_email() === '');
+check('invalidate: posts to Authelia', AVPVH_Nav_Auth::invalidate_authelia_session() === true);
+$GLOBALS['authelia_url'] = '';
+check('without SSO: no extra redirect host', $nav->allow_authelia_host(['www.example.org']) === ['www.example.org']);
+check('without SSO: logout goes straight to the target', AVPVH_Nav_Auth::authelia_logout_url('https://www.example.org/') === 'https://www.example.org/');
+check('without SSO: no session lookup and nothing to invalidate', AVPVH_Nav_Auth::authelia_session_identity_email() === '' && AVPVH_Nav_Auth::invalidate_authelia_session() === false);
+check('without SSO: no shared cookie domain', AVPVH_Nav_Auth::shared_cookie_domain('www.example.org') === '');
+$GLOBALS['authelia_url'] = 'https://auth.example.org';
 unset($_COOKIE[AVPVH_Nav_Auth::AUTHELIA_SESSION_COOKIE]);
 
 echo "WP identity hint tests: OK\n";

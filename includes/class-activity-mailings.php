@@ -13,8 +13,6 @@ defined('ABSPATH') || exit; // @codeCoverageIgnore
  */
 class AVPVH_Activity_Mailings {
 
-    const DEFAULT_REPLY_TO = 'secretaris@avphilipsvanhorne.nl';
-
     public static function init(): void {
         add_action('avpvh_activity_deleted', [self::class, 'cleanup_deleted_activity']);
     }
@@ -53,7 +51,7 @@ class AVPVH_Activity_Mailings {
             'sender_groups' => ['secretaris', 'bestuur'],
             'statuses'      => [],
             'from_name'     => '',
-            'reply_to'      => self::DEFAULT_REPLY_TO,
+            'reply_to'      => AVPVH_Roles::role_email('secretaris'),
             'from_email'    => '',
             'group_copy'    => 1,
         ]);
@@ -86,7 +84,7 @@ class AVPVH_Activity_Mailings {
             'sender_groups' => ['secretaris', 'bestuur'],
             'statuses'      => ['active'],
             'from_name'     => '',
-            'reply_to'      => self::DEFAULT_REPLY_TO,
+            'reply_to'      => AVPVH_Roles::role_email('secretaris'),
             'from_email'    => '',
             'group_copy'    => 1,
         ]);

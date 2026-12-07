@@ -115,7 +115,7 @@ $list_names = static function (object $mailing): string {
                     </td>
                 </tr>
                 <?php
-                $sender_addresses = AVPVH_Mailing_Mail::sender_addresses();
+                $sender_addresses = AVPVH_Mailing_Mail::choosable_sender_addresses((string) ($mailing->from_email ?? ''));
                 $own_email = AVPVH_Mailings_Admin::test_address();
                 $current_user_obj = wp_get_current_user();
                 $own_name = $current_user_obj && !empty($current_user_obj->display_name) ? (string) $current_user_obj->display_name : '';
@@ -173,7 +173,7 @@ $list_names = static function (object $mailing): string {
                             <input type="checkbox" name="cc_info" value="1" <?php checked(!empty($mailing->cc_info)); ?>>
                             <?php
                             /* translators: %s: default association info e-mail address */
-                            printf(esc_html__('Stuur ook een kopie naar %s', 'avpvh-members'), esc_html(AVPVH_Mailing_Mail::DEFAULT_REPLY_TO));
+                            printf(esc_html__('Stuur ook een kopie naar %s', 'avpvh-members'), esc_html(AVPVH_Mailing_Mail::default_reply_to()));
                             ?>
                         </label>
                         <p class="description"><?php esc_html_e('Als dat adres al een groepskopie krijgt, wordt de kopie niet dubbel gestuurd.', 'avpvh-members'); ?></p>

@@ -48,6 +48,8 @@ if (AVPVH_Tenant_Config::current()) {
     return;
 }
 
+require_once AVPVH_PLUGIN_DIR . 'includes/class-site-settings.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-role-emails.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-db.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-fees.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-avpvh-name-matcher.php';

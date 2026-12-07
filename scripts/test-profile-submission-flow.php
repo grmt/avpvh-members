@@ -58,7 +58,8 @@ class AVPVH_I18n {
     public static function get_supported_locales(): array { return ['nl_NL' => 'Nederlands', 'en_GB' => 'English']; }
     public static function remember_locale(string $locale): void { $GLOBALS['remembered_locale'] = $locale; }
 }
-class AVPVH_Nav_Auth { const AUTHELIA_URL = 'https://auth.example.invalid'; }
+class AVPVH_Nav_Auth { const AUTHELIA_URL = 'https://auth.example.invalid'; public static function authelia_url(): string { return $GLOBALS['authelia_url'] ?? self::AUTHELIA_URL; } }
+function wp_lostpassword_url(): string { return 'https://example.invalid/wp-login.php?action=lostpassword'; }
 class AVPVH_Directory {
     public static function update_user(string $uid, array $fields): true|WP_Error {
         $GLOBALS['directory_writes'][] = compact('uid', 'fields');
@@ -240,6 +241,14 @@ try {
     $exit = profile_action([$form, 'handle_request_identity']);
     check('extended household can request verification without adding an identity', count($GLOBALS['mail']) === 1 && $GLOBALS['mail'][0]['to'] === 'lid50@example.invalid' && str_contains($GLOBALS['mail'][0]['body'], '/reset-password/step1?username=') && str_contains($exit->payload, 'identity_requested=1'));
     check('verification request records who should be notified', $GLOBALS['transients']['avpvh_identity_request_50'] === 101);
+    $GLOBALS['authelia_url'] = '';
+    unset($GLOBALS['transients']);
+    $GLOBALS['mail'] = [];
+    $_POST = ['member_id' => 50];
+    profile_action([$form, 'handle_request_identity']);
+    check('without SSO the verification mail links to the WordPress lost-password page', count($GLOBALS['mail']) === 1
+        && str_contains($GLOBALS['mail'][0]['body'], 'wp-login.php?action=lostpassword') && str_contains($GLOBALS['mail'][0]['body'], 'user_login=lid50') && !str_contains($GLOBALS['mail'][0]['body'], 'reset-password'));
+    unset($GLOBALS['authelia_url']);
     AVPVH_Member_Profile_Form::notify_identity_change($GLOBALS['members'][50], $GLOBALS['members'][50], 'toegevoegd', 'email', 'new@example.invalid', $GLOBALS['users'][141]);
     check('completing verification consumes the request and notifies its requester', !isset($GLOBALS['transients']['avpvh_identity_request_50']) && count($GLOBALS['mail']) === 3 && $GLOBALS['mail'][2]['to'] === 'lid10@example.invalid');
     reset_profile();

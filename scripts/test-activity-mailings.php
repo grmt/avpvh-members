@@ -28,7 +28,7 @@ make_list('Nieuwsbrief', 'newsletter', ['bestuur'], ['secretaris'], ['active'], 
 $inv_id = AVPVH_Activity_Mailings::ensure_invitation_list();
 $inv_list = AVPVH_Mailing_Lists::get_list($inv_id);
 check('ensure_invitation_list creates practical Alle leden list', $inv_list !== null && $inv_list->name === 'Alle leden'
-    && $inv_list->kind === 'practical' && $inv_list->reply_to === 'secretaris@avphilipsvanhorne.nl'
+    && $inv_list->kind === 'practical' && $inv_list->reply_to === 'info@club.example.test'
     && AVPVH_Mailing_Lists::get_sources($inv_id)[0]->source_type === 'status');
 check('ensure_invitation_list reuses existing active-members list', AVPVH_Activity_Mailings::ensure_invitation_list() === $inv_id);
 

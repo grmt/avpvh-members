@@ -820,7 +820,13 @@ class AVPVH_Access {
         if (!empty($redirect_to)) {
             $sso_target = add_query_arg('redirect_to', rawurlencode($redirect_to), $sso_target);
         }
-        $authelia_url = add_query_arg('rd', rawurlencode($sso_target), 'https://auth.avphilipsvanhorne.nl/');
+        // Without SSO (no Authelia address set) the password link is
+        // WordPress's own login.
+        $authelia_base = AVPVH_Nav_Auth::authelia_url();
+        $wp_login_target = $redirect_to !== '' ? $redirect_to : home_url('/');
+        $authelia_url = $authelia_base !== ''
+            ? add_query_arg('rd', rawurlencode($sso_target), $authelia_base . '/')
+            : wp_login_url($wp_login_target);
 
         $providers  = AVPVH_OAuth::configured_providers();
         $login_urls = [];
