@@ -343,6 +343,10 @@ check('a reply address never makes an administrators-only address the sender',
     && AVPVH_Mailing_Mail::from_email([(object) ['from_email' => '', 'reply_to' => 'admin@example.org']]) === '');
 check('a role address as reply address still becomes the sender (as before)',
     AVPVH_Mailing_Mail::from_email([(object) ['from_email' => '', 'reply_to' => 'secretaris@example.org']]) === 'secretaris@example.org');
+$GLOBALS['test']['options'][AVPVH_Role_Emails::OPTION]['it_beheerder'] = ['address' => 'it@example.org', 'role' => 'it_beheerder'];
+check('an IT-beheer address: only for the it-beheer group', !AVPVH_Role_Emails::sender_allowed('it@example.org')
+    && ($GLOBALS['test']['groups'] = ['it-beheer']) && AVPVH_Role_Emails::sender_allowed('it@example.org'));
+$GLOBALS['test']['groups'] = [];
 $GLOBALS['test']['wp_admin'] = true;
 check('an administrator may choose every address', AVPVH_Mailing_Mail::choosable_sender_addresses() === AVPVH_Mailing_Mail::sender_addresses());
 check('clean_draft keeps an administrators-only address from an administrator', AVPVH_Mailings::clean_draft($crafted, [$admin_list->id])['from_email'] === 'admin@example.org');
@@ -364,12 +368,19 @@ check('save: an extra entry without address is removed, an unknown link becomes 
 check('save: a new entry with a cleaned slug', ($saved['boek'] ?? null) === ['address' => 'boek@example.org', 'role' => 'bestuur', 'label' => 'Boek']);
 check('save: rows not posted keep their values', $saved['penningmeester'] === ['address' => 'penningmeester@example.org', 'role' => 'penningmeester']);
 
-// Upgrade 2.43 keeps an existing site's addresses; never over a stored catalog.
+// Upgrade 2.43 keeps an existing site's addresses, derived from its host; never over a stored catalog.
 $GLOBALS['test']['options'][AVPVH_Role_Emails::OPTION] = [];
+$GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['info@club.example.test' => 'a']];
 AVPVH_Role_Emails::seed_previous_values();
 $seeded = $GLOBALS['test']['options'][AVPVH_Role_Emails::OPTION];
-check('seed: the former fixed addresses, linked to their roles', count($seeded) === 7 && $seeded['declaraties']['role'] === 'penningmeester'
-    && $seeded['admin']['role'] === AVPVH_Role_Emails::ADMINISTRATORS && $seeded['secretaris']['role'] === 'secretaris');
+check('seed: <function>@<site host>, linked to their roles; no admin@ without a sender for it', count($seeded) === 6 && !isset($seeded['admin'])
+    && $seeded['secretaris'] === ['address' => 'secretaris@club.example.test', 'role' => 'secretaris'] && $seeded['noreply']['address'] === 'no-reply@club.example.test'
+    && $seeded['declaraties']['role'] === 'penningmeester');
+$GLOBALS['test']['options'][AVPVH_Role_Emails::OPTION] = [];
+$GLOBALS['test']['options']['fluentmail-settings'] = ['mappings' => ['Admin@club.example.test' => 'a']];
+AVPVH_Role_Emails::seed_previous_values();
+check('seed: admin@ for administrators only when FluentSMTP can send from it',
+    ($GLOBALS['test']['options'][AVPVH_Role_Emails::OPTION]['admin'] ?? null) === ['address' => 'admin@club.example.test', 'role' => AVPVH_Role_Emails::ADMINISTRATORS, 'label' => 'Beheer']);
 $GLOBALS['test']['options'][AVPVH_Role_Emails::OPTION] = ['info' => ['address' => 'info@example.org', 'role' => '']];
 AVPVH_Role_Emails::seed_previous_values();
 check('seed: a stored catalog is left alone', $GLOBALS['test']['options'][AVPVH_Role_Emails::OPTION] === ['info' => ['address' => 'info@example.org', 'role' => '']]);
@@ -385,7 +396,10 @@ $GLOBALS['test']['actions']['avpvh_privacy_url'] = [static fn(string $url): stri
 check('site settings: a filter per option', AVPVH_Site_Settings::privacy_url() === 'https://example.org/privacy');
 unset($GLOBALS['test']['actions']['avpvh_privacy_url']);
 AVPVH_Site_Settings::seed_previous_values();
-check('site settings: seed fills only empty options', AVPVH_Site_Settings::mail_from_name() === 'Club' && str_starts_with(AVPVH_Site_Settings::authelia_url(), 'https://auth.')
-    && str_ends_with(AVPVH_Site_Settings::privacy_url(), '.pdf'));
+check('site settings: seed keeps a set Authelia address, touches nothing else', AVPVH_Site_Settings::authelia_url() === 'https://auth.example.org'
+    && AVPVH_Site_Settings::mail_from_name() === 'Club' && AVPVH_Site_Settings::privacy_url() === '');
+$GLOBALS['test']['options']['avpvh_authelia_url'] = '';
+AVPVH_Site_Settings::seed_previous_values();
+check('site settings: seed derives auth.<site host> when empty', AVPVH_Site_Settings::authelia_url() === 'https://auth.club.example.test');
 
 finish_tests('Mailing');

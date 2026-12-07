@@ -765,7 +765,7 @@ class AVPVH_DB {
             // List), with the sender as reply address.
             '2.40' => $install,
             // Per-mailing sender overrides (from_name, from_email) and optional
-            // copy to info@avphilipsvanhorne.nl (cc_info).
+            // copy to the general contact address (cc_info).
             '2.41' => $install,
             // Activity self-service registration (registration_open,
             // registration_deadline) and a practical "Alle leden" mailing list

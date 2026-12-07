@@ -366,8 +366,10 @@ $role_label = AVPVH_Roles::get_role_labels();
                     <tr>
                         <td><?php echo esc_html($entry['label']); ?> <code><?php echo esc_html($slug); ?></code>
                             <input type="hidden" name="rows[<?php echo esc_attr($slug); ?>][label]" value="<?php echo esc_attr($entry['label']); ?>"></td>
-                        <td><input type="email" name="rows[<?php echo esc_attr($slug); ?>][address]" class="regular-text" value="<?php echo esc_attr($entry['address']); ?>" placeholder="<?php echo esc_attr(AVPVH_Roles::role_email($slug)); ?>"></td>
-                        <td><select name="rows[<?php echo esc_attr($slug); ?>][role]">
+                        <td><label class="screen-reader-text" for="avpvh-role-email-<?php echo esc_attr($slug); ?>"><?php echo esc_html(sprintf(/* translators: %s: function name */ __('Adres van %s', 'avpvh-members'), $entry['label'])); ?></label>
+                            <input type="email" id="avpvh-role-email-<?php echo esc_attr($slug); ?>" name="rows[<?php echo esc_attr($slug); ?>][address]" class="regular-text" value="<?php echo esc_attr($entry['address']); ?>" placeholder="<?php echo esc_attr(AVPVH_Roles::role_email($slug)); ?>"></td>
+                        <td><label class="screen-reader-text" for="avpvh-role-link-<?php echo esc_attr($slug); ?>"><?php echo esc_html(sprintf(/* translators: %s: function name */ __('Wie %s als afzender mag kiezen', 'avpvh-members'), $entry['label'])); ?></label>
+                            <select id="avpvh-role-link-<?php echo esc_attr($slug); ?>" name="rows[<?php echo esc_attr($slug); ?>][role]">
                             <?php foreach (AVPVH_Role_Emails::link_choices() as $value => $label) : ?>
                                 <option value="<?php echo esc_attr($value); ?>" <?php selected($entry['role'], $value); ?>><?php echo esc_html($label); ?></option>
                             <?php endforeach; ?>
@@ -375,9 +377,14 @@ $role_label = AVPVH_Roles::get_role_labels();
                     </tr>
                 <?php endforeach; ?>
                     <tr>
-                        <td><input type="text" name="new_slug" placeholder="<?php esc_attr_e('nieuw: code', 'avpvh-members'); ?>" size="12"> <input type="text" name="new_label" placeholder="<?php esc_attr_e('naam', 'avpvh-members'); ?>" size="14"></td>
-                        <td><input type="email" name="new_address" class="regular-text"></td>
-                        <td><select name="new_role">
+                        <td><label class="screen-reader-text" for="avpvh-role-new-slug"><?php esc_html_e('Code van de nieuwe functie', 'avpvh-members'); ?></label>
+                            <input type="text" id="avpvh-role-new-slug" name="new_slug" placeholder="<?php esc_attr_e('nieuw: code', 'avpvh-members'); ?>" size="12">
+                            <label class="screen-reader-text" for="avpvh-role-new-label"><?php esc_html_e('Naam van de nieuwe functie', 'avpvh-members'); ?></label>
+                            <input type="text" id="avpvh-role-new-label" name="new_label" placeholder="<?php esc_attr_e('naam', 'avpvh-members'); ?>" size="14"></td>
+                        <td><label class="screen-reader-text" for="avpvh-role-new-address"><?php esc_html_e('Adres van de nieuwe functie', 'avpvh-members'); ?></label>
+                            <input type="email" id="avpvh-role-new-address" name="new_address" class="regular-text"></td>
+                        <td><label class="screen-reader-text" for="avpvh-role-new-role"><?php esc_html_e('Wie de nieuwe functie als afzender mag kiezen', 'avpvh-members'); ?></label>
+                            <select id="avpvh-role-new-role" name="new_role">
                             <?php foreach (AVPVH_Role_Emails::link_choices() as $value => $label) : ?>
                                 <option value="<?php echo esc_attr($value); ?>"><?php echo esc_html($label); ?></option>
                             <?php endforeach; ?>

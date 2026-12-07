@@ -27,6 +27,8 @@ function update_option($key, $value) { note("update_option $key=" . (is_array($v
 function delete_option($key) { note("delete_option $key"); return true; }
 function dbDelta($sql) { note("dbDelta $sql"); return []; }
 function wp_json_encode($value) { return json_encode($value); }
+function home_url($path = '/') { return 'https://www.example.org' . $path; }
+function wp_parse_url($url, $component = -1) { return parse_url($url, $component); }
 
 class Recording_WPDB {
     public string $prefix = 'wp_';
@@ -128,9 +130,9 @@ AVPVH_DB::maybe_upgrade();
 check('2.35: Nieuwsbrief senders follow the saved Paginarechten', $has($GLOBALS['log'], '"sender_groups":"[\\"penningmeester\\",\\"it-beheer\\"]"'));
 
 $log = upgrade_from('2.42', true);
-check('2.43: an existing site keeps its former fixed values as settings', $has($log, 'update_option avpvh_mail_from_name=')
-    && $has($log, 'update_option avpvh_authelia_url=https://auth.') && $has($log, 'update_option avpvh_privacy_url=https://')
-    && $has($log, 'update_option avpvh_role_emails={"info":') && $has($log, '"declaraties":{"address":') && $has($log, '"role":"administrators"'));
+check('2.43: an existing site keeps auth.<host> and its function addresses, derived from its host', $has($log, 'update_option avpvh_authelia_url=https://auth.example.org')
+    && $has($log, 'update_option avpvh_role_emails={"info":{"address":"info@example.org"') && $has($log, '"declaraties":{"address":"declaraties@example.org","role":"penningmeester"')
+    && !$has($log, 'update_option avpvh_mail_from_name') && !$has($log, 'update_option avpvh_privacy_url') && !$has($log, '"administrators"'));
 
 $log = upgrade_from(AVPVH_DB::SCHEMA_VERSION, true);
 check('up to date: nothing runs', $log === []);

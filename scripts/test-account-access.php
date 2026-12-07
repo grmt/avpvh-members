@@ -73,10 +73,21 @@ function avpvh_asset_version(string $path): string { return 'test'; }
 function wp_enqueue_script(...$args): void { /* Not needed in this test. */ }
 function wp_json_encode($value): string { return json_encode($value); }
 
-function get_option(string $name, $default = false) { return $default; }
+function get_option(string $name, $default = false) { return $name === 'avpvh_authelia_url' ? $GLOBALS['authelia_url'] : $default; }
+$GLOBALS['authelia_url'] = 'https://auth.example.test';
+function apply_filters($hook, $value, ...$args) { return $value; }
+function wp_login_url(string $redirect = ''): string { return 'https://example.test/wp-login.php?redirect_to=' . rawurlencode($redirect); }
+function wp_print_inline_script_tag(string $data, array $attributes = []): void { echo $data; }
+if (!class_exists('AVPVH_OAuth')) {
+    final class AVPVH_OAuth {
+        public static function configured_providers(): array { return []; }
+        public static function login_url(string $provider, string $redirect_to = ''): string { return ''; }
+    }
+}
 function get_queried_object() { return $GLOBALS['post']; }
 function current_user_can(string $cap): bool { return false; }
 define('AVPVH_DMARC_PAGE_OPTION', 'avpvh_dmarc_page_id');
+require dirname(__DIR__) . '/includes/class-site-settings.php';
 require dirname(__DIR__) . '/includes/class-access.php';
 require dirname(__DIR__) . '/includes/class-archive-access.php';
 require dirname(__DIR__) . '/includes/class-nav-auth.php';
@@ -153,3 +164,24 @@ expect_redirect($access, '/avpvh-login/');
 unset($_SERVER['REQUEST_URI']);
 check_account('a guest cannot bypass the profile password', $access->bypass_for_active_member(true, $post));
 check_account('a guest is not marked as logged in', !nav_config()['isLoggedIn']);
+
+// The login form's password link: Authelia, or WordPress's login without SSO.
+function login_config(object $access): array {
+    $GLOBALS['footer_callbacks'] = [];
+    $access->inject_login_form('login page');
+    ob_start();
+    foreach ($GLOBALS['footer_callbacks'] as $callback) {
+        $callback();
+    }
+    return (array) json_decode((string) ob_get_clean(), true);
+}
+$logged_in = false;
+$page_slug = 'avpvh-login';
+$_GET = [];
+check_account('login form: the password link goes to Authelia with the SSO target', str_starts_with((string) (login_config($access)['autheliaUrl'] ?? ''), 'https://auth.example.test/?rd='));
+$GLOBALS['authelia_url'] = '';
+$_GET = ['redirect_to' => 'https://example.test/leden/'];
+check_account('login form without SSO: WordPress login, back to the page asked for', (login_config($access)['autheliaUrl'] ?? '') === 'https://example.test/wp-login.php?redirect_to=' . rawurlencode('https://example.test/leden/'));
+$_GET = [];
+check_account('login form without SSO and target: back to the home page', (login_config($access)['autheliaUrl'] ?? '') === 'https://example.test/wp-login.php?redirect_to=' . rawurlencode('https://example.test/'));
+$GLOBALS['authelia_url'] = 'https://auth.example.test';

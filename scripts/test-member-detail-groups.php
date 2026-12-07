@@ -35,7 +35,8 @@ function admin_url($p = '') { return 'https://example.test/wp-admin/' . $p; }
 function _n($one, $many, $count, $domain = '') { return $count === 1 ? $one : $many; }
 function number_format_i18n($number) { return (string) $number; }
 function wp_kses($text, $allowed) { return $text; }
-function get_option($name, $default = false) { return $default; }
+function get_option($name, $default = false) { return $GLOBALS['opts'][$name] ?? $default; }
+function update_option($name, $value) { $GLOBALS['opts'][$name] = $value; return true; }
 function rest_url($path) { return home_url('/wp-json/' . $path); }
 function plugin_dir_url($file) { return home_url('/plugin/'); }
 function avpvh_asset_version($file) { return 'fixture'; }
@@ -128,6 +129,9 @@ require_once AVPVH_PLUGIN_DIR . 'includes/class-member-status.php';
 if (!function_exists('wp_parse_url')) {
     function wp_parse_url($url, $component = -1) { return parse_url($url, $component); }
 }
+if (!function_exists('esc_url_raw')) {
+    function esc_url_raw($url, $protocols = null) { return filter_var($url, FILTER_SANITIZE_URL); }
+}
 if (!function_exists('is_email')) {
     function is_email($email) { return filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : false; }
 }
@@ -182,7 +186,9 @@ $admin->enqueue_admin_assets();
 check('admin pages enqueue the shared behavior script', isset($GLOBALS['enqueued']['avpvh-ui-actions']) && str_ends_with($GLOBALS['enqueued']['avpvh-ui-actions'][0], '/assets/ui-actions.js'));
 ob_start(); $admin->render_settings(); $settings = (string) ob_get_clean();
 check('flag removal confirms through an escaped data attribute', str_contains($settings, 'data-avpvh-confirm=') && str_contains($settings, '&quot;kenmerk') && !str_contains($settings, 'onsubmit='));
+$_GET['role_emails_ok'] = '1';
 ob_start(); $admin->render_roles(); $roles = (string) ob_get_clean();
+unset($_GET['role_emails_ok']);
 check('settings: site rows with site-derived defaults as placeholder', str_contains($settings, 'name="avpvh_authelia_url"') && str_contains($settings, 'name="avpvh_privacy_url"') && str_contains($settings, 'name="avpvh_mail_from_name"'));
 check('roles: function addresses for administrators, one row per function plus a new one', str_contains($roles, 'Functieadressen') && str_contains($roles, 'name="rows[secretaris][address]"')
     && str_contains($roles, 'name="new_slug"') && str_contains($roles, 'value="administrators"') && str_contains($roles, 'avpvh_save_role_emails'));
@@ -200,5 +206,23 @@ try {
 check('save: bloggers added, boek removed, leden and ex-leden untouched',
     $GLOBALS['log'] === ['nonce avpvh_save_groups', 'add bloggers', 'remove boek', 'forget']);
 check('save: back to Ledendetail with a notice', str_contains($redirect, 'page=avpvh-member-detail') && str_contains($redirect, 'id=7') && str_contains($redirect, 'groups_saved=1'));
+
+// --- Function addresses and site settings: administrators only ------------------
+check('roles: saved notice for function addresses', str_contains($roles, 'Functieadressen opgeslagen.'));
+$_GET = [];
+$_POST = ['rows' => ['secretaris' => ['address' => 'secretaris@example.org', 'role' => 'secretaris']]];
+$GLOBALS['log'] = [];
+try { $admin->handle_save_role_emails(); $redirect = ''; } catch (Test_Redirect $r) { $redirect = $r->getMessage(); }
+check('function addresses: an administrator saves them', $GLOBALS['log'] === ['nonce avpvh_save_role_emails'] && str_contains($redirect, 'role_emails_ok=1')
+    && ($GLOBALS['opts'][AVPVH_Role_Emails::OPTION]['secretaris'] ?? null) === ['address' => 'secretaris@example.org', 'role' => 'secretaris']);
+$GLOBALS['wp_admin'] = false;
+$_POST = ['rows' => ['secretaris' => ['address' => 'ander@example.org', 'role' => '']]];
+try { $admin->handle_save_role_emails(); $denied = ''; } catch (RuntimeException $e) { $denied = $e->getMessage(); }
+check('function addresses: refused for others', str_starts_with($denied, 'wp_die:') && $GLOBALS['opts'][AVPVH_Role_Emails::OPTION]['secretaris']['address'] === 'secretaris@example.org');
+$GLOBALS['wp_admin'] = true;
+$_POST = ['avpvh_authelia_url' => 'https://auth.example.org/', 'avpvh_privacy_url' => '', 'avpvh_mail_from_name' => 'Voorbeeld'];
+try { $admin->handle_save_settings(); } catch (Test_Redirect $r) { }
+check('settings: the site settings are saved with the form', ($GLOBALS['opts']['avpvh_authelia_url'] ?? '') === 'https://auth.example.org'
+    && ($GLOBALS['opts']['avpvh_mail_from_name'] ?? '') === 'Voorbeeld' && ($GLOBALS['opts']['avpvh_privacy_url'] ?? null) === '');
 
 echo "Member detail groups tests: OK\n";

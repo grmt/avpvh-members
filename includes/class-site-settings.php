@@ -65,11 +65,11 @@ class AVPVH_Site_Settings {
     /** The rows for the settings form: the stored value, the default as placeholder. */
     public static function render_rows(): void {
         ?>
-        <tr><th colspan="2"><h2 style="margin:0"><?php esc_html_e('Site', 'avpvh-members'); ?></h2>
+        <tr><th scope="col" colspan="2"><h2 style="margin:0"><?php esc_html_e('Site', 'avpvh-members'); ?></h2>
             <p class="description" style="font-weight:normal"><?php esc_html_e('Leeg: de standaardwaarde (grijs), afgeleid van het adres en de naam van de site. Bij Authelia betekent leeg: geen SSO.', 'avpvh-members'); ?></p></th></tr>
         <?php foreach (self::FIELDS as $option => [$label, $kind]) : ?>
             <tr>
-                <th><label for="<?php echo esc_attr($option); ?>"><?php echo esc_html($label); ?></label></th>
+                <th scope="row"><label for="<?php echo esc_attr($option); ?>"><?php echo esc_html($label); ?></label></th>
                 <td><input type="<?php echo $kind === 'text' ? 'text' : esc_attr($kind); ?>" id="<?php echo esc_attr($option); ?>" name="<?php echo esc_attr($option); ?>" class="regular-text"
                            value="<?php echo esc_attr((string) get_option($option, '')); ?>"
                            placeholder="<?php echo esc_attr(self::default_value($option)); ?>"></td>
@@ -78,20 +78,15 @@ class AVPVH_Site_Settings {
     }
 
     /**
-     * 2.43: an existing install keeps the values that were fixed in the
-     * code before they became settings. Only empty options are filled.
+     * 2.43: an existing install used SSO at auth.<its host>; it keeps that
+     * Authelia address (only when the option is still empty). The sender
+     * name and the privacy statement start from their defaults.
      * (The addresses: AVPVH_Role_Emails::seed_previous_values().)
      */
     public static function seed_previous_values(): void {
-        $previous = [
-            'avpvh_mail_from_name'    => 'AV Philips van Horne',
-            'avpvh_authelia_url'      => 'https://auth.avphilipsvanhorne.nl',
-            'avpvh_privacy_url'       => 'https://www.avphilipsvanhorne.nl/wp-content/uploads/public/2024/04/Privacy-Verklaring.pdf',
-        ];
-        foreach ($previous as $option => $value) {
-            if ((string) get_option($option, '') === '') {
-                update_option($option, $value);
-            }
+        $host = AVPVH_Role_Emails::site_host();
+        if ($host !== '' && (string) get_option('avpvh_authelia_url', '') === '') {
+            update_option('avpvh_authelia_url', 'https://auth.' . $host);
         }
     }
 }

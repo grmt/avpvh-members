@@ -170,46 +170,66 @@ class AVPVH_Role_Emails {
         $builtin = self::builtin();
         $save = [];
         foreach (self::catalog() as $slug => $entry) {
-            $row = is_array($rows[$slug] ?? null) ? $rows[$slug] : ['address' => $entry['address'], 'role' => $entry['role'], 'label' => $entry['label']];
-            $address = trim((string) ($row['address'] ?? ''));
-            $address = is_email($address) ? strtolower($address) : '';
-            if (!isset($builtin[$slug]) && $address === '') {
-                continue;
-            }
-            $save[$slug] = ['address' => $address, 'role' => self::clean_role((string) ($row['role'] ?? ''))];
-            if (!isset($builtin[$slug])) {
-                $save[$slug]['label'] = mb_substr(sanitize_text_field((string) ($row['label'] ?? $slug)), 0, 60) ?: $slug;
+            $row = is_array($rows[$slug] ?? null) ? $rows[$slug] : $entry;
+            $clean = self::clean_row($row, isset($builtin[$slug]) ? null : $slug);
+            if ($clean !== null) {
+                $save[$slug] = $clean;
             }
         }
         $new_slug = self::clean_slug((string) ($data['new_slug'] ?? ''));
-        $new_address = trim((string) ($data['new_address'] ?? ''));
-        if ($new_slug !== '' && !isset($save[$new_slug]) && is_email($new_address)) {
-            $save[$new_slug] = [
-                'address' => strtolower($new_address),
-                'role'    => self::clean_role((string) ($data['new_role'] ?? '')),
-                'label'   => mb_substr(sanitize_text_field((string) ($data['new_label'] ?? '')), 0, 60) ?: $new_slug,
-            ];
+        if ($new_slug !== '' && !isset($save[$new_slug])) {
+            $new = self::clean_row(['address' => $data['new_address'] ?? '', 'role' => $data['new_role'] ?? '', 'label' => $data['new_label'] ?? ''], $new_slug);
+            if ($new !== null) {
+                $save[$new_slug] = $new;
+            }
         }
         update_option(self::OPTION, $save);
     }
 
     /**
-     * 2.43: an existing install keeps the addresses that were fixed in the
-     * code before, linked to their roles. Only an empty catalog is seeded.
+     * One cleaned catalog row. $extra_slug is null for a built-in entry
+     * (kept even without address, no label) and the slug for an extra one
+     * (dropped without a valid address; its label defaults to the slug).
+     */
+    private static function clean_row(array $row, ?string $extra_slug): ?array {
+        $address = trim((string) ($row['address'] ?? ''));
+        $address = is_email($address) ? strtolower($address) : '';
+        if ($extra_slug !== null && $address === '') {
+            return null;
+        }
+        $clean = ['address' => $address, 'role' => self::clean_role((string) ($row['role'] ?? ''))];
+        if ($extra_slug !== null) {
+            $clean['label'] = mb_substr(sanitize_text_field((string) ($row['label'] ?? '')), 0, 60) ?: $extra_slug;
+        }
+        return $clean;
+    }
+
+    /**
+     * 2.43: an existing install keeps the function addresses it had before
+     * they became settings: <function>@<site host> for the ones that
+     * existed (declaraties linked to the penningmeester), and admin@ (only
+     * administrators) when FluentSMTP can send from it. Only an empty
+     * catalog is seeded.
      */
     public static function seed_previous_values(): void {
         $stored = get_option(self::OPTION, []);
-        if (is_array($stored) && $stored !== []) {
+        $host = self::site_host();
+        if ((is_array($stored) && $stored !== []) || $host === '') {
             return;
         }
-        update_option(self::OPTION, [
-            self::GENERAL    => ['address' => 'info@avphilipsvanhorne.nl', 'role' => ''],
-            self::NOREPLY    => ['address' => 'no-reply@avphilipsvanhorne.nl', 'role' => ''],
-            'secretaris'     => ['address' => 'secretaris@avphilipsvanhorne.nl', 'role' => 'secretaris'],
-            'penningmeester' => ['address' => 'penningmeester@avphilipsvanhorne.nl', 'role' => 'penningmeester'],
-            'boek'           => ['address' => 'boek@avphilipsvanhorne.nl', 'role' => '', 'label' => 'Boek'],
-            'declaraties'    => ['address' => 'declaraties@avphilipsvanhorne.nl', 'role' => 'penningmeester', 'label' => 'Declaraties'],
-            'admin'          => ['address' => 'admin@avphilipsvanhorne.nl', 'role' => self::ADMINISTRATORS, 'label' => 'Beheer'],
-        ]);
+        $catalog = [
+            self::GENERAL    => ['address' => 'info@' . $host, 'role' => ''],
+            self::NOREPLY    => ['address' => 'no-reply@' . $host, 'role' => ''],
+            'secretaris'     => ['address' => 'secretaris@' . $host, 'role' => 'secretaris'],
+            'penningmeester' => ['address' => 'penningmeester@' . $host, 'role' => 'penningmeester'],
+            'boek'           => ['address' => 'boek@' . $host, 'role' => '', 'label' => 'Boek'],
+            'declaraties'    => ['address' => 'declaraties@' . $host, 'role' => 'penningmeester', 'label' => 'Declaraties'],
+        ];
+        $fluent = get_option('fluentmail-settings', []);
+        $senders = is_array($fluent) && is_array($fluent['mappings'] ?? null) ? array_map('strtolower', array_map('strval', array_keys($fluent['mappings']))) : [];
+        if (in_array('admin@' . $host, $senders, true)) {
+            $catalog['admin'] = ['address' => 'admin@' . $host, 'role' => self::ADMINISTRATORS, 'label' => 'Beheer'];
+        }
+        update_option(self::OPTION, $catalog);
     }
 }

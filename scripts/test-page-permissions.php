@@ -40,6 +40,16 @@ class AVPVH_Directory {
 }
 
 require_once dirname(__DIR__) . '/includes/class-roles.php';
+require_once dirname(__DIR__) . '/includes/class-role-emails.php';
+if (!function_exists('apply_filters')) {
+    function apply_filters($hook, $value, ...$args) { return $value; }
+}
+if (!function_exists('home_url')) {
+    function home_url($path = '/') { return 'https://www.example.org' . $path; }
+}
+if (!function_exists('wp_parse_url')) {
+    function wp_parse_url($url, $component = -1) { return parse_url($url, $component); }
+}
 
 function check(string $label, bool $ok): void {
     echo ($ok ? '[OK] ' : '[FAIL] ') . $label . PHP_EOL;
@@ -166,5 +176,12 @@ check('File List-groepen: delegatie secretaris geeft ook secretaris en bestuur',
 check('File List-groepen: anonieme bezoeker blijft leeg', AVPVH_Roles::user_filelist_groups([], 0) === []);
 check('File List-groepen: beschikbare groepen bevatten leden en bestuur', in_array('leden', AVPVH_Roles::available_filelist_groups([]), true)
     && in_array('bestuur', AVPVH_Roles::available_filelist_groups([]), true));
+
+// AVPVH_Roles::role_email(): the public entry point to the role addresses.
+$GLOBALS['test_option'] = ['secretaris' => ['address' => 'secretaris@example.org', 'role' => 'secretaris']];
+check('role_email: a role\'s own address, else the general contact address',
+    AVPVH_Roles::role_email('secretaris') === 'secretaris@example.org' && AVPVH_Roles::role_email('penningmeester') === 'info@example.org'
+    && AVPVH_Roles::role_email('penningmeester', false) === '');
+$GLOBALS['test_option'] = false;
 
 echo "Page permission tests: OK\n";
