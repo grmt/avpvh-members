@@ -241,6 +241,24 @@ def test_legacy_dates_roll_over_on_day_number_not_heading(tmp_path):
     ]
 
 
+def test_modern_dates_ignore_a_misplaced_month_heading(tmp_path):
+    # As in 2021: "Augustus" over 31 July must not make it 31 August.
+    path = modern_workbook(tmp_path / 'm.xlsx')
+    workbook, kind = open_sheet(path)
+    sheet = workbook['totaal inschrijvingen']
+    first = camps.FIRST_DAY_COLUMN
+    sheet.cell(row=camps.MONTH_ROW, column=first + 2, value=None)
+    sheet.cell(row=camps.MONTH_ROW, column=first + 1, value='augustus')
+    assert list(camps.camp_date_columns(sheet, kind, 2021).values()) == [
+        date(2021, 7, 30), date(2021, 7, 31), date(2021, 8, 1),
+    ]
+
+
+def test_day_number_outside_the_month_is_rejected():
+    with pytest.raises(ValueError, match='invalid camp day 32'):
+        camps.dates_from_day_numbers([(5, 30), (6, 32)], 7, 2021)
+
+
 def test_legacy_dates_roll_over_into_next_year(tmp_path):
     path = legacy_workbook(tmp_path / 'y.xlsx', days=(30, 31, 1), month_labels={0: 'December'})
     workbook, kind = open_sheet(path)
