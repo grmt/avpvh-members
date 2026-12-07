@@ -251,31 +251,28 @@ def cell_text(sheet, workbook_type: str, row: int, column: int) -> str:
 
 def camp_date_columns(sheet, workbook_type: str, campaign_year: int) -> dict[int, date]:
     """Build column-to-date mapping from the two-level month/day heading."""
-    result = {}
-    current_month = None
-    current_year = campaign_year
-    previous_month = None
-
+    first_month = None
+    column_days = []
     for column in range(FIRST_DAY_COLUMN, LAST_DAY_COLUMN + 1):
         month_label = cell_text(sheet, workbook_type, MONTH_ROW, column).casefold()
         if month_label:
-            current_month = DUTCH_MONTHS.get(month_label)
-            if current_month is None:
+            month = DUTCH_MONTHS.get(month_label)
+            if month is None:
                 raise ValueError(f'unknown month heading {month_label!r} in column {column}')
-            if previous_month is not None and current_month < previous_month:
-                current_year += 1
-            previous_month = current_month
+            if first_month is None:
+                first_month = month
 
         raw_day = cell_value(sheet, workbook_type, DAY_ROW, column)
-        if current_month is None or raw_day in (None, ''):
+        if first_month is None or raw_day in (None, ''):
             continue
         try:
-            result[column] = date(current_year, current_month, int(float(raw_day)))
+            column_days.append((column, int(float(raw_day))))
         except (TypeError, ValueError) as error:
             raise ValueError(
                 f'invalid camp day {raw_day!r} in row {DAY_ROW}, column {column}'
             ) from error
 
+    result = dates_from_day_numbers(column_days, first_month, campaign_year)
     if not result:
         raise ValueError('no camp dates found in rows 3 and 5, columns E-T')
     return result
@@ -660,21 +657,33 @@ def legacy_date_columns(sheet, workbook_type: str, header_row: int,
     if not months:
         raise ValueError(f'no month headings in row {month_row}')
 
-    # Month headings sit on merged cells and need not line up with the
-    # month break, so only the first one is used; after that a day number
-    # lower than the previous one starts the next month.
+    column_days = [(column, int(cell_value(sheet, workbook_type, header_row, column)))
+                   for column in day_columns]
+    return dates_from_day_numbers(column_days, months[min(months)], campaign_year)
+
+
+def dates_from_day_numbers(column_days, first_month: int,
+                           campaign_year: int) -> dict[int, date]:
+    """Date each (column, day number) pair, starting in first_month.
+
+    Month headings sit on merged cells and need not line up with the month
+    break (2021 has "Augustus" over 31 July), so only the first one is used;
+    after that a day number lower than the previous one starts the next month.
+    """
     result = {}
-    current_month = months[min(months)]
+    current_month = first_month
     current_year = campaign_year
     previous_day = None
-    for column in day_columns:
-        day = int(cell_value(sheet, workbook_type, header_row, column))
+    for column, day in column_days:
         if previous_day is not None and day < previous_day:
             current_month += 1
             if current_month > 12:
                 current_month, current_year = 1, current_year + 1
         previous_day = day
-        result[column] = date(current_year, current_month, day)
+        try:
+            result[column] = date(current_year, current_month, day)
+        except ValueError as error:
+            raise ValueError(f'invalid camp day {day} in column {column}') from error
     return result
 
 
