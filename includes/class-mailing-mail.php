@@ -7,14 +7,20 @@ defined('ABSPATH') || exit; // @codeCoverageIgnore
  */
 class AVPVH_Mailing_Mail {
 
-    /** What recipients see as sender, unless a list sets its own. */
-    const DEFAULT_FROM_NAME = 'AV Philips van Horne';
-    /** Where replies go, unless a list sets its own. */
-    const DEFAULT_REPLY_TO = 'info@avphilipsvanhorne.nl';
+    /** What recipients see as sender, unless a list sets its own (AVPVH_Site_Settings). */
+    public static function default_from_name(): string {
+        return AVPVH_Site_Settings::mail_from_name();
+    }
+
+    /** Where replies go, unless a list sets its own: the general contact address (AVPVH_Role_Emails). */
+    public static function default_reply_to(): string {
+        return AVPVH_Roles::role_email(AVPVH_Role_Emails::GENERAL);
+    }
+
     /** Reply address of a list that wants no replies. No mailbox: a reply bounces, and the mail says replies are not read. */
-    const NOREPLY_ADDRESS = 'no-reply@avphilipsvanhorne.nl';
-    /** Option: sending addresses only administrators (manage_options) may choose. Empty by default. */
-    const ADMIN_ONLY_OPTION = 'avpvh_mailing_admin_only_senders';
+    public static function noreply_address(): string {
+        return AVPVH_Roles::role_email(AVPVH_Role_Emails::NOREPLY);
+    }
 
     /**
      * Public HTTPS URL of the site icon (the troffel favicon on AV-PvH),
@@ -84,7 +90,7 @@ class AVPVH_Mailing_Mail {
                 esc_html__('Je ontvangt deze e-mail van de Archeologische Vereniging Philips van Horne omdat je bij de groep %s hoort.', 'avpvh-members'),
                 esc_html($quote($groups))
             );
-        if (self::reply_to($lists, $mailing) === self::NOREPLY_ADDRESS) {
+        if (self::reply_to($lists, $mailing) === self::noreply_address()) {
             $footer .= ' ' . esc_html__('Antwoorden op deze e-mail worden niet gelezen.', 'avpvh-members');
         }
         if (array_filter($lists, static fn(object $l): bool => $l->kind === 'newsletter')) {
@@ -95,8 +101,8 @@ class AVPVH_Mailing_Mail {
             );
         }
         $logo = self::logo_url();
-        $site_url = function_exists('home_url') ? (string) home_url('/') : 'https://www.avphilipsvanhorne.nl/';
-        $site_host = (string) (wp_parse_url($site_url, PHP_URL_HOST) ?: 'www.avphilipsvanhorne.nl');
+        $site_url = (string) home_url('/');
+        $site_host = (string) (wp_parse_url($site_url, PHP_URL_HOST) ?: '');
         $logo_cell = $logo !== ''
             ? '<td width="48" valign="middle" style="padding-right:12px;"><img src="' . esc_url($logo) . '" alt="" width="36" height="36" style="display:block;width:36px;height:36px;border:0;"></td>'
             : '';
@@ -169,46 +175,25 @@ class AVPVH_Mailing_Mail {
         return array_values(array_unique($addresses));
     }
 
-    /**
-     * The sending addresses only administrators may choose: the setting on
-     * the Verzendlijsten page, through the avpvh_mailing_admin_only_senders
-     * filter. Lower case; empty by default.
-     *
-     * @return string[]
-     */
-    public static function admin_only_senders(): array {
-        $stored = get_option(self::ADMIN_ONLY_OPTION, []);
-        $addresses = (array) apply_filters('avpvh_mailing_admin_only_senders', is_array($stored) ? $stored : []);
-        return array_values(array_unique(array_filter(array_map(static fn($address): string => strtolower(trim((string) $address)), $addresses))));
-    }
-
-    /** Stores the admin-only sending addresses; only addresses the site can send from are kept. */
-    public static function save_admin_only_senders(array $addresses): void {
-        $wanted = array_map(static fn($address): string => strtolower(trim((string) $address)), $addresses);
-        update_option(self::ADMIN_ONLY_OPTION, array_values(array_intersect(self::sender_addresses(), $wanted)));
-    }
-
-    /** Whether only administrators may choose this sending address. */
+    /** Whether only administrators may choose this sending address (linked to "administrators" in AVPVH_Role_Emails). */
     public static function is_admin_only_sender(string $address): bool {
-        return in_array(strtolower(trim($address)), self::admin_only_senders(), true);
+        return AVPVH_Role_Emails::linked_role($address) === AVPVH_Role_Emails::ADMINISTRATORS;
     }
 
     /**
-     * The sending addresses the current user may choose: all of
-     * sender_addresses() for an administrator, without the admin-only ones
-     * for anyone else. $keep (the address already stored) stays choosable,
-     * so editing a list or mailing an administrator set up keeps its sender.
+     * The sending addresses the current user may choose: those whose linked
+     * role (AVPVH_Role_Emails) the user holds, also by delegation, plus the
+     * ones linked to nobody; everything for an administrator. $keep (the
+     * address already stored) stays choosable, so editing a list or mailing
+     * someone else set up keeps its sender.
      *
      * @return string[]
      */
     public static function choosable_sender_addresses(string $keep = ''): array {
         $keep = strtolower(trim($keep));
-        if (current_user_can('manage_options')) {
-            return self::sender_addresses();
-        }
         return array_values(array_filter(
             self::sender_addresses(),
-            static fn(string $address): bool => !self::is_admin_only_sender($address) || $address === $keep
+            static fn(string $address): bool => $address === $keep || AVPVH_Role_Emails::sender_allowed($address)
         ));
     }
 
@@ -236,7 +221,7 @@ class AVPVH_Mailing_Mail {
                 if ($reply_addr !== '' && in_array($reply_addr, $sendable, true) && !self::is_admin_only_sender($reply_addr)) {
                     return $reply_addr;
                 }
-                return in_array(self::DEFAULT_REPLY_TO, $sendable, true) ? self::DEFAULT_REPLY_TO : '';
+                return in_array(self::default_reply_to(), $sendable, true) ? self::default_reply_to() : '';
             }
         }
         foreach ($lists as $list) {
@@ -268,7 +253,7 @@ class AVPVH_Mailing_Mail {
                 return str_replace(["\r", "\n", '<', '>', '"'], '', $name);
             }
         }
-        return self::DEFAULT_FROM_NAME;
+        return self::default_from_name();
     }
 
     /**
@@ -285,11 +270,11 @@ class AVPVH_Mailing_Mail {
         foreach ($lists as $list) {
             if ((int) ($list->group_copy ?? 1)) {
                 $address = self::reply_to([$list]);
-                $addresses[] = $address === self::NOREPLY_ADDRESS ? self::DEFAULT_REPLY_TO : $address;
+                $addresses[] = $address === self::noreply_address() ? self::default_reply_to() : $address;
             }
         }
         if ($mailing !== null && !empty($mailing->cc_info)) {
-            $addresses[] = self::DEFAULT_REPLY_TO;
+            $addresses[] = self::default_reply_to();
         }
         return array_values(array_unique($addresses));
     }
@@ -318,7 +303,7 @@ class AVPVH_Mailing_Mail {
         if ($mailing !== null) {
             $own = trim((string) ($mailing->reply_to ?? ''));
             if ($own === AVPVH_Mailing_Lists::NOREPLY) {
-                return self::NOREPLY_ADDRESS;
+                return self::noreply_address();
             }
             $own_email = AVPVH_Mailing_Lists::real_email($own);
             if ($own_email !== '') {
@@ -328,13 +313,13 @@ class AVPVH_Mailing_Mail {
         foreach ($lists as $list) {
             $setting = (string) ($list->reply_to ?? '');
             if ($setting === AVPVH_Mailing_Lists::NOREPLY) {
-                return self::NOREPLY_ADDRESS;
+                return self::noreply_address();
             }
             $email = AVPVH_Mailing_Lists::real_email($setting);
             if ($email !== '') {
                 return $email;
             }
         }
-        return self::DEFAULT_REPLY_TO;
+        return self::default_reply_to();
     }
 }

@@ -101,10 +101,15 @@ class AVPVH_Ledenlijst {
             <?php endif; ?>
             <p class="avpvh-ledenlijst-uitleg">
                 <?php
-                echo wp_kses(sprintf(
+                $privacy_url = AVPVH_Site_Settings::privacy_url();
+                echo wp_kses($privacy_url !== '' ? sprintf(
                     /* translators: 1: privacy policy URL, 2: profile page URL */
                     __('Deze lijst wordt gedeeld met alle ingelogde actieve leden, zoals beschreven in de <a href="%1$s" target="_blank" rel="noopener">privacyverklaring</a>. Je kunt via <a href="%2$s">je profiel</a> losse gegevens afschermen of je gegevens volledig verbergen.', 'avpvh-members'),
-                    esc_url('https://www.avphilipsvanhorne.nl/wp-content/uploads/public/2024/04/Privacy-Verklaring.pdf'),
+                    esc_url($privacy_url),
+                    esc_url(self::profile_url())
+                ) : sprintf(
+                    /* translators: %s: profile page URL */
+                    __('Deze lijst wordt gedeeld met alle ingelogde actieve leden. Je kunt via <a href="%s">je profiel</a> losse gegevens afschermen of je gegevens volledig verbergen.', 'avpvh-members'),
                     esc_url(self::profile_url())
                 ), ['a' => ['href' => [], 'target' => [], 'rel' => []]]);
                 ?>

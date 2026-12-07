@@ -44,7 +44,7 @@ $sender_rows = static function (object $list): void {
     $mode = $reply === AVPVH_Mailing_Lists::NOREPLY ? 'noreply' : ($reply === '' ? 'default' : 'address');
     ?>
     <tr><th scope="row"><label for="avpvh-from-name-<?php echo (int) $list->id; ?>"><?php esc_html_e('Afzendernaam', 'avpvh-members'); ?></label></th>
-        <td><input type="text" id="avpvh-from-name-<?php echo (int) $list->id; ?>" name="from_name" class="regular-text" maxlength="100" value="<?php echo esc_attr((string) ($list->from_name ?? '')); ?>" placeholder="<?php echo esc_attr(AVPVH_Mailing_Mail::DEFAULT_FROM_NAME); ?>">
+        <td><input type="text" id="avpvh-from-name-<?php echo (int) $list->id; ?>" name="from_name" class="regular-text" maxlength="100" value="<?php echo esc_attr((string) ($list->from_name ?? '')); ?>" placeholder="<?php echo esc_attr(AVPVH_Mailing_Mail::default_from_name()); ?>">
             <p class="description"><?php esc_html_e('Leeg: de standaardnaam.', 'avpvh-members'); ?></p></td></tr>
     <tr><th scope="row"><label for="avpvh-from-email-<?php echo (int) $list->id; ?>"><?php esc_html_e('Verzendadres', 'avpvh-members'); ?></label></th><td>
         <select id="avpvh-from-email-<?php echo (int) $list->id; ?>" name="from_email">
@@ -53,18 +53,18 @@ $sender_rows = static function (object $list): void {
                 <option value="<?php echo esc_attr($address); ?>" <?php selected(strtolower((string) ($list->from_email ?? '')), $address); ?>><?php echo esc_html($address); ?></option>
             <?php endforeach; ?>
         </select>
-        <p class="description"><?php esc_html_e('Alleen adressen waarvoor FluentSMTP een verbinding heeft. Een nieuw adres voeg je toe in Google (Send mail as) en in FluentSMTP.', 'avpvh-members'); ?></p>
+        <p class="description"><?php esc_html_e('Alleen adressen waarvoor FluentSMTP een verbinding heeft en die bij jouw functie horen (Functieadressen op de pagina Rollen). Een nieuw adres voeg je toe in Google (Send mail as) en in FluentSMTP.', 'avpvh-members'); ?></p>
     </td></tr>
     <tr><th scope="row"><?php esc_html_e('Antwoorden naar', 'avpvh-members'); ?></th><td>
         <label style="display:block;"><input type="radio" name="reply_mode" value="default" <?php checked($mode, 'default'); ?>> <?php
             /* translators: %s: default reply address */
-            echo esc_html(sprintf(__('standaard (%s)', 'avpvh-members'), AVPVH_Mailing_Mail::DEFAULT_REPLY_TO));
+            echo esc_html(sprintf(__('standaard (%s)', 'avpvh-members'), AVPVH_Mailing_Mail::default_reply_to()));
         ?></label>
         <label style="display:block;"><input type="radio" name="reply_mode" value="address" <?php checked($mode, 'address'); ?>> <?php esc_html_e('dit adres:', 'avpvh-members'); ?>
             <input type="email" name="reply_to" class="regular-text" value="<?php echo esc_attr($mode === 'address' ? $reply : ''); ?>" aria-label="<?php esc_attr_e('Antwoordadres', 'avpvh-members'); ?>"></label>
         <label style="display:block;"><input type="radio" name="reply_mode" value="noreply" <?php checked($mode, 'noreply'); ?>> <?php
             /* translators: %s: no-reply address */
-            echo esc_html(sprintf(__('geen antwoorden (%s; de e-mail zegt dat antwoorden niet gelezen worden)', 'avpvh-members'), AVPVH_Mailing_Mail::NOREPLY_ADDRESS));
+            echo esc_html(sprintf(__('geen antwoorden (%s; de e-mail zegt dat antwoorden niet gelezen worden)', 'avpvh-members'), AVPVH_Mailing_Mail::noreply_address()));
         ?></label>
     </td></tr>
     <tr><th scope="row"><?php esc_html_e('Kopie naar de groep', 'avpvh-members'); ?></th><td>
@@ -80,7 +80,6 @@ $notices = [
     'source_removed' => __('Bron verwijderd.', 'avpvh-members'),
     'excluded'       => __('Persoon uitgesloten van deze lijst.', 'avpvh-members'),
     'included'       => __('Uitsluiting opgeheven.', 'avpvh-members'),
-    'admin_senders_saved' => __('Verzendadressen voor beheerders opgeslagen.', 'avpvh-members'),
 ];
 $list_errors = [
     'name'     => __('Geef de verzendlijst een naam.', 'avpvh-members'),
@@ -392,20 +391,6 @@ $list_errors = [
             </table>
             <p class="description"><?php esc_html_e('Na het aanmaken voeg je de bronnen toe: groepen, kenmerken, activiteiten of losse personen.', 'avpvh-members'); ?></p>
             <?php submit_button(__('Verzendlijst aanmaken', 'avpvh-members')); ?>
-        </form>
-    <?php endif; ?>
-
-    <?php $all_senders = AVPVH_Mailing_Mail::sender_addresses(); ?>
-    <?php if ($all_senders && current_user_can('manage_options')) : ?>
-        <h2><?php esc_html_e('Verzendadressen alleen voor beheerders', 'avpvh-members'); ?></h2>
-        <form method="post" action="<?php echo esc_url($post_url); ?>">
-            <?php $hidden('avpvh_mailing_admin_senders', 0); ?>
-            <?php $admin_only = AVPVH_Mailing_Mail::admin_only_senders(); ?>
-            <?php foreach ($all_senders as $address) : ?>
-                <label style="display:block;"><input type="checkbox" name="admin_only[]" value="<?php echo esc_attr($address); ?>" <?php checked(in_array($address, $admin_only, true)); ?>> <?php echo esc_html($address); ?></label>
-            <?php endforeach; ?>
-            <p class="description"><?php esc_html_e('Aangevinkte adressen kunnen alleen beheerders als verzendadres van een mailing of verzendlijst kiezen. Een adres dat een beheerder al heeft gekozen, blijft staan als iemand anders die lijst of mailing wijzigt.', 'avpvh-members'); ?></p>
-            <?php submit_button(__('Opslaan', 'avpvh-members'), 'secondary'); ?>
         </form>
     <?php endif; ?>
 <?php endif; ?>

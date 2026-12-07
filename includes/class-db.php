@@ -6,7 +6,7 @@ require_once __DIR__ . '/class-db-migrations.php';
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.42';
+    const SCHEMA_VERSION = '2.43';
 
     /** Activity types shown on the website agenda/archive by default when created. */
     const SITE_ACTIVITY_TYPES = ['Kamp', 'Weekend', 'Uitje', 'Wandeling', 'Feest', 'Congres', 'Anders'];
@@ -773,6 +773,13 @@ class AVPVH_DB {
             '2.42' => static function (): void {
                 self::install();
                 self::seed_members_mailing_list();
+            },
+            // Site-specific addresses, sender name, Authelia and privacy
+            // URLs became settings (AVPVH_Site_Settings); an existing site
+            // keeps the values it had.
+            '2.43' => static function (): void {
+                AVPVH_Site_Settings::seed_previous_values();
+                AVPVH_Role_Emails::seed_previous_values();
             },
         ];
     }

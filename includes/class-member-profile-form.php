@@ -449,7 +449,10 @@ class AVPVH_Member_Profile_Form {
         // start it. Authelia's users_filter matches on username OR mail, so
         // prefilling with the e-mail address works even though OpenLDAP's
         // actual username differs from it.
-        $reset_url = add_query_arg('username', rawurlencode($member->email), AVPVH_Nav_Auth::AUTHELIA_URL . '/reset-password/step1');
+        // Without SSO: WordPress's own lost-password page.
+        $reset_url = AVPVH_Nav_Auth::authelia_url() !== ''
+            ? add_query_arg('username', rawurlencode($member->email), AVPVH_Nav_Auth::authelia_url() . '/reset-password/step1')
+            : add_query_arg('user_login', rawurlencode($member->email), wp_lostpassword_url());
         $body = sprintf(
             /* translators: 1: requester name, 2: e-mail address, 3: requester name, 4: link */ __("%1\$s heeft dit e-mailadres (%2\$s) toegevoegd aan jouw profiel bij AV Philips van Horne en vraagt of je het wilt verifiëren als inlogmethode.\n\nAlleen jij kunt dit zelf afronden — %3\$s kan dit niet namens jou doen. Klik hieronder om het adres te verifiëren en een wachtwoord in te stellen:\n%4\$s\n\nWas dit geen terecht verzoek? Dan hoef je niets te doen.", 'avpvh-members'),
             esc_html($requester_name),

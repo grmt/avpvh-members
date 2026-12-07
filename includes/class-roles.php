@@ -837,6 +837,16 @@ class AVPVH_Roles {
         return $holders;
     }
 
+    /**
+     * The function e-mail address of a role or other function of the
+     * association (AVPVH_Role_Emails: 'secretaris', 'penningmeester',
+     * 'info', 'noreply', or an extra slug such as 'declaraties'). Falls back
+     * to the general contact address; filter avpvh_role_email.
+     */
+    public static function role_email(string $slug): string {
+        return AVPVH_Role_Emails::email($slug);
+    }
+
     public static function get_role_labels(): array {
         return [
             'bestuur'        => __('Bestuur', 'avpvh-members'),

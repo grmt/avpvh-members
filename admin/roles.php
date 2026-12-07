@@ -348,4 +348,45 @@ $role_label = AVPVH_Roles::get_role_labels();
     </details>
 
     <?php endif; ?>
+
+    <?php if (current_user_can('manage_options')) : ?>
+    <details class="avpvh-roles-section"<?php echo isset($_GET['role_emails_ok']) ? ' open' : ''; ?>>
+        <summary><h2><?php esc_html_e('Functieadressen', 'avpvh-members'); ?></h2></summary>
+        <?php if (isset($_GET['role_emails_ok'])) : ?>
+            <div class="notice notice-success inline"><p><?php esc_html_e('Functieadressen opgeslagen.', 'avpvh-members'); ?></p></div>
+        <?php endif; ?>
+        <p class="description"><?php esc_html_e('Het e-mailadres van elke functie, en de rol die het als verzendadres van een mailing mag kiezen. Leeg: het algemene contactadres.', 'avpvh-members'); ?></p>
+        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+            <?php wp_nonce_field('avpvh_save_role_emails'); ?>
+            <input type="hidden" name="action" value="avpvh_save_role_emails">
+            <table class="wp-list-table widefat striped">
+                <thead><tr><th><?php esc_html_e('Functie', 'avpvh-members'); ?></th><th><?php esc_html_e('Adres', 'avpvh-members'); ?></th><th><?php esc_html_e('Mag kiezen als afzender', 'avpvh-members'); ?></th></tr></thead>
+                <tbody>
+                <?php foreach (AVPVH_Role_Emails::catalog() as $slug => $entry) : ?>
+                    <tr>
+                        <td><?php echo esc_html($entry['label']); ?> <code><?php echo esc_html($slug); ?></code>
+                            <input type="hidden" name="rows[<?php echo esc_attr($slug); ?>][label]" value="<?php echo esc_attr($entry['label']); ?>"></td>
+                        <td><input type="email" name="rows[<?php echo esc_attr($slug); ?>][address]" class="regular-text" value="<?php echo esc_attr($entry['address']); ?>" placeholder="<?php echo esc_attr(AVPVH_Roles::role_email($slug)); ?>"></td>
+                        <td><select name="rows[<?php echo esc_attr($slug); ?>][role]">
+                            <?php foreach (AVPVH_Role_Emails::link_choices() as $value => $label) : ?>
+                                <option value="<?php echo esc_attr($value); ?>" <?php selected($entry['role'], $value); ?>><?php echo esc_html($label); ?></option>
+                            <?php endforeach; ?>
+                        </select></td>
+                    </tr>
+                <?php endforeach; ?>
+                    <tr>
+                        <td><input type="text" name="new_slug" placeholder="<?php esc_attr_e('nieuw: code', 'avpvh-members'); ?>" size="12"> <input type="text" name="new_label" placeholder="<?php esc_attr_e('naam', 'avpvh-members'); ?>" size="14"></td>
+                        <td><input type="email" name="new_address" class="regular-text"></td>
+                        <td><select name="new_role">
+                            <?php foreach (AVPVH_Role_Emails::link_choices() as $value => $label) : ?>
+                                <option value="<?php echo esc_attr($value); ?>"><?php echo esc_html($label); ?></option>
+                            <?php endforeach; ?>
+                        </select></td>
+                    </tr>
+                </tbody>
+            </table>
+            <?php submit_button(__('Functieadressen opslaan', 'avpvh-members')); ?>
+        </form>
+    </details>
+    <?php endif; ?>
 </div>

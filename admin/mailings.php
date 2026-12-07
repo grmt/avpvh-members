@@ -173,7 +173,7 @@ $list_names = static function (object $mailing): string {
                             <input type="checkbox" name="cc_info" value="1" <?php checked(!empty($mailing->cc_info)); ?>>
                             <?php
                             /* translators: %s: default association info e-mail address */
-                            printf(esc_html__('Stuur ook een kopie naar %s', 'avpvh-members'), esc_html(AVPVH_Mailing_Mail::DEFAULT_REPLY_TO));
+                            printf(esc_html__('Stuur ook een kopie naar %s', 'avpvh-members'), esc_html(AVPVH_Mailing_Mail::default_reply_to()));
                             ?>
                         </label>
                         <p class="description"><?php esc_html_e('Als dat adres al een groepskopie krijgt, wordt de kopie niet dubbel gestuurd.', 'avpvh-members'); ?></p>
