@@ -38,6 +38,7 @@ class AVPVH_Tenant_Content {
         add_filter('wp_sitemaps_posts_query_args', [$this, 'exclude_from_rest_query']);
         AVPVH_Content_Guard::register(fn(int $id): bool => !$this->current_user_may_read() && in_array($id, $this->protected_ids(), true));
         add_action('wp_head',                    [$this, 'noindex']);
+        add_action('wp_head',                    [$this, 'account_menu_styles']);
     }
 
     /** Page IDs of the members-only pages and all their descendants. */
@@ -262,24 +263,25 @@ class AVPVH_Tenant_Content {
             return $html;
         }
         $item = '<li class="wp-block-navigation-item wp-block-navigation-link avpvh-account-item">'
-            . str_replace('<a ', '<a class="wp-block-navigation-item__content" ', $this->account_link()) . '</li>';
+            . $this->account_markup(true) . '</li>';
         return substr_replace($html, $item, $close, 0);
     }
 
-    /** "Inloggen" / "Uitloggen" at the end of the configured classic menus. */
+    /** "Inloggen" / account dropdown at the end of the configured classic menus. */
     public function add_account_item(string $items, \stdClass $args): string {
         $location = (string) ($args->theme_location ?? '');
         if ($location === '' || !in_array($location, $this->config->get('menu_locations'), true)) {
             return $items;
         }
-        return $items . '<li class="menu-item avpvh-account-item">' . $this->account_link() . '</li>';
+        return $items . '<li class="menu-item avpvh-account-item">' . $this->account_markup(false) . '</li>';
     }
 
     /**
      * The account item looks as on avpvh.nl (assets/nav-auth.js): the person
      * silhouette with a badge, a green check when logged in and a soft-red
-     * "go in" arrow when not. The words stay in the tooltip and for screen
-     * readers. Styles are inline: a tenant loads no plugin stylesheet.
+     * "go in" arrow when not. When logged in it opens a small dropdown with
+     * the user's name, "Beheer" (for administrators — including a 1FA session
+     * that still needs to step up to 2FA on /wp-admin/) and "Uitloggen".
      */
     const ACCOUNT_ICON = '<path fill="currentColor" d="M12 12c2.7 0 4.9-2.2 4.9-4.9S14.7 2.2 12 2.2 7.1 4.4 7.1 7.1 9.3 12 12 12zm0 2.5c-3.3 0-9.8 1.6-9.8 4.9v2.4h19.6v-2.4c0-3.3-6.5-4.9-9.8-4.9z"/>';
     const BADGE_LOGGED_IN = '<circle cx="6" cy="6" r="6" fill="#1e8e3e"/><path d="M3.2 6.2l1.9 1.9 3.7-3.9" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>';
@@ -293,18 +295,68 @@ class AVPVH_Tenant_Content {
             . '<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">' . esc_html($label) . '</span>';
     }
 
-    private function account_link(): string {
+    private function account_markup(bool $block_theme): string {
         if (is_user_logged_in()) {
-            $label = sprintf(
-                /* translators: %s: display name of the logged-in user */
-                __('Uitloggen (ingelogd als %s)', 'avpvh-members'),
-                wp_get_current_user()->display_name
-            );
-            return '<a href="' . esc_url(wp_logout_url()) . '" title="' . esc_attr($label) . '">' . self::account_icon(true, $label) . '</a>';
+            return $this->logged_in_account_menu($block_theme);
         }
         $label = __('Inloggen', 'avpvh-members');
-        return '<a href="' . esc_url($this->sso->login_url($this->current_url())) . '" title="' . esc_attr($label) . '">'
+        $class = $block_theme ? ' class="wp-block-navigation-item__content"' : '';
+        return '<a' . $class . ' href="' . esc_url($this->sso->login_url($this->current_url())) . '" title="' . esc_attr($label) . '">'
             . self::account_icon(false, $label) . '</a>';
+    }
+
+    private function logged_in_account_menu(bool $block_theme): string {
+        $name = wp_get_current_user()->display_name;
+        $label = $name !== ''
+            ? __('Ingelogd', 'avpvh-members') . ' · ' . $name
+            : __('Ingelogd', 'avpvh-members');
+        $summary_class = $block_theme ? ' class="wp-block-navigation-item__content"' : '';
+        $items = '';
+        if ($name !== '') {
+            $items .= '<span class="avpvh-account-name">' . esc_html($name) . '</span>';
+        }
+        if ($this->current_user_has_admin_access()) {
+            $items .= '<a href="' . esc_url(admin_url()) . '" role="menuitem">' . esc_html__('Beheer', 'avpvh-members') . '</a>';
+        }
+        $items .= '<a href="' . esc_url(wp_logout_url()) . '" role="menuitem">' . esc_html__('Uitloggen', 'avpvh-members') . '</a>';
+
+        return '<details class="avpvh-account-menu">'
+            . '<summary' . $summary_class . ' title="' . esc_attr($label) . '" aria-label="' . esc_attr($label) . '">'
+            . self::account_icon(true, $label) . '</summary>'
+            . '<div class="avpvh-account-dropdown" role="menu">' . $items . '</div>'
+            . '</details>';
+    }
+
+    /**
+     * Whether the account menu should offer "Beheer" (/wp-admin/).
+     * Checks both WordPress capabilities and the user's directory admin groups,
+     * so an admin who signed in on the front end with 1FA (temporarily
+     * downgraded to subscriber) still gets a direct link to /wp-admin/ to
+     * trigger Authelia's 2FA step-up.
+     */
+    private function current_user_has_admin_access(): bool {
+        if (current_user_can('edit_pages')) {
+            return true;
+        }
+        $groups = AVPVH_Tenant_SSO::user_groups(get_current_user_id());
+        return AVPVH_Tenant_SSO::role_for_groups($groups, $this->config) === 'administrator';
+    }
+
+    /** Inline CSS for the logged-in account dropdown (tenants load no plugin stylesheet). */
+    public function account_menu_styles(): void {
+        if (!is_user_logged_in()) {
+            return;
+        }
+        echo "<style id=\"avpvh-tenant-account-menu\">\n"
+            . ".avpvh-account-menu{position:relative;display:inline-block}\n"
+            . ".avpvh-account-menu>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center}\n"
+            . ".avpvh-account-menu>summary::-webkit-details-marker{display:none}\n"
+            . ".avpvh-account-dropdown{position:absolute;right:0;top:calc(100% + .4rem);z-index:9999;display:flex;flex-direction:column;min-width:11rem;padding:.35rem 0;background:#fff;color:#1f2328;border:1px solid #d0d7de;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.14);font-size:.9375rem;line-height:1.4;text-align:left}\n"
+            . ".avpvh-account-name{display:block;padding:.4rem .9rem;color:#57606a;font-size:.85rem;border-bottom:1px solid #eaeef2;margin-bottom:.2rem;white-space:nowrap}\n"
+            . ".avpvh-account-dropdown a{display:block;padding:.4rem .9rem;color:#1f2328;text-decoration:none;white-space:nowrap}\n"
+            . ".avpvh-account-dropdown a:hover,.avpvh-account-dropdown a:focus-visible{background:#f3f4f6}\n"
+            . ".wp-block-navigation__responsive-container.is-menu-open .avpvh-account-dropdown{position:static;box-shadow:none;margin-top:.4rem}\n"
+            . "</style>\n";
     }
 
     private function current_url(): string {
