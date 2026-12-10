@@ -92,6 +92,13 @@ function add_query_arg($args, $url, $extra = null) {
     return $url . $sep . http_build_query($args);
 }
 function wp_safe_redirect($url) { throw new Test_Redirect($url); }
+const MINUTE_IN_SECONDS = 60;
+function esc_js($text) { return addslashes((string) $text); }
+function esc_textarea($text) { return htmlspecialchars((string) $text, ENT_QUOTES); }
+function wp_kses($html, $allowed = []) { return (string) $html; }
+function set_transient($key, $value, $ttl = 0) { $GLOBALS['test']['transients'][$key] = $value; return true; }
+function get_transient($key) { return $GLOBALS['test']['transients'][$key] ?? false; }
+function delete_transient($key) { unset($GLOBALS['test']['transients'][$key]); return true; }
 function wp_die($message = '', $title = '', $args = []) { throw new Test_Die((string) $message); }
 function wp_editor($content, $id, $settings = []) { echo '<textarea id="' . $id . '" name="' . $settings['textarea_name'] . '">' . esc_html($content) . '</textarea>'; }
 function submit_button($text = '', $type = '', $name = '', $wrap = true) { echo '<button type="submit">' . esc_html($text) . '</button>'; }
@@ -184,6 +191,16 @@ class AVPVH_DB {
     }
     public static function get_participation_for_activity(int $id): array {
         return [];
+    }
+    public static function get_participation_by_id(int $id): ?object {
+        return $GLOBALS['test']['participations'][$id] ?? null;
+    }
+    public static function get_participation_days(int $id): array {
+        return [];
+    }
+    public static function delete_participation(int $id): void {
+        unset($GLOBALS['test']['participations'][$id]);
+        $GLOBALS['test']['deleted_participations'][] = $id;
     }
     const SITE_ACTIVITY_TYPES = ['Kamp', 'Weekend', 'Uitje', 'Wandeling', 'Feest', 'Congres', 'Anders'];
     public static function default_show_on_site(int $type_id): bool {
