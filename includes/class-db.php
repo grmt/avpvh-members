@@ -2086,6 +2086,7 @@ class AVPVH_DB {
         }
     }
 
+    /** Removes the rows only; use AVPVH_Participation_Deletion::delete(), which lets other plugins refuse or clean up. */
     public static function delete_participation(int $participation_id): void {
         global $wpdb;
         $wpdb->delete("{$wpdb->prefix}avm_activity_participation_days", ['participation_id' => $participation_id]);

@@ -16,6 +16,7 @@ $types_saved = !empty($_GET['types_saved']);
 $activity_created = !empty($_GET['activity_created']);
 $activity_deleted = sanitize_text_field(wp_unslash($_GET['activity_deleted'] ?? ''));
 $delete_blocked = !empty($_GET['delete_blocked']);
+$participation_deleted = sanitize_text_field(wp_unslash($_GET['participation_deleted'] ?? ''));
 $activity_types = AVPVH_DB::get_activity_types();
 
 $activity_years = array_values(array_unique(array_map(fn($a) => (int) $a->year, $activities)));
@@ -115,6 +116,13 @@ $export_url = wp_nonce_url(
         <div class="notice notice-success"><p><?php
             /* translators: %s: name and year of the deleted activity */
             echo esc_html(sprintf(__('Activiteit %s is verwijderd.', 'avpvh-members'), $activity_deleted));
+        ?></p></div>
+    <?php endif; ?>
+
+    <?php if ($participation_deleted !== '') : ?>
+        <div class="notice notice-success"><p><?php
+            /* translators: %s: name of the member whose participation was removed */
+            echo esc_html(sprintf(__('De deelname van %s is verwijderd.', 'avpvh-members'), $participation_deleted));
         ?></p></div>
     <?php endif; ?>
 
