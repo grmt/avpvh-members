@@ -31,6 +31,12 @@ if (!$activity) {
 $member = $participation ? AVPVH_DB::get_member((int) $participation->member_id) : null;
 $days   = $participation ? AVPVH_DB::get_participation_days((int) $participation->id) : [];
 $updated = !empty($_GET['updated']);
+$delete_error = '';
+if (!empty($_GET['delete_failed'])) {
+    $delete_error_key = 'avpvh_participation_delete_error_' . get_current_user_id();
+    $delete_error = (string) get_transient($delete_error_key);
+    delete_transient($delete_error_key);
+}
 
 $list_url = add_query_arg(['page' => 'avpvh-activity-participation', 'activity_id' => $activity_id], admin_url('admin.php'));
 
@@ -50,6 +56,11 @@ if ($activity->start_date && $activity->end_date) {
 
     <?php if ($updated) : ?>
         <div class="notice notice-success"><p><?php esc_html_e('Opgeslagen.', 'avpvh-members'); ?></p></div>
+    <?php endif; ?>
+    <?php if (!empty($_GET['delete_failed'])) : ?>
+        <div class="notice notice-error"><p><?php
+            echo esc_html(__('De deelname is niet verwijderd.', 'avpvh-members') . ($delete_error !== '' ? ' ' . $delete_error : ''));
+        ?></p></div>
     <?php endif; ?>
 
     <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
@@ -131,5 +142,17 @@ if ($activity->start_date && $activity->end_date) {
 
         <p class="submit"><button type="submit" class="button button-primary"><?php esc_html_e('Opslaan', 'avpvh-members'); ?></button></p>
     </form>
+
+    <?php if ($participation) : ?>
+        <h2><?php esc_html_e('Deelname verwijderen', 'avpvh-members'); ?></h2>
+        <p class="description"><?php esc_html_e('Voor wie zich heeft ingeschreven maar niet meegaat: de inschrijving verdwijnt, en een bijdrage waarop nog niets is betaald ook. Is er al betaald, dan kan dit pas na terugbetalen of verrekenen.', 'avpvh-members'); ?></p>
+        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>"
+              onsubmit="return confirm('<?php echo esc_js(__('Deze deelname verwijderen?', 'avpvh-members')); ?>');">
+            <?php wp_nonce_field('avpvh_delete_participation_' . (int) $participation->id); ?>
+            <input type="hidden" name="action" value="avpvh_delete_participation">
+            <input type="hidden" name="participation_id" value="<?php echo esc_attr($participation->id); ?>">
+            <p><button type="submit" class="button button-link-delete"><?php esc_html_e('Deelname verwijderen', 'avpvh-members'); ?></button></p>
+        </form>
+    <?php endif; ?>
 </div>
 

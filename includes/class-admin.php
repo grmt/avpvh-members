@@ -14,6 +14,7 @@ class AVPVH_Admin {
         add_action('admin_post_avpvh_delete_identity',[$this, 'handle_delete_identity']);
         add_action('admin_post_avpvh_primary_identity',[$this, 'handle_primary_identity']);
         add_action('admin_post_avpvh_save_participation', [$this, 'handle_save_participation']);
+        add_action('admin_post_avpvh_delete_participation', [$this, 'handle_delete_participation']);
         add_action('admin_post_avpvh_create_activity',    [$this, 'handle_create_activity']);
         add_action('admin_post_avpvh_save_activity',      [$this, 'handle_save_activity']);
         add_action('admin_post_avpvh_delete_activity',    [$this, 'handle_delete_activity']);
@@ -1313,6 +1314,36 @@ class AVPVH_Admin {
         wp_safe_redirect(add_query_arg([
             'page' => 'avpvh-member-detail', 'id' => $member_id, 'death_saved' => '1',
             'addresses_closed' => $result['closed'], 'addresses_later' => $result['later'],
+        ], admin_url('admin.php')));
+        exit;
+    }
+
+    /**
+     * Deelname bewerken, "Deelname verwijderen": removes a registration,
+     * e.g. someone who signed up but did not come. Another plugin may refuse
+     * (bookkeeping, when money was already paid for it); its message is
+     * shown on the participation page. See AVPVH_Participation_Deletion.
+     */
+    public function handle_delete_participation(): void {
+        $participation_id = absint(wp_unslash($_POST['participation_id'] ?? 0));
+        check_admin_referer('avpvh_delete_participation_' . $participation_id);
+        if (!AVPVH_Roles::can_manage_activities()) {
+            wp_die(esc_html__('Geen toegang.', 'avpvh-members'), 403);
+        }
+        $participation = AVPVH_DB::get_participation_by_id($participation_id);
+        $result = AVPVH_Participation_Deletion::delete($participation_id);
+        if (is_wp_error($result)) {
+            set_transient('avpvh_participation_delete_error_' . get_current_user_id(), $result->get_error_message(), 5 * MINUTE_IN_SECONDS);
+            wp_safe_redirect(add_query_arg([
+                'page' => 'avpvh-activity-participation-detail', 'id' => $participation_id, 'delete_failed' => '1',
+            ], admin_url('admin.php')));
+            exit;
+        }
+        $member = AVPVH_DB::get_member((int) $participation->member_id);
+        wp_safe_redirect(add_query_arg([
+            'page'                  => 'avpvh-activity-participation',
+            'activity_id'           => (int) $participation->activity_id,
+            'participation_deleted' => rawurlencode($member ? avpvh_format_name($member, 'list') : '#' . (int) $participation->member_id),
         ], admin_url('admin.php')));
         exit;
     }
