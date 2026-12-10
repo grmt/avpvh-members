@@ -179,6 +179,7 @@ function delete_option(string $name): bool { unset($GLOBALS['test_options'][$nam
 function wp_create_nonce(string $action): string { return 'nonce-' . $action; }
 function wp_verify_nonce(string $nonce, string $action): bool { return $nonce === 'nonce-' . $action; }
 function wp_logout_url(): string { return 'https://site.example.invalid/?avpvh_tenant_logout=nonce-avpvh_tenant_logout'; }
+function admin_url(string $path = ''): string { return home_url('/wp-admin/' . ltrim($path, '/')); }
 function current_user_can(string $cap): bool {
     $user = $GLOBALS['test_users'][$GLOBALS['test_current']] ?? null;
     return $user && in_array('administrator', $user->roles, true);
@@ -556,15 +557,46 @@ $test_current = 0;
 $items = $content->add_account_item('', (object) ['theme_location' => 'primary']);
 check('menu offers Inloggen to visitors', str_contains($items, 'Inloggen') && str_contains($items, 'auth.example.invalid'));
 check('visitors see the soft-red login badge, as on avpvh.nl', str_contains($items, '#d9534f') && !str_contains($items, '#1e8e3e'));
+check('visitors do not get a dropdown or Beheer link', !str_contains($items, '<details') && !str_contains($items, '/wp-admin/'));
+ob_start();
+$content->account_menu_styles();
+check('no account menu styles emitted for visitors', ob_get_clean() === '');
+
 $test_current = $member_id;
 $items = $content->add_account_item('', (object) ['theme_location' => 'primary']);
-check('menu offers Uitloggen when logged in', str_contains($items, 'Uitloggen'));
+check('menu offers Uitloggen inside dropdown when logged in', str_contains($items, '<details class="avpvh-account-menu">') && str_contains($items, 'Uitloggen'));
 check('logged in shows the green check badge, as on avpvh.nl', str_contains($items, '#1e8e3e') && !str_contains($items, '#d9534f'));
+check('regular member does not get Beheer link', !str_contains($items, '/wp-admin/') && !str_contains($items, '>Beheer<'));
+ob_start();
+$content->account_menu_styles();
+check('account menu styles emitted when logged in', str_contains((string) ob_get_clean(), 'avpvh-tenant-account-menu'));
+
+// A 1FA-downgraded directory admin (subscriber WP role, admin group in LDAP)
+// must still see "Beheer" (/wp-admin/) so clicking it triggers Authelia 2FA.
+$saved_member_groups = $test_meta[$member_id][AVPVH_Tenant_SSO::GROUPS_META];
+$test_meta[$member_id][AVPVH_Tenant_SSO::GROUPS_META] = ['vp4042-leden', 'rsp-vve-vp4042-admins'];
+$admin_1fa_items = $content->add_account_item('', (object) ['theme_location' => 'primary']);
+check('1FA-downgraded directory admin still sees Beheer link to /wp-admin/', str_contains($admin_1fa_items, 'https://site.example.invalid/wp-admin/') && str_contains($admin_1fa_items, '>Beheer<') && str_contains($admin_1fa_items, 'Uitloggen'));
+$test_meta[$member_id][AVPVH_Tenant_SSO::GROUPS_META] = $saved_member_groups;
+
+$test_current = $admin_id;
+$admin_items = $content->add_account_item('', (object) ['theme_location' => 'primary']);
+check('2FA administrator sees Beheer link to /wp-admin/', str_contains($admin_items, 'https://site.example.invalid/wp-admin/') && str_contains($admin_items, '>Beheer<'));
+
+$saved_name = $test_users[$member_id]->display_name;
+$test_users[$member_id]->display_name = '';
+$test_current = $member_id;
+$nameless_items = $content->add_account_item('', (object) ['theme_location' => 'primary']);
+check('empty display_name omits name header and falls back to Ingelogd label', !str_contains($nameless_items, 'avpvh-account-name') && str_contains($nameless_items, 'title="Ingelogd"'));
+$test_users[$member_id]->display_name = $saved_name;
+
 $header_html = '<header><nav><ul class="wp-block-navigation__container"><li>x</li></ul></nav></header>';
 $header_content = (new ReflectionClass(AVPVH_Tenant_Content::class))->newInstanceWithoutConstructor();
 (new ReflectionProperty(AVPVH_Tenant_Content::class, 'config'))->setValue($header_content, tenant_config(['navigation_refs' => 'header']));
 (new ReflectionProperty(AVPVH_Tenant_Content::class, 'sso'))->setValue($header_content, $sso);
-check('header template part gets the account item', substr_count($header_content->add_account_header_item($header_html, ['attrs' => ['slug' => 'header']]), 'avpvh-account-item') === 1);
+$rendered_header = $header_content->add_account_header_item($header_html, ['attrs' => ['slug' => 'header']]);
+check('header template part gets the account item', substr_count($rendered_header, 'avpvh-account-item') === 1);
+check('block header dropdown puts block nav class on summary', str_contains($rendered_header, '<summary class="wp-block-navigation-item__content"'));
 check('footer template part is left alone', $header_content->add_account_header_item($header_html, ['attrs' => ['slug' => 'footer']]) === $header_html);
 check('header mode adds nothing to other Navigation blocks', $header_content->add_account_block_item($header_html, ['attrs' => []]) === $header_html);
 check('other menus are left alone', $content->add_account_item('<li>x</li>', (object) ['theme_location' => 'footer']) === '<li>x</li>');
