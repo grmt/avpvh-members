@@ -582,7 +582,13 @@ $test_meta[$member_id][AVPVH_Tenant_SSO::GROUPS_META] = $saved_member_groups;
 $test_current = $admin_id;
 $admin_items = $content->add_account_item('', (object) ['theme_location' => 'primary']);
 check('2FA administrator sees Beheer link to /wp-admin/', str_contains($admin_items, 'https://site.example.invalid/wp-admin/') && str_contains($admin_items, '>Beheer<'));
+
+$saved_name = $test_users[$member_id]->display_name;
+$test_users[$member_id]->display_name = '';
 $test_current = $member_id;
+$nameless_items = $content->add_account_item('', (object) ['theme_location' => 'primary']);
+check('empty display_name omits name header and falls back to Ingelogd label', !str_contains($nameless_items, 'avpvh-account-name') && str_contains($nameless_items, 'title="Ingelogd"'));
+$test_users[$member_id]->display_name = $saved_name;
 
 $header_html = '<header><nav><ul class="wp-block-navigation__container"><li>x</li></ul></nav></header>';
 $header_content = (new ReflectionClass(AVPVH_Tenant_Content::class))->newInstanceWithoutConstructor();
