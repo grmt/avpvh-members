@@ -225,6 +225,14 @@ class AVPVH_Access {
         if (in_array($route, self::read_only_rest_routes(), true)) {
             return $response;
         }
+        // Adding or withdrawing your own photo-tag vote is a frontend action.
+        // The gallery still checks membership and the REST nonce; removing
+        // everyone's votes and editing the tag vocabulary remain behind 2FA.
+        if ($route === '/avpvh-gallery/v1/subject-tags'
+            && strtoupper((string) $request->get_method()) === 'POST'
+            && !(bool) $request->get_param('everyone')) {
+            return $response;
+        }
         $is_privileged = current_user_can('manage_options')
             || (class_exists('AVPVH_Roles') && AVPVH_Roles::current_user_needs_wp_admin());
         if (!$is_privileged) {
