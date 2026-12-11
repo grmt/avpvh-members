@@ -507,6 +507,23 @@ check('other routes of that plugin stay behind 2FA', $access->enforce_step_up_2f
 check('wildcard-looking exempt entries are ignored', $access->enforce_step_up_2fa_for_rest(null, [], new WP_REST_Request('/x/v1/anything', 'POST')) instanceof WP_Error);
 unset($GLOBALS['test_filters']['avpvh_mbrs_2fa_exempt_rest_routes']);
 
+// Gallery votes are self-service, even when the member also has admin rights.
+$tag_route = '/avpvh-gallery/v1/subject-tags';
+foreach ([true, false] as $active) {
+    check('1FA admin may ' . ($active ? 'add' : 'withdraw') . ' own photo tag', $access->enforce_step_up_2fa_for_rest(null, [], new WP_REST_Request($tag_route, 'POST', ['active' => $active, 'everyone' => false])) === null);
+}
+check('own photo tags work with the default everyone parameter', $access->enforce_step_up_2fa_for_rest(null, [], new WP_REST_Request($tag_route, 'POST', ['active' => true])) === null);
+$prior_error = new WP_Error('prior_denial');
+check('own photo tags preserve an earlier permission error', $access->enforce_step_up_2fa_for_rest($prior_error, [], new WP_REST_Request($tag_route, 'POST')) === $prior_error);
+check('removing photo tags for everyone still requires 2FA', $access->enforce_step_up_2fa_for_rest(null, [], new WP_REST_Request($tag_route, 'POST', ['active' => false, 'everyone' => true])) instanceof WP_Error);
+check('truthy everyone parameter cannot bypass 2FA', $access->enforce_step_up_2fa_for_rest(null, [], new WP_REST_Request($tag_route, 'POST', ['everyone' => 'true'])) instanceof WP_Error);
+foreach (['/avpvh-gallery/v1/tag-tree/create', $tag_route . '/other'] as $admin_route) {
+    check('gallery exception does not open ' . $admin_route, $access->enforce_step_up_2fa_for_rest(null, [], new WP_REST_Request($admin_route, 'POST')) instanceof WP_Error);
+}
+foreach (['PUT', 'PATCH', 'DELETE'] as $method) {
+    check('gallery exception does not open ' . $method, $access->enforce_step_up_2fa_for_rest(null, [], new WP_REST_Request($tag_route, $method)) instanceof WP_Error);
+}
+
 $pagenow = 'admin-post.php';
 $_REQUEST['action'] = 'avpvh_save_settings';
 $blocked_admin_post = false;
