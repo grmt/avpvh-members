@@ -83,7 +83,7 @@ $before = static function (array $log, string $a, string $b): bool {
 
 $all = ['1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '2.0', '2.1', '2.2', '2.3', '2.4', '2.5', '2.6', '2.7', '2.8', '2.9',
     '2.10', '2.11', '2.12', '2.13', '2.14', '2.15', '2.16', '2.17', '2.18', '2.19', '2.21', '2.22', '2.23', '2.24', '2.25', '2.26',
-    '2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43'];
+    '2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43', '2.44'];
 
 $log = upgrade_from('0', false);
 check('fresh install: straight to the schema version', $versions($log) === [AVPVH_DB::SCHEMA_VERSION] && !$has($log, 'ALTER TABLE'));
@@ -133,6 +133,11 @@ $log = upgrade_from('2.42', true);
 check('2.43: an existing site keeps auth.<host> and its function addresses, derived from its host', $has($log, 'update_option avpvh_authelia_url=https://auth.example.org')
     && $has($log, 'update_option avpvh_role_emails={"info":{"address":"info@example.org"') && $has($log, '"declaraties":{"address":"declaraties@example.org","role":"penningmeester"')
     && !$has($log, 'update_option avpvh_mail_from_name') && !$has($log, 'update_option avpvh_privacy_url') && !$has($log, '"administrators"'));
+
+$log = upgrade_from('2.43', true);
+check('2.44: known incorrect address marker defaults to off, with an empty reason', $versions($log) === ['2.44']
+    && $has($log, 'is_incorrect TINYINT(1) NOT NULL DEFAULT 0')
+    && $has($log, "incorrect_reason VARCHAR(255) NOT NULL DEFAULT ''"));
 
 $log = upgrade_from(AVPVH_DB::SCHEMA_VERSION, true);
 check('up to date: nothing runs', $log === []);

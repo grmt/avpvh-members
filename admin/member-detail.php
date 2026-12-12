@@ -504,31 +504,39 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
     <?php endif; ?>
     <p class="description"><?php esc_html_e('Een nieuw adres via het profiel sluit de vorige rij af en voegt een nieuwe toe; opnieuw opslaan van hetzelfde adres voegt niets toe. Hier kun je de geldigheidsdatums van een rij corrigeren of een foutieve/dubbele rij verwijderen.', 'avpvh-members'); ?></p>
     <p class="description"><?php esc_html_e('Een adres dat een lid zelf invoert, geeft pas huishoudrechten (gegevens van huisgenoten zien en bewerken) als je het hier bevestigt.', 'avpvh-members'); ?></p>
+    <p class="description"><?php esc_html_e('Markeer bekende fouten met “Adres onjuist” en leg eventueel uit wat er fout is. De oorspronkelijke gegevens blijven bewaard. Een gemarkeerd adres wordt niet in de ledenlijst gebruikt en geeft geen huishoudrechten. Niet gemarkeerd betekent niet dat het adres is gecontroleerd.', 'avpvh-members'); ?></p>
     <div style="overflow-x:auto">
     <table class="wp-list-table widefat striped">
-        <thead><tr><th><?php esc_html_e('Straat', 'avpvh-members'); ?></th><th><?php esc_html_e('Nr', 'avpvh-members'); ?></th><th><?php esc_html_e('Postcode', 'avpvh-members'); ?></th><th><?php esc_html_e('Stad', 'avpvh-members'); ?></th><th><?php esc_html_e('Land', 'avpvh-members'); ?></th><th><?php esc_html_e('Van', 'avpvh-members'); ?></th><th><?php esc_html_e('Tot', 'avpvh-members'); ?></th><th></th></tr></thead>
+        <thead><tr><th><?php esc_html_e('Straat', 'avpvh-members'); ?></th><th><?php esc_html_e('Nr', 'avpvh-members'); ?></th><th><?php esc_html_e('Postcode', 'avpvh-members'); ?></th><th><?php esc_html_e('Stad', 'avpvh-members'); ?></th><th><?php esc_html_e('Land', 'avpvh-members'); ?></th><th><?php esc_html_e('Van', 'avpvh-members'); ?></th><th><?php esc_html_e('Tot', 'avpvh-members'); ?></th><th><?php esc_html_e('Adreskwaliteit', 'avpvh-members'); ?></th><th></th></tr></thead>
         <tbody>
         <?php if (!$addresses) : ?>
-            <tr><td colspan="8"><?php esc_html_e('Geen adressen.', 'avpvh-members'); ?></td></tr>
+            <tr><td colspan="9"><?php esc_html_e('Geen adressen.', 'avpvh-members'); ?></td></tr>
         <?php else : foreach ($addresses as $a) : ?>
+            <?php $address_form = 'avpvh-address-edit-' . (int) $a->id; ?>
             <tr>
                 <td><?php echo esc_html($a->street); ?></td>
                 <td><?php echo esc_html(AVPVH_Address_Normalizer::format_house_number((string) $a->house_number, (string) $a->house_number_addition)); ?></td>
                 <td><?php echo esc_html($a->postal_code); ?></td>
                 <td><?php echo esc_html($a->city); ?></td>
                 <td><?php echo esc_html($a->country); ?></td>
-                <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+                <td><label class="screen-reader-text" for="avpvh-address-from-<?php echo esc_attr($a->id); ?>"><?php esc_html_e('Geldig vanaf', 'avpvh-members'); ?></label><input type="date" id="avpvh-address-from-<?php echo esc_attr($a->id); ?>" name="valid_from" form="<?php echo esc_attr($address_form); ?>" value="<?php echo esc_attr($a->valid_from); ?>" style="width:9.5em"></td>
+                <td><label class="screen-reader-text" for="avpvh-address-until-<?php echo esc_attr($a->id); ?>"><?php esc_html_e('Geldig tot', 'avpvh-members'); ?></label><input type="date" id="avpvh-address-until-<?php echo esc_attr($a->id); ?>" name="valid_until" form="<?php echo esc_attr($address_form); ?>" value="<?php echo esc_attr($a->valid_until); ?>" style="width:9.5em">
+                    <?php echo AVPVH_Address_Cleanup::outdated_badge($a, (string) $member->status); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside ?></td>
+                <td>
+                    <label><input type="checkbox" name="is_incorrect" value="1" form="<?php echo esc_attr($address_form); ?>" <?php checked(!empty($a->is_incorrect)); ?>> <?php esc_html_e('Adres onjuist', 'avpvh-members'); ?></label>
+                    <label class="screen-reader-text" for="avpvh-address-reason-<?php echo esc_attr($a->id); ?>"><?php esc_html_e('Wat is er onjuist?', 'avpvh-members'); ?></label>
+                    <input type="text" id="avpvh-address-reason-<?php echo esc_attr($a->id); ?>" name="incorrect_reason" form="<?php echo esc_attr($address_form); ?>" maxlength="255" value="<?php echo esc_attr($a->incorrect_reason ?? ''); ?>" placeholder="<?php esc_attr_e('Toelichting (optioneel)', 'avpvh-members'); ?>">
+                </td>
+                <td>
+                <form id="<?php echo esc_attr($address_form); ?>" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline">
                     <?php wp_nonce_field('avpvh_update_address'); ?>
                     <input type="hidden" name="action" value="avpvh_update_address">
                     <input type="hidden" name="id" value="<?php echo esc_attr($a->id); ?>">
                     <input type="hidden" name="member_id" value="<?php echo esc_attr($member_id); ?>">
-                    <td><label class="screen-reader-text" for="avpvh-address-from-<?php echo esc_attr($a->id); ?>"><?php esc_html_e('Geldig vanaf', 'avpvh-members'); ?></label><input type="date" id="avpvh-address-from-<?php echo esc_attr($a->id); ?>" name="valid_from" value="<?php echo esc_attr($a->valid_from); ?>" style="width:9.5em"></td>
-                    <td><label class="screen-reader-text" for="avpvh-address-until-<?php echo esc_attr($a->id); ?>"><?php esc_html_e('Geldig tot', 'avpvh-members'); ?></label><input type="date" id="avpvh-address-until-<?php echo esc_attr($a->id); ?>" name="valid_until" value="<?php echo esc_attr($a->valid_until); ?>" style="width:9.5em">
-                        <?php echo AVPVH_Address_Cleanup::outdated_badge($a, (string) $member->status); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside ?></td>
-                    <td>
+                    <input type="hidden" name="address_quality_present" value="1">
                         <button type="submit" class="button button-small"><?php esc_html_e('Opslaan', 'avpvh-members'); ?></button>
                 </form>
-                <?php if (!empty($a->member_entered)) : ?>
+                <?php if (!empty($a->member_entered) && empty($a->is_incorrect)) : ?>
                 <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline">
                     <?php wp_nonce_field('avpvh_confirm_address'); ?>
                     <input type="hidden" name="action" value="avpvh_confirm_address">

@@ -77,7 +77,8 @@ final class AVPVH_DB extends Test_Empty_Stub {
     public static function get_addresses($id) {
         return [
             (object) ['id' => 13, 'street' => 'Fictieve Straat', 'house_number' => '1', 'house_number_addition' => '', 'postal_code' => '1234 AB', 'city' => 'Teststad', 'country' => 'Nederland', 'valid_from' => '2026-01-01', 'valid_until' => null, 'member_entered' => 1],
-            (object) ['id' => 16, 'street' => 'Oude Proefweg', 'house_number' => '9', 'house_number_addition' => '', 'postal_code' => '9999 ZZ', 'city' => 'Vroegerstad', 'country' => 'Nederland', 'valid_from' => '2009-01-01', 'valid_until' => '2010-07-13', 'member_entered' => 0],
+            (object) ['id' => 16, 'street' => 'Oude Proefweg', 'house_number' => '9', 'house_number_addition' => '', 'postal_code' => '9999 ZZ', 'city' => 'Vroegerstad', 'country' => 'Nederland', 'valid_from' => '2009-01-01', 'valid_until' => '2010-07-13', 'member_entered' => 0,
+                'is_incorrect' => 1, 'incorrect_reason' => 'Onleesbaar "bronveld"'],
         ];
     }
     public static function get_all_flags() { return [(object) ['id' => 14, 'slug' => 'nieuwsbrief', 'label' => 'Fictief "kenmerk"', 'affects_fees' => 0, 'sets_inactive' => 0]]; }
@@ -163,6 +164,18 @@ $html = (string) ob_get_clean();
 preg_match_all('~<label[^>]*>\s*<input type="checkbox" name="groups\[\]" value="([a-z-]+)"([^>]*)>~', $html, $boxes, PREG_SET_ORDER);
 check('Ledendetail: birthplace shown', str_contains($html, 'Geboorteplaats') && str_contains($html, 'Geboortedorp'));
 check('Ledendetail: with Oude adressen the whole history', str_contains($html, 'Adreshistorie') && str_contains($html, 'Oude Proefweg'));
+check('Ledendetail: quality marker and escaped reason for historical address', str_contains($html, 'form="avpvh-address-edit-16"  checked')
+    && str_contains($html, 'value="Onleesbaar &quot;bronveld&quot;"') && str_contains($html, 'Niet gemarkeerd betekent niet'));
+$document = new DOMDocument();
+@$document->loadHTML($html);
+$xpath = new DOMXPath($document);
+foreach ([13,16] as $address_id) {
+    $form = 'avpvh-address-edit-' . $address_id;
+    check('Ledendetail: all row controls belong to their own form ' . $address_id,
+        $xpath->query("//input[@form='$form']")->length === 4
+        && $xpath->query("//form[@id='$form']//input[@name='id' and @value='$address_id']")->length === 1
+        && $xpath->query("//form[@id='$form']//input[@name='address_quality_present']")->length === 1);
+}
 
 $box = [];
 foreach ($boxes as [, $group, $attrs]) {

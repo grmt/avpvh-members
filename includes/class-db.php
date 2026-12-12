@@ -6,7 +6,7 @@ require_once __DIR__ . '/class-db-migrations.php';
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.43';
+    const SCHEMA_VERSION = '2.44';
 
     /** Activity types shown on the website agenda/archive by default when created. */
     const SITE_ACTIVITY_TYPES = ['Kamp', 'Weekend', 'Uitje', 'Wandeling', 'Feest', 'Congres', 'Anders'];
@@ -78,6 +78,8 @@ class AVPVH_DB {
             valid_from DATE NULL,
             valid_until DATE NULL,
             member_entered TINYINT(1) NOT NULL DEFAULT 0,
+            is_incorrect TINYINT(1) NOT NULL DEFAULT 0,
+            incorrect_reason VARCHAR(255) NOT NULL DEFAULT '',
             PRIMARY KEY (id),
             KEY member_id (member_id)
         ) $charset;");
@@ -781,6 +783,8 @@ class AVPVH_DB {
                 AVPVH_Site_Settings::seed_previous_values();
                 AVPVH_Role_Emails::seed_previous_values();
             },
+            // Explicitly known incorrect addresses, retaining the source fields.
+            '2.44' => $install,
         ];
     }
 
@@ -1607,7 +1611,7 @@ class AVPVH_DB {
                    AND (a2.valid_until IS NULL OR a2.valid_until >= %s)
                  ORDER BY a2.valid_from DESC, a2.id DESC
                  LIMIT 1
-             )
+             ) AND a.is_incorrect = 0
              WHERE m.status = 'active' AND m.directory_consent = 'granted'
              ORDER BY m.last_name, m.first_name",
             $today, $today
@@ -1636,7 +1640,7 @@ class AVPVH_DB {
     public static function get_addresses(int $member_id): array {
         global $wpdb;
         return $wpdb->get_results($wpdb->prepare(
-            "SELECT * FROM {$wpdb->prefix}avm_addresses WHERE member_id = %d ORDER BY valid_from DESC",
+            "SELECT * FROM {$wpdb->prefix}avm_addresses WHERE member_id = %d ORDER BY valid_from DESC, id DESC",
             $member_id
         )) ?: [];
     }
@@ -1667,6 +1671,14 @@ class AVPVH_DB {
         )) ?: [];
         foreach ($open as $row) {
             if (($address['street'] ?? '') !== '' && AVPVH_Address_Matcher::same($address, $row)) {
+                if (!empty($row->is_incorrect)) {
+                    // Re-saving unchanged data must not remove the warning;
+                    // a correction gets a new row and retains the old source.
+                    if (!array_diff_assoc($fields, array_intersect_key((array) $row, $fields))) {
+                        return (int) $row->id;
+                    }
+                    continue;
+                }
                 // Same address; a spelling fix (city, capitals) is applied in place.
                 if (array_diff_assoc($fields, array_intersect_key((array) $row, $fields))) {
                     $wpdb->update($table, $fields, ['id' => (int) $row->id]);
@@ -1678,6 +1690,9 @@ class AVPVH_DB {
         $yesterday = wp_date('Y-m-d', strtotime($today . ' -1 day'));
         $corrected = 0;
         foreach ($open as $row) {
+            if (!empty($row->is_incorrect) && $row->valid_from === $today) {
+                continue; // Keep the source; ending it yesterday would invert its dates.
+            }
             if ($row->valid_from === $today && !$corrected) {
                 $wpdb->update($table, $fields + ['valid_until' => null, 'member_entered' => (int) $member_entered], ['id' => (int) $row->id]);
                 $corrected = (int) $row->id;
@@ -1702,7 +1717,7 @@ class AVPVH_DB {
      * duplicate created by a failed/retried submission. False when nothing
      * was saved, e.g. reopening a row while another one is still open.
      */
-    public static function update_address(int $id, int $member_id, ?string $valid_from, ?string $valid_until): bool {
+    public static function update_address(int $id, int $member_id, ?string $valid_from, ?string $valid_until, ?bool $is_incorrect = null, string $incorrect_reason = ''): bool {
         global $wpdb;
         // Only one address per member may run on to the present: refuse to
         // reopen a closed row next to an open one. A row that is already
@@ -1715,12 +1730,30 @@ class AVPVH_DB {
         ))) {
             return false;
         }
-        return false !== $wpdb->update(
+        $fields = ['valid_from' => $valid_from, 'valid_until' => $valid_until];
+        $formats = ['%s', '%s'];
+        if ($is_incorrect !== null) {
+            $previous = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE id = %d AND member_id = %d", $id, $member_id));
+            if (!$previous) {
+                return false;
+            }
+            $fields['is_incorrect'] = (int) $is_incorrect;
+            $fields['incorrect_reason'] = $is_incorrect ? mb_substr(sanitize_text_field($incorrect_reason), 0, 255) : '';
+            $formats = [...$formats, '%d', '%s'];
+        }
+        $saved = false !== $wpdb->update(
             "{$wpdb->prefix}avm_addresses",
-            ['valid_from' => $valid_from, 'valid_until' => $valid_until],
+            $fields,
             ['id' => $id, 'member_id' => $member_id],
-            ['%s', '%s'], ['%d', '%d']
+            $formats, ['%d', '%d']
         );
+        if ($saved && $is_incorrect !== null && ((int) ($previous->is_incorrect ?? 0) !== $fields['is_incorrect']
+                || (string) ($previous->incorrect_reason ?? '') !== $fields['incorrect_reason'])) {
+            self::log_member_change($member_id, 'adres: onjuist',
+                wp_json_encode(['id' => $id, 'is_incorrect' => (int) ($previous->is_incorrect ?? 0), 'reason' => (string) ($previous->incorrect_reason ?? '')]),
+                wp_json_encode(['id' => $id, 'is_incorrect' => $fields['is_incorrect'], 'reason' => $fields['incorrect_reason']]));
+        }
+        return $saved;
     }
 
     /** The board confirms an address a member entered themselves. */
@@ -2421,13 +2454,15 @@ class AVPVH_DB {
     public static function current_address(int $member_id): ?object {
         global $wpdb;
         $today = current_time('Y-m-d');
-        return $wpdb->get_row($wpdb->prepare(
+        $address = $wpdb->get_row($wpdb->prepare(
             "SELECT * FROM {$wpdb->prefix}avm_addresses WHERE member_id = %d
              AND (valid_from IS NULL OR valid_from <= %s)
              AND (valid_until IS NULL OR valid_until >= %s)
-             ORDER BY valid_from DESC LIMIT 1",
+             ORDER BY valid_from DESC, id DESC LIMIT 1",
             $member_id, $today, $today
-        )) ?: null;
+        ));
+        // Do not fall back to an older address when the latest is known wrong.
+        return $address && empty($address->is_incorrect) ? $address : null;
     }
 
     public static function is_same_household(int $member_id_1, int $member_id_2): bool {
@@ -2451,7 +2486,8 @@ class AVPVH_DB {
         if (!$addr_1 || !$addr_2 || !$addr_1->street || !$addr_2->street) {
             return false;
         }
-        if (!empty($addr_1->member_entered) || !empty($addr_2->member_entered)) {
+        if (!empty($addr_1->member_entered) || !empty($addr_2->member_entered)
+                || !empty($addr_1->is_incorrect) || !empty($addr_2->is_incorrect)) {
             return false;
         }
         return AVPVH_Address_Matcher::same($addr_1, $addr_2);

@@ -793,7 +793,9 @@ class AVPVH_Admin {
         }
         $valid_from = sanitize_text_field(wp_unslash($_POST['valid_from'] ?? '')) ?: null;
         $valid_until = sanitize_text_field(wp_unslash($_POST['valid_until'] ?? '')) ?: null;
-        $saved = $id && $member_id && AVPVH_DB::update_address($id, $member_id, $valid_from, $valid_until);
+        $is_incorrect = isset($_POST['address_quality_present']) ? !empty($_POST['is_incorrect']) : null;
+        $incorrect_reason = sanitize_text_field(wp_unslash($_POST['incorrect_reason'] ?? ''));
+        $saved = $id && $member_id && AVPVH_DB::update_address($id, $member_id, $valid_from, $valid_until, $is_incorrect, $incorrect_reason);
         $outcome = $saved ? ['address_updated' => '1'] : ['address_error' => 'open'];
         wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact'] + $outcome, admin_url('admin.php')));
         exit;

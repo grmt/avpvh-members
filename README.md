@@ -115,6 +115,14 @@ The `/avpvh-login/` page is bypassed by Authelia. The plugin renders a login scr
 
 ### Address dates in member imports
 
+In Ledendetail → Adreshistorie, **Adres onjuist** marks a known error, with
+an optional explanation (for example, an unreadable street or postcode).
+The original fields remain stored. Unmarked does not mean verified.
+Marked addresses are omitted from the ledenlijst and do not grant household
+rights; the profile shows a warning. Saving an unchanged profile keeps the
+mark; a corrected address gets a new row. Address cleanup skips marked rows,
+and merging members retains them separately with their explanation.
+
 Membership-administration addresses without a start date use **2025-01-01**,
 including newly created members in `reconcile-members.py`. An optional
 `adres_begindatum` / `Begindatum adres` column preserves an explicit date.
