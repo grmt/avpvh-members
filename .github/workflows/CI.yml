@@ -102,7 +102,13 @@ jobs:
           docker exec "$LDAP_CONTAINER" ldapadd -x -H ldap://localhost:389 \
             -D cn=admin,cn=config -w fixture-config -f /etc/ldap/schema/misc.ldif
       - name: "PHPUnit with real LDAP coverage"
-        run: vendor/bin/phpunit tests/scripts/login-aliases-openldap.phpt --coverage-clover coverage-wordpress.xml
+        # Exercise the alias service too: otherwise static analysis marks its
+        # global declarations as missed despite them having no runtime opcode.
+        run: >-
+          vendor/bin/phpunit tests/scripts/login-aliases-openldap.phpt
+          tests/scripts/login-aliases.phpt tests/scripts/login-aliases-disabled.phpt
+          tests/scripts/direct-access-login-aliases.phpt
+          --coverage-clover coverage-wordpress.xml
       - name: "Upload LDAP coverage to Codecov"
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
