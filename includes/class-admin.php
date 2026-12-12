@@ -684,7 +684,9 @@ class AVPVH_Admin {
             exit;
         }
 
-        AVPVH_DB::delete_identity_by_id($member_id, $identity_id);
+        if (AVPVH_DB::delete_identity_by_id($member_id, $identity_id) === false) {
+            wp_die(esc_html__('Verwijderen is niet gelukt. Kies een ander primair adres als je dit adres als primair gebruikt. Probeer het anders later opnieuw.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 503]);
+        }
 
         wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'identity_deleted' => '1'], admin_url('admin.php')));
         exit;

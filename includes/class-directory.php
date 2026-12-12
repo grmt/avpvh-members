@@ -63,15 +63,21 @@ final class AVPVH_Directory {
         return $result;
     }
 
-    /** @param array{mail?: string, display_name?: string} $fields */
+    /** @param array{mail?: string, display_name?: string, login_aliases?: string[]} $fields */
     public static function update_user(string $uid, array $fields): true|\WP_Error {
-        $fields = array_intersect_key($fields, ['mail' => 1, 'display_name' => 1]);
+        $fields = array_intersect_key($fields, ['mail' => 1, 'display_name' => 1, 'login_aliases' => 1]);
         if (!$fields) {
             return true;
         }
         $result = self::backend()->update_user($uid, $fields);
         if ($result === true) {
             AVPVH_Directory_Cache::refresh_user($uid);
+            if (array_key_exists('mail', $fields) && class_exists('AVPVH_Login_Aliases') && AVPVH_Login_Aliases::enabled()) {
+                $member = AVPVH_DB::get_member_by_lldap_uid($uid);
+                if ($member) {
+                    AVPVH_Login_Aliases::sync_after_change((int) $member->id);
+                }
+            }
         }
         return $result;
     }
@@ -302,7 +308,11 @@ final class AVPVH_Directory_OpenLDAP implements AVPVH_Directory_Backend {
 
     private static function user_from_entry(array $entry): array {
         $display = self::first($entry, 'displayName') ?: self::first($entry, 'cn');
-        return ['uid' => strtolower(self::first($entry, 'uid')), 'mail' => self::first($entry, 'mail'), 'display_name' => $display];
+        $aliases = [];
+        for ($i = 0; $i < ($entry['maillocaladdress']['count'] ?? 0); $i++) {
+            $aliases[] = strtolower(trim((string) $entry['maillocaladdress'][$i]));
+        }
+        return ['uid' => strtolower(self::first($entry, 'uid')), 'mail' => self::first($entry, 'mail'), 'display_name' => $display, 'login_aliases' => $aliases];
     }
 
     public function get_user(string $uid): ?array {
@@ -310,7 +320,7 @@ final class AVPVH_Directory_OpenLDAP implements AVPVH_Directory_Backend {
         if (is_wp_error($conn)) {
             return null;
         }
-        $result = @ldap_read($conn, $this->user_dn($uid), '(objectClass=inetOrgPerson)', ['uid', 'mail', 'displayName', 'cn']);
+        $result = @ldap_read($conn, $this->user_dn($uid), '(objectClass=inetOrgPerson)', ['uid', 'mail', 'displayName', 'cn', 'mailLocalAddress']);
         if ($result === false) {
             return null;
         }
@@ -345,6 +355,37 @@ final class AVPVH_Directory_OpenLDAP implements AVPVH_Directory_Backend {
         $conn = $this->connection();
         if (is_wp_error($conn)) {
             return $conn;
+        }
+        if (array_key_exists('login_aliases', $fields)) {
+            // A separate attribute keeps mail single-valued for mailings and
+            // Authelia's reset/2FA messages. Add the auxiliary object class and
+            // replace/remove its aliases in one atomic LDAP modification.
+            $aliases = array_values(array_unique(array_map(
+                static fn($mail) => strtolower(trim((string) $mail)), (array) $fields['login_aliases']
+            )));
+            foreach ($aliases as $alias) {
+                if (!is_email($alias)) {
+                    return new \WP_Error('avpvh_alias', 'Ongeldig inlog-e-mailadres.');
+                }
+            }
+            $result = @ldap_read($conn, $this->user_dn($uid), '(objectClass=inetOrgPerson)', ['objectClass', 'mailLocalAddress']);
+            if ($result === false) {
+                return $this->error('Inlogadressen lezen mislukt');
+            }
+            $entry = ldap_get_entries($conn, $result)[0] ?? [];
+            $classes = array_map('strtolower', array_filter($entry['objectclass'] ?? [], 'is_string'));
+            $batch = [];
+            if ($aliases && !in_array('inetlocalmailrecipient', $classes, true)) {
+                $batch[] = ['attrib' => 'objectClass', 'modtype' => LDAP_MODIFY_BATCH_ADD, 'values' => ['inetLocalMailRecipient']];
+            }
+            if ($aliases) {
+                $batch[] = ['attrib' => 'mailLocalAddress', 'modtype' => LDAP_MODIFY_BATCH_REPLACE, 'values' => $aliases];
+            } elseif (!empty($entry['maillocaladdress']['count'])) {
+                $batch[] = ['attrib' => 'mailLocalAddress', 'modtype' => LDAP_MODIFY_BATCH_REMOVE_ALL];
+            }
+            if ($batch && !@ldap_modify_batch($conn, $this->user_dn($uid), $batch)) {
+                return $this->error('Inlogadressen bijwerken mislukt');
+            }
         }
         $mods = [];
         if (array_key_exists('display_name', $fields) && trim((string) $fields['display_name']) !== '') {
@@ -493,7 +534,7 @@ final class AVPVH_Directory_OpenLDAP implements AVPVH_Directory_Backend {
     }
 
     public function list_users(): array|\WP_Error {
-        $entries = $this->search($this->people_dn(), '(objectClass=inetOrgPerson)', ['uid', 'mail', 'displayName', 'cn']);
+        $entries = $this->search($this->people_dn(), '(objectClass=inetOrgPerson)', ['uid', 'mail', 'displayName', 'cn', 'mailLocalAddress']);
         if (is_wp_error($entries)) {
             return $entries;
         }

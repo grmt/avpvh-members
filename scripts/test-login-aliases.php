@@ -1,0 +1,184 @@
+<?php
+declare(strict_types=1);
+
+/** Real identity SQL + directory facade, with SQLite and a recording backend. */
+if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+    echo "SKIP: needs pdo_sqlite.\n";
+    exit(0);
+}
+define('ABSPATH', __DIR__ . '/');
+define('AVPVH_LDAP_LOGIN_ALIASES', getenv('TEST_ALIASES_DISABLED') !== '1');
+class WP_Error {
+    public function __construct(public string $code = '', public string $message = '') {}
+    public function get_error_message(): string { return $this->message; }
+}
+function is_wp_error($v): bool { return $v instanceof WP_Error; }
+function is_email($v): bool { return filter_var($v, FILTER_VALIDATE_EMAIL) !== false; }
+function sanitize_key($v): string { return strtolower(trim($v)); }
+function sanitize_email($v): string { return trim($v); }
+function current_time($v): string { return '2026-01-01 12:00:00'; }
+function add_action(...$args): void {}
+require dirname(__DIR__) . '/includes/class-directory.php';
+require dirname(__DIR__) . '/includes/class-directory-cache.php';
+require dirname(__DIR__) . '/includes/class-db.php';
+require dirname(__DIR__) . '/includes/class-login-aliases.php';
+
+class Alias_Test_DB {
+    public string $prefix = 'wp_';
+    public PDO $db;
+    public bool $lock_ok = true;
+    public bool $fail_delete = false;
+    public int $held = 0;
+    public function __construct() {
+        $this->db = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $this->db->exec("CREATE TABLE wp_avm_members (id INTEGER PRIMARY KEY, lldap_user_id TEXT, wp_user_id INTEGER, status TEXT DEFAULT 'active')");
+        $this->db->exec('CREATE TABLE wp_avm_member_identities (id INTEGER PRIMARY KEY, member_id INTEGER, provider TEXT, email TEXT UNIQUE, is_primary INTEGER, verified_at TEXT)');
+        $this->db->exec('CREATE TABLE wp_avm_directory_users (user_id TEXT PRIMARY KEY, email TEXT, lowercase_email TEXT, display_name TEXT, synced_at TEXT)');
+        $this->db->exec("INSERT INTO wp_avm_members (id, lldap_user_id) VALUES (1, 'fixture.member'), (2, 'other.member'), (3, '')");
+    }
+    public function prepare(string $sql, ...$args): string {
+        foreach ($args as $arg) {
+            $sql = preg_replace_callback('/%[ds]/', fn($m) => $m[0] === '%d' ? (string) (int) $arg : $this->db->quote((string) $arg), $sql, 1);
+        }
+        return $sql;
+    }
+    public function get_var(string $sql): mixed {
+        if (str_contains($sql, 'GET_LOCK')) { if (!$this->lock_ok) { return 0; } $this->held++; return 1; }
+        if (str_contains($sql, 'RELEASE_LOCK')) { $this->held--; return 1; }
+        $v = $this->db->query($sql)->fetchColumn();
+        return $v === false ? null : $v;
+    }
+    public function get_row(string $sql): ?object {
+        // Only identity/uid/email fields matter to these flows; the production
+        // member SELECT also asks for business fields absent from this fixture.
+        if (str_contains($sql, 'FROM wp_avm_directory_users u')) {
+            $sql = preg_replace('/^SELECT .*? FROM /s', 'SELECT m.id, m.lldap_user_id, u.email FROM ', $sql);
+        }
+        return $this->db->query($sql)->fetchObject() ?: null;
+    }
+    public function get_col(string $sql): array { return $this->db->query($sql)->fetchAll(PDO::FETCH_COLUMN); }
+    public function get_results(string $sql): array { return $this->db->query($sql)->fetchAll(PDO::FETCH_OBJ); }
+    public function query(string $sql): int|false { return $this->db->exec($sql); }
+    public function insert(string $table, array $data, ...$args): int|false {
+        return $this->db->prepare('INSERT INTO ' . $table . ' (' . implode(',', array_keys($data)) . ') VALUES (' . implode(',', array_fill(0, count($data), '?')) . ')')->execute(array_values($data)) ? 1 : false;
+    }
+    public function replace(string $table, array $data, ...$args): int|false {
+        return $this->db->prepare('INSERT OR REPLACE INTO ' . $table . ' (' . implode(',', array_keys($data)) . ') VALUES (' . implode(',', array_fill(0, count($data), '?')) . ')')->execute(array_values($data)) ? 1 : false;
+    }
+    public function update(string $table, array $data, array $where, ...$args): int|false {
+        $pairs = fn($a) => implode(' AND ', array_map(fn($k) => "$k = ?", array_keys($a)));
+        $stmt = $this->db->prepare("UPDATE $table SET " . str_replace(' AND ', ', ', $pairs($data)) . ' WHERE ' . $pairs($where));
+        $stmt->execute([...array_values($data), ...array_values($where)]);
+        return $stmt->rowCount();
+    }
+    public function delete(string $table, array $where, ...$args): int|false {
+        if ($this->fail_delete) { return false; }
+        if ($this->held !== 1 && AVPVH_Login_Aliases::enabled()) { throw new RuntimeException('Deletion outside alias lock'); }
+        $stmt = $this->db->prepare("DELETE FROM $table WHERE " . implode(' AND ', array_map(fn($k) => "$k = ?", array_keys($where))));
+        $stmt->execute(array_values($where));
+        return $stmt->rowCount();
+    }
+}
+class Alias_Test_Backend implements AVPVH_Directory_Backend {
+    public array $users = ['fixture.member' => ['uid' => 'fixture.member', 'mail' => 'primary@example.test', 'display_name' => 'Fixture Member', 'login_aliases' => []]];
+    public array $writes = [];
+    public bool $fail = false;
+    public function get_user(string $uid): ?array { return $this->users[$uid] ?? null; }
+    public function update_user(string $uid, array $fields): true|WP_Error {
+        if (isset($fields['login_aliases']) && $GLOBALS['wpdb']->held !== 1) { throw new RuntimeException('Alias write outside member lock'); }
+        if ($this->fail) { return new WP_Error('directory', 'Fixture directory unavailable'); }
+        $this->writes[] = $fields;
+        $this->users[$uid] = array_replace($this->users[$uid], $fields);
+        return true;
+    }
+    public function create_user(string $uid, string $mail, string $display_name): true|WP_Error { throw new LogicException(); }
+    public function delete_user(string $uid): true|WP_Error { throw new LogicException(); }
+    public function list_groups(): array|WP_Error { return []; }
+    public function get_user_groups(string $uid): array|WP_Error { return []; }
+    public function get_all_group_memberships(): array|WP_Error { return []; }
+    public function add_to_group(string $uid, string $group): true|WP_Error { throw new LogicException(); }
+    public function remove_from_group(string $uid, string $group): true|WP_Error { throw new LogicException(); }
+    public function list_users(): array|WP_Error { return array_values($this->users); }
+    public function test_connection(): true|WP_Error { return true; }
+}
+function check(string $label, bool $ok): void {
+    echo ($ok ? '[OK] ' : '[FAIL] ') . $label . "\n";
+    if (!$ok) { exit(1); }
+}
+$wpdb = new Alias_Test_DB();
+$backend = new Alias_Test_Backend();
+AVPVH_Directory::set_backend($backend);
+AVPVH_Directory_Cache::upsert($backend->users['fixture.member']);
+AVPVH_DB::ensure_identity(1, 'email', 'primary@example.test', true, true);
+AVPVH_DB::ensure_identity(1, 'email', 'extra@example.test', false, false);
+check('unverified address never becomes a password alias', $backend->users['fixture.member']['login_aliases'] === []);
+AVPVH_DB::ensure_identity(1, 'email', 'EXTRA@example.test', false, true);
+if (!AVPVH_Login_Aliases::enabled()) {
+    check('disabled feature makes no LDAP writes or locks', $backend->writes === [] && $wpdb->held === 0);
+    exit(0);
+}
+check('confirmation adds the normalized password alias', $backend->users['fixture.member']['login_aliases'] === ['extra@example.test']);
+check('mailing-list cache and LDAP primary stay unchanged', AVPVH_DB::get_member(1)->email === 'primary@example.test' && $backend->users['fixture.member']['mail'] === 'primary@example.test');
+check('another member cannot claim the verified address', !AVPVH_DB::ensure_identity(2, 'email', 'extra@example.test', false, true));
+AVPVH_DB::sync_primary_email_identity(1, 'primary@example.test');
+check('password login preserves a separate verified plain-email identity', count(AVPVH_DB::get_member_identities(1)) === 2 && $backend->users['fixture.member']['login_aliases'] === ['extra@example.test']);
+AVPVH_DB::ensure_identity(1, 'google', 'google@example.test', false, true);
+check('verified OAuth identities work as password aliases too', $backend->users['fixture.member']['login_aliases'] === ['extra@example.test', 'google@example.test']);
+$extra = AVPVH_DB::get_identity_by_email('extra@example.test');
+$log = tempnam(sys_get_temp_dir(), 'alias-test-log-');
+$previous_log = ini_get('error_log');
+ini_set('error_log', $log);
+try {
+    $backend->fail = true;
+    check('failed LDAP revocation refuses deletion', !AVPVH_DB::delete_identity_by_id(1, (int) $extra->id));
+    check('failed revocation keeps the identity and releases the lock', AVPVH_DB::get_identity_by_email('extra@example.test') !== null && $wpdb->held === 0);
+    $backend->fail = false;
+    $wpdb->lock_ok = false;
+    check('busy lock prevents deletion', !AVPVH_DB::delete_identity_by_id(1, (int) $extra->id));
+    $wpdb->lock_ok = true;
+    check('successful removal revokes LDAP and deletes SQL', AVPVH_DB::delete_identity_by_id(1, (int) $extra->id) && AVPVH_DB::get_identity_by_email('extra@example.test') === null && $backend->users['fixture.member']['login_aliases'] === ['google@example.test']);
+    AVPVH_Login_Aliases::sync_member(1);
+    check('periodic retry never restores a deleted alias', $backend->users['fixture.member']['login_aliases'] === ['google@example.test']);
+    $primary = AVPVH_DB::get_identity_by_email('primary@example.test');
+    check('primary cannot be falsely reported as revoked', !AVPVH_DB::delete_identity_by_id(1, (int) $primary->id));
+    AVPVH_Directory::update_user('fixture.member', ['mail' => 'google@example.test']);
+    check('choosing a new primary preserves the old verified login', $backend->users['fixture.member']['login_aliases'] === ['primary@example.test'] && AVPVH_DB::get_member(1)->email === 'google@example.test');
+    check('old primary can now be removed', AVPVH_DB::delete_identity_by_id(1, (int) $primary->id) && $backend->users['fixture.member']['login_aliases'] === []);
+    $backend->fail = true;
+    AVPVH_DB::ensure_identity(1, 'email', 'retry@example.test', false, true);
+    check('directory outage keeps ownership proof for retry', AVPVH_DB::get_identity_by_email('retry@example.test')->verified_at !== null && $backend->users['fixture.member']['login_aliases'] === []);
+    $backend->fail = false;
+    AVPVH_Login_Aliases::sync_member(1);
+    check('retry applies the confirmed address after recovery', $backend->users['fixture.member']['login_aliases'] === ['retry@example.test']);
+    $wpdb->fail_delete = true;
+    $retry = AVPVH_DB::get_identity_by_email('retry@example.test');
+    check('SQL failure never reports a successful removal', !AVPVH_DB::delete_identity_by_id(1, (int) $retry->id));
+    $wpdb->fail_delete = false;
+    AVPVH_Login_Aliases::sync_member(1);
+    check('failed SQL removal can be reconciled', $backend->users['fixture.member']['login_aliases'] === ['retry@example.test']);
+    $backend->users['fixture.member']['login_aliases'] = [];
+    check('scheduled backfill repairs existing verified aliases', AVPVH_Login_Aliases::sync_all()['failed'] === 0 && $backend->users['fixture.member']['login_aliases'] === ['retry@example.test']);
+    $backend->users['fixture.member']['login_aliases'] = [];
+    $backend->fail = true;
+    check('scheduled sync reports failures for later retry', AVPVH_Login_Aliases::sync_all()['failed'] === 1);
+    $backend->fail = false;
+    check('member without directory account is skipped', AVPVH_Login_Aliases::sync_member(3) === true);
+    check('all locks released', $wpdb->held === 0);
+    // Imported/proxy accounts may have a contact address without a matching
+    // primary identity row. Reconciliation must insert it, never repurpose
+    // a verified non-primary plain-email row and lose that working login.
+    $wpdb = new Alias_Test_DB();
+    $backend = new Alias_Test_Backend();
+    AVPVH_Directory::set_backend($backend);
+    AVPVH_Directory_Cache::upsert($backend->users['fixture.member']);
+    AVPVH_DB::ensure_identity(1, 'email', 'separate@example.test', false, true);
+    AVPVH_DB::sync_primary_email_identity(1, 'primary@example.test');
+    check('missing primary row is inserted without overwriting verified extra',
+        count(AVPVH_DB::get_member_identities(1)) === 2
+        && AVPVH_DB::get_identity_by_email('separate@example.test') !== null
+        && $backend->users['fixture.member']['login_aliases'] === ['separate@example.test']);
+} finally {
+    ini_set('error_log', $previous_log);
+    unlink($log);
+}
+echo "Login alias tests: OK\n";

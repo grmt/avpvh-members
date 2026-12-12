@@ -6,6 +6,7 @@ WordPress plugin for AVP Philips van Horne to manage members, camp participation
 
 - **OAuth2 Login:** Members log in with Google or Microsoft. Login flow matches their registered email address to the member database.
 - **SSO Password Login:** Authelia username+password login via "Inloggen met wachtwoord" using a 1FA SSO callback (`/avpvh-sso/`).
+- **Verified login aliases (opt-in):** Extra confirmed addresses also work with the same Authelia password; the primary address stays the destination for mailing lists and account messages. Setup and rollback: [README-login-aliases.md](README-login-aliases.md).
 - **Step-Up 2FA:** Normal member access requires only 1FA (OAuth or password). Stepping up to administrative areas (`/wp-admin/**`) triggers Authelia two-factor authentication (TOTP/WebAuthn).
 - **Auto-login via proxy header:** When an Authelia session is active, `HTTP_REMOTE_USER` is trusted for automatic WP session setup.
 - **Identity Management:** OpenLDAP (`ou=avpvh,dc=nl`) is the single source of truth for identity (emails, user IDs, groups). Fast local SQL JOINs via the `pvh_avm_directory_users` cache table.

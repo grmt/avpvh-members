@@ -1,0 +1,7 @@
+dn: ou=avpvh,dc=nl
+objectClass: organizationalUnit
+ou: avpvh
+
+dn: ou=people,ou=avpvh,dc=nl
+objectClass: organizationalUnit
+ou: people
