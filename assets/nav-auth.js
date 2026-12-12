@@ -291,6 +291,15 @@
             var nameLabel = cfg.userLabel + ' · ' + memberStatus;
             menu.appendChild(makeMenuLabel(nameLabel, [cfg.userLabel, cfg.roleLabel, cfg.memberRoleLabel].filter(Boolean).join(' · ')));
             menu.appendChild(makeMenuLink(labels.myProfile || 'Mijn profiel', cfg.profileUrl));
+            if (cfg.addBlogUrl) {
+                var addBlogItem = makeMenuLink(labels.addBlog || 'Blog toevoegen', cfg.addBlogUrl);
+                addBlogItem.classList.add('avpvh-auth-status__extra');
+                var addIcon = document.createElement('span');
+                addIcon.setAttribute('aria-hidden', 'true');
+                addIcon.textContent = '+';
+                addBlogItem.querySelector('a').prepend(addIcon);
+                menu.appendChild(addBlogItem);
+            }
             if (cfg.paymentsUrl) {
                 menu.appendChild(makeMenuLink(labels.myPayments || 'Mijn betalingen', cfg.paymentsUrl));
             }
