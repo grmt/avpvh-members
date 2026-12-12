@@ -946,6 +946,7 @@ class AVPVH_Access {
             $member = AVPVH_DB::get_member_by_lldap_uid($lldap_uid);
             if (!$member) {
                 $this->proxy_login_failure = 'no_member';
+                AVPVH_DB::log_attempt('', 'proxy', 'no_member', $lldap_uid);
                 return;
             }
         }
@@ -978,6 +979,7 @@ class AVPVH_Access {
         $member = AVPVH_DB::get_member_by_lldap_uid($lldap_uid);
         if (!$member) {
             $this->proxy_login_failure = 'no_member';
+            AVPVH_DB::log_attempt('', 'proxy', 'no_member', $lldap_uid);
             return;
         }
 
@@ -992,11 +994,12 @@ class AVPVH_Access {
         $user = AVPVH_DB::get_or_create_wp_user((string) $email, $member);
         if (!$user) {
             $this->proxy_login_failure = 'account_link';
+            AVPVH_DB::log_attempt((string) $email, 'proxy', 'no_account', $lldap_uid);
             error_log("AVPVH_Access: no WordPress account for member {$member->id} after Remote-User login."); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- operational login failure log
             return;
         }
 
-        AVPVH_DB::log_attempt($email, 'proxy', 'success');
+        AVPVH_DB::log_attempt($email, 'proxy', 'success', $lldap_uid);
         self::mark_next_session_auth('proxy', $is_2fa_route);
         wp_set_current_user($user->ID);
         wp_set_auth_cookie($user->ID);

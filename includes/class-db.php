@@ -6,7 +6,7 @@ require_once __DIR__ . '/class-db-migrations.php';
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.44';
+    const SCHEMA_VERSION = '2.45';
 
     /** Activity types shown on the website agenda/archive by default when created. */
     const SITE_ACTIVITY_TYPES = ['Kamp', 'Weekend', 'Uitje', 'Wandeling', 'Feest', 'Congres', 'Anders'];
@@ -147,10 +147,13 @@ class AVPVH_DB {
             id INT UNSIGNED NOT NULL AUTO_INCREMENT,
             attempted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             email VARCHAR(255) NOT NULL DEFAULT '',
-            method ENUM('proxy','google','microsoft','password_reset','email') NOT NULL,
-            result ENUM('success','no_member','hibp_warned','link_sent') NOT NULL,
+            username VARCHAR(255) NOT NULL DEFAULT '',
+            method ENUM('proxy','google','microsoft','password_reset','email','authelia') NOT NULL,
+            result ENUM('success','no_member','hibp_warned','link_sent','wrong_password','wrong_2fa','unknown_user','banned','no_account') NOT NULL,
             ip VARCHAR(45) NOT NULL DEFAULT '',
+            external_id VARCHAR(64) NULL DEFAULT NULL,
             PRIMARY KEY (id),
+            UNIQUE KEY external_id (external_id),
             KEY attempted_at (attempted_at),
             KEY email (email(100))
         ) $charset;");
@@ -785,6 +788,11 @@ class AVPVH_DB {
             },
             // Explicitly known incorrect addresses, retaining the source fields.
             '2.44' => $install,
+            // Login attempts also hold failed Authelia logins (imported by
+            // the server's authelia-login-attempts job) and failed Authelia
+            // to WordPress hand-overs: username and external_id columns, new
+            // method and results. dbDelta() in install() makes the changes.
+            '2.45' => $install,
         ];
     }
 
@@ -955,32 +963,92 @@ class AVPVH_DB {
         ));
     }
 
-    public static function log_attempt(string $email, string $method, string $result): void {
-        // Skip syntactically invalid addresses.
+    /**
+     * $username: the login name, for attempts that have one instead of (or
+     * next to) an e-mail address, such as an Authelia login without a member.
+     */
+    public static function log_attempt(string $email, string $method, string $result, string $username = ''): void {
+        if ($email === '' && $username !== '') {
+            self::insert_attempt(['email' => '', 'username' => $username, 'method' => $method, 'result' => $result]);
+        } elseif (self::accepts_attempt_email($email)) {
+            self::insert_attempt(['email' => $email, 'username' => $username, 'method' => $method, 'result' => $result]);
+        }
+    }
+
+    /** Preserve the existing email/DNS/disposable-domain rules for login logging. */
+    private static function accepts_attempt_email(string $email): bool {
         if (!is_email($email)) {
-            return;
+            return false;
         }
 
         // Skip addresses whose domain has no MX or A record, or is on the disposable blacklist.
         $domain = substr(strrchr($email, '@'), 1);
         if ($domain && !checkdnsrr($domain, 'MX') && !checkdnsrr($domain, 'A')) {
-            return;
+            return false;
         }
         // require, not require_once: the file returns the list, and a second
         // require_once in the same request would return true instead.
         $blacklist = require AVPVH_PLUGIN_DIR . 'includes/disposable-domains.php'; // NOSONAR php:S2003
-        if (in_array(strtolower($domain), $blacklist, true)) {
-            return;
-        }
+        return !in_array(strtolower($domain), $blacklist, true);
+    }
+
+    /** @param array{email: string, username: string, method: string, result: string} $row */
+    private static function insert_attempt(array $row): void {
 
         global $wpdb;
         // REMOTE_ADDR, not X-Forwarded-For: the latter comes from the client (see AVPVH_OAuth::get_client_ip()).
         $ip = sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'] ?? ''));
         $wpdb->insert(
             "{$wpdb->prefix}avm_login_attempts",
-            ['email' => $email, 'method' => $method, 'result' => $result, 'ip' => $ip],
-            ['%s', '%s', '%s', '%s']
+            $row + ['ip' => $ip],
+            ['%s', '%s', '%s', '%s', '%s']
         );
+    }
+
+    /**
+     * Stores failed logins from Authelia's authentication log, as exported
+     * by the server's authelia-login-attempts job. Each row: id (Authelia's
+     * log id), time (UTC, "Y-m-d H:i:s"), successful, banned, username (the
+     * LDAP uid; empty when Authelia found no such user), input (what was
+     * typed, from Authelia's container log; may be empty), auth_type and ip.
+     * Successful logins are skipped: WordPress logs those itself. A row
+     * already imported (same Authelia id) is skipped too.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return int rows added
+     */
+    public static function import_authelia_attempts(array $rows): int {
+        global $wpdb;
+        $added = 0;
+        foreach ($rows as $row) {
+            $id = (int) ($row['id'] ?? 0);
+            $time = (string) ($row['time'] ?? '');
+            if ($id <= 0 || !empty($row['successful']) || !preg_match('/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\z/', $time)) {
+                continue;
+            }
+            $uid = substr(trim((string) ($row['username'] ?? '')), 0, 255);
+            $input = substr(trim((string) ($row['input'] ?? '')), 0, 255);
+            $email = '';
+            if ($uid !== '') {
+                $member = self::get_member_by_lldap_uid($uid);
+                $email = $member ? (string) $member->email : '';
+            } elseif (is_email($input)) {
+                $email = $input;
+            }
+            $result = match (true) {
+                !empty($row['banned']) => 'banned',
+                $uid === '' => 'unknown_user',
+                strtoupper((string) ($row['auth_type'] ?? '1FA')) !== '1FA' => 'wrong_2fa',
+                default => 'wrong_password',
+            };
+            $added += (int) $wpdb->query($wpdb->prepare(
+                "INSERT IGNORE INTO {$wpdb->prefix}avm_login_attempts (attempted_at, email, username, method, result, ip, external_id)
+                 VALUES (%s, %s, %s, 'authelia', %s, %s, %s)",
+                $time, $email, $uid !== '' ? $uid : $input, $result,
+                substr((string) ($row['ip'] ?? ''), 0, 45), 'authelia:' . $id
+            ));
+        }
+        return $added;
     }
 
     public static function get_login_attempts(int $limit = 200): array {
@@ -1004,8 +1072,8 @@ class AVPVH_DB {
 
         if ($args['search'] !== '') {
             $like = '%' . $wpdb->esc_like($args['search']) . '%';
-            $where[] = '(email LIKE %s OR ip LIKE %s OR method LIKE %s OR result LIKE %s)';
-            array_push($values, $like, $like, $like, $like);
+            $where[] = '(email LIKE %s OR username LIKE %s OR ip LIKE %s OR method LIKE %s OR result LIKE %s)';
+            array_push($values, $like, $like, $like, $like, $like);
         }
         $methods = array_values(array_filter((array) $args['method'], 'strlen'));
         if ($methods) {
@@ -1027,7 +1095,7 @@ class AVPVH_DB {
         }
 
         $where_sql = $where ? ' WHERE ' . implode(' AND ', $where) : '';
-        $allowed_orderby = ['id', 'attempted_at', 'email', 'method', 'result', 'ip'];
+        $allowed_orderby = ['id', 'attempted_at', 'email', 'username', 'method', 'result', 'ip'];
         $orderby = in_array($args['orderby'], $allowed_orderby, true) ? $args['orderby'] : 'attempted_at';
         $order = strtolower($args['order']) === 'asc' ? 'ASC' : 'DESC';
         $per_page = max(1, min(500, (int) $args['per_page']));

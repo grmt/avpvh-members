@@ -42,7 +42,7 @@ class AVPVH_DB {
     }
     public static function sync_primary_email_identity(int $member_id, string $email): void {}
     public static function get_or_create_wp_user(string $email, object $member): ?WP_User { return self::$account; }
-    public static function log_attempt(string $email, string $method, string $result): void { self::$attempts[] = [$method, $result]; }
+    public static function log_attempt(string $email, string $method, string $result, string $username = ''): void { self::$attempts[] = [$method, $result, $email, $username]; }
 }
 
 $GLOBALS['test_user_id'] = 0;
@@ -91,10 +91,12 @@ $new = static fn(): AVPVH_Access => (new ReflectionClass(AVPVH_Access::class))->
 // No member for the Remote-User.
 $access = $new();
 AVPVH_DB::$member = null;
+AVPVH_DB::$attempts = [];
 $access->auto_login_from_proxy_header();
 $url = sso_redirect($access);
 check('no member: not logged in', !is_user_logged_in());
 check('no member: login page says no_member', str_ends_with($url, '/avpvh-login/?login_error=no_member'));
+check('no member: attempt logged with the login name', AVPVH_DB::$attempts === [['proxy', 'no_member', '', 'fixture.member']]);
 
 // The member disappears when the cache is refreshed before the session starts.
 $access = $new();
@@ -103,7 +105,9 @@ $access->auto_login_from_proxy_header();
 $url = sso_redirect($access);
 check('member gone after refresh: not logged in', !is_user_logged_in());
 check('member gone after refresh: login page says no_member', str_ends_with($url, '/avpvh-login/?login_error=no_member'));
+check('member gone after refresh: attempt logged', end(AVPVH_DB::$attempts) === ['proxy', 'no_member', '', 'fixture.member']);
 AVPVH_DB::$lookups = [];
+AVPVH_DB::$attempts = [];
 
 // A member, but no WP account could be found or made.
 $access = $new();
@@ -113,14 +117,15 @@ $access->auto_login_from_proxy_header();
 $url = sso_redirect($access);
 check('no account: not logged in', !is_user_logged_in());
 check('no account: login page says account_link', str_ends_with($url, '/avpvh-login/?login_error=account_link'));
-check('no account: no success attempt logged', AVPVH_DB::$attempts === []);
+check('no account: logged as no_account with e-mail and login name', AVPVH_DB::$attempts === [['proxy', 'no_account', 'fixture@example.invalid', 'fixture.member']]);
+AVPVH_DB::$attempts = [];
 
 // Working login: signed in via the shared helper, then on to the target.
 $access = $new();
 AVPVH_DB::$account = new WP_User(42);
 $access->auto_login_from_proxy_header();
 check('working login: signed in as the helper\'s account', get_current_user_id() === 42 && ($GLOBALS['test_cookie_for'] ?? 0) === 42);
-check('working login: success attempt logged', AVPVH_DB::$attempts === [['proxy', 'success']]);
+check('working login: success attempt logged', AVPVH_DB::$attempts === [['proxy', 'success', 'fixture@example.invalid', 'fixture.member']]);
 $url = sso_redirect($access);
 check('working login: no error on the way out', !str_contains($url, 'login_error'));
 
