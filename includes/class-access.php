@@ -404,18 +404,16 @@ class AVPVH_Access {
             return;
         }
 
-        // Authelia accepted the login but no WP session came of it: say why
-        // on the login page instead of showing the bare login page again.
-        if (!is_user_logged_in() && $this->proxy_login_failure !== null) {
-            wp_safe_redirect(home_url(self::LOGIN_PATH . '?login_error=' . $this->proxy_login_failure));
-            exit;
-        }
-
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended
         $redirect_to = sanitize_text_field(wp_unslash($_GET['redirect_to'] ?? ''));
         $target = (!empty($redirect_to) && is_user_logged_in())
             ? self::safe_same_site_redirect($redirect_to)
             : (is_user_logged_in() ? home_url('/') : home_url(self::LOGIN_PATH));
+        // Authelia accepted the login but no WP session came of it: say why
+        // on the login page instead of showing the bare login page again.
+        if (!is_user_logged_in() && $this->proxy_login_failure !== null) {
+            $target = home_url(self::LOGIN_PATH . '?login_error=' . $this->proxy_login_failure);
+        }
 
         wp_safe_redirect($target);
         exit;

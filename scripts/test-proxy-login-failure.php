@@ -21,6 +21,13 @@ class WP_User {
     public function __construct(public int $ID, public string $user_login = 'fixture.member') {}
 }
 
+class AVPVH_Nav_Auth {
+    public static function authelia_url(): string { return 'https://auth.example.invalid'; }
+}
+class AVPVH_OAuth {
+    public static function configured_providers(): array { return []; }
+    public static function login_url(string $provider, string $redirect_to): string { return ''; }
+}
 class AVPVH_Directory_Cache {
     public static function refresh_user(string $uid): void {}
 }
@@ -51,6 +58,18 @@ function wp_set_current_user(int $id): void { $GLOBALS['test_user_id'] = $id; }
 function wp_set_auth_cookie(int $id): void { $GLOBALS['test_cookie_for'] = $id; }
 function home_url(string $path = '/'): string { return 'https://www.example.invalid' . $path; }
 function wp_safe_redirect(string $url): void { throw new AVPVH_Test_Redirect($url); }
+// For rendering the login page.
+function is_page(string $slug): bool { return $slug === 'avpvh-login'; }
+function add_query_arg(string $key, string $value, string $url): string { return $url . (str_contains($url, '?') ? '&' : '?') . $key . '=' . $value; }
+function wp_login_url(string $redirect = ''): string { return 'https://www.example.invalid/wp-login.php'; }
+function wp_enqueue_script(mixed ...$args): void {}
+function plugin_dir_url(string $file): string { return 'https://www.example.invalid/plugin/'; }
+function avpvh_asset_version(string $path): string { return '1'; }
+function wp_json_encode(mixed $value): string { return (string) json_encode($value); }
+function sanitize_key(string $key): string { return preg_replace('/[^a-z0-9_-]/', '', strtolower($key)); }
+function __(string $text, string $domain = ''): string { return $text; }
+function esc_html(string $text): string { return htmlspecialchars($text, ENT_QUOTES, 'UTF-8'); }
+function esc_html__(string $text, string $domain = ''): string { return esc_html($text); }
 
 require_once dirname(__DIR__) . '/includes/class-access.php';
 
@@ -111,6 +130,15 @@ unset($_SERVER['HTTP_REMOTE_USER']);
 $access = $new();
 $access->auto_login_from_proxy_header();
 check('no Remote-User: plain login page', sso_redirect($access) === 'https://www.example.invalid/avpvh-login/');
+
+// The login page explains account_link (and stays silent for unknown codes).
+$GLOBALS['test_user_id'] = 0;
+$_GET = ['login_error' => 'account_link'];
+$page = $new()->inject_login_form('');
+check('login page explains account_link', str_contains($page, 'avpvh-login-error') && str_contains($page, 'kon niet worden gekoppeld'));
+$_GET = ['login_error' => 'bogus'];
+check('login page shows no error for an unknown code', !str_contains($new()->inject_login_form(''), 'avpvh-login-error'));
+$_GET = [];
 
 if ($failures) { exit(1); }
 echo "Proxy login failure tests: OK\n";
