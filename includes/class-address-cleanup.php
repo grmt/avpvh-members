@@ -13,6 +13,53 @@ class AVPVH_Address_Cleanup {
 
     const FIELDS = ['street', 'house_number', 'house_number_addition', 'postal_code', 'city'];
 
+    /** Open address questions with names and each person's complete stored history. */
+    public static function find_review_cases(): array {
+        global $wpdb;
+        $rows = $wpdb->get_results(
+            "SELECT a.*, m.first_name, m.suffix, m.last_name, m.status
+             FROM {$wpdb->prefix}avm_addresses a
+             JOIN {$wpdb->prefix}avm_members m ON m.id = a.member_id
+             ORDER BY m.last_name, m.first_name, m.id, a.valid_from, a.id"
+        ) ?: [];
+        return self::review_cases($rows);
+    }
+
+    /** @param list<object> $rows Address rows with member name and status columns. */
+    public static function review_cases(array $rows): array {
+        $members = [];
+        foreach ($rows as $row) {
+            $members[(int) $row->member_id][] = $row;
+        }
+        $cases = [];
+        foreach ($members as $id => $history) {
+            usort($history, static fn($a, $b) => strcmp((string) $a->valid_from, (string) $b->valid_from) ?: (int) $a->id <=> (int) $b->id);
+            $overlaps = [];
+            foreach ($history as $i => $left) {
+                foreach (array_slice($history, $i + 1) as $right) {
+                    // Inclusive dates, including unknown starts and open ends.
+                    if (($left->valid_from ?? '') <= ($right->valid_until ?? '9999-12-31')
+                            && ($right->valid_from ?? '') <= ($left->valid_until ?? '9999-12-31')) {
+                        $overlaps[] = ['left' => $left, 'right' => $right];
+                    }
+                }
+            }
+            $incorrect = array_values(array_filter($history, static fn($row) => !empty($row->is_incorrect)));
+            if (!$overlaps && !$incorrect) {
+                continue;
+            }
+            $first = $history[0];
+            $cases[$id] = [
+                'member' => (object) ['id' => $id, 'first_name' => $first->first_name, 'suffix' => $first->suffix,
+                    'last_name' => $first->last_name, 'status' => $first->status],
+                'addresses' => $history,
+                'overlaps' => $overlaps,
+                'incorrect' => $incorrect,
+            ];
+        }
+        return $cases;
+    }
+
     /**
      * Groups needing attention, keyed by match key; those with spelling
      * differences first, then most rows first. Each:

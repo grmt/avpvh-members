@@ -116,6 +116,13 @@ The `/avpvh-login/` page is bypassed by Authelia. The plugin renders a login scr
 
 ### Address dates in member imports
 
+**AV-PvH Leden → Adresvragen** lists people with overlapping address periods
+or an address marked incorrect. Click a named question to expand that person's
+complete address history, oldest first; the affected rows are highlighted.
+The edit link opens Ledendetail directly at the expanded Adreshistorie section.
+The page requires both Ledenbeheer and Ledenbeheer: oude adressen. Names and
+questions come from current database records; resolved cases disappear.
+
 In Ledendetail → Adreshistorie, **Adres onjuist** marks a known error, with
 an optional explanation (for example, an unreadable street or postcode).
 The original fields remain stored. Unmarked does not mean verified.

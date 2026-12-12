@@ -192,6 +192,11 @@ check('Ledendetail: no addresses shows one message spanning all nine columns',
     && $empty_xpath->query($address_table . '/tbody/tr/td')->length === 1);
 check('Ledendetail: no addresses offers no edit, confirm or delete actions',
     $empty_xpath->query($address_table . '//form | ' . $address_table . '//input')->length === 0);
+$_GET['section'] = 'addresses';
+$history_html = (static function (): string { ob_start(); include AVPVH_PLUGIN_DIR . 'admin/member-detail.php'; return (string) ob_get_clean(); })();
+check('Ledendetail: address question link opens history immediately', str_contains($history_html, 'id="avpvh-address-history" open')
+    && str_contains($history_html, 'page=avpvh-address-review&amp;member_id=7#persoon-7'));
+unset($_GET['section']);
 
 $box = [];
 foreach ($boxes as [, $group, $attrs]) {

@@ -104,11 +104,15 @@ jobs:
       - name: "PHPUnit with real LDAP coverage"
         # Exercise the alias service too: otherwise static analysis marks its
         # global declarations as missed despite them having no runtime opcode.
-        run: >-
-          vendor/bin/phpunit tests/scripts/login-aliases-openldap.phpt
-          tests/scripts/login-aliases.phpt tests/scripts/login-aliases-disabled.phpt
-          tests/scripts/direct-access-login-aliases.phpt
-          --coverage-clover coverage-wordpress.xml
+        # This supplements the full suite. Do not invent missed lines in
+        # unrelated files that this LDAP-only run never loads.
+        run: |
+          php -r '$xml = simplexml_load_file("phpunit.xml.dist"); $coverage = $xml->coverage ?? $xml->addChild("coverage"); $coverage->addAttribute("includeUncoveredFiles", "false"); $xml->asXML("phpunit-ldap.generated.xml");'
+          vendor/bin/phpunit --configuration phpunit-ldap.generated.xml \
+            tests/scripts/login-aliases-openldap.phpt \
+            tests/scripts/login-aliases.phpt tests/scripts/login-aliases-disabled.phpt \
+            tests/scripts/direct-access-login-aliases.phpt \
+            --coverage-clover coverage-wordpress.xml
       - name: "Upload LDAP coverage to Codecov"
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:

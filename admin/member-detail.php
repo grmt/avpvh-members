@@ -54,6 +54,9 @@ $may_see_history = AVPVH_Roles::can_view_address_history();
 $visible_addresses = AVPVH_Roles::visible_addresses($addresses, $today);
 $hidden_old_addresses = count($addresses) - count($visible_addresses);
 $addresses = $visible_addresses;
+$address_section_open = sanitize_key(wp_unslash($_GET['section'] ?? '')) === 'addresses'
+    || !empty($_GET['address_updated']) || !empty($_GET['address_confirmed']) || !empty($_GET['address_deleted'])
+    || !empty($_GET['address_error']);
 $current_address_count = count(array_filter(
     $addresses,
     static fn(object $a): bool => (!$a->valid_from || $a->valid_from <= $today) && (!$a->valid_until || $a->valid_until >= $today)
@@ -96,6 +99,10 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
     <h1><?php echo esc_html(avpvh_format_name($member, 'list')); ?></h1>
     <p class="avpvh-member-detail-actions">
     <a href="<?php echo esc_url(add_query_arg(['page' => 'avpvh-members'], admin_url('admin.php'))); ?>">&larr; <?php esc_html_e('Terug naar ledenlijst', 'avpvh-members'); ?></a>
+    <?php if ($may_see_history) : ?>
+        <span>&nbsp;|&nbsp;</span>
+        <a href="<?php echo esc_url(add_query_arg(['page' => 'avpvh-address-review', 'member_id' => $member_id], admin_url('admin.php')) . '#persoon-' . (int) $member_id); ?>"><?php esc_html_e('Adresvragen', 'avpvh-members'); ?></a>
+    <?php endif; ?>
     <span>&nbsp;|&nbsp;</span>
     <a href="<?php echo esc_url(add_query_arg(['member_id' => $member_id], method_exists('AVPVH_Nav_Auth', 'profile_url') ? AVPVH_Nav_Auth::profile_url() : home_url('/member-profile/'))); ?>"
        class="button button-small"><?php esc_html_e('Bewerk profiel', 'avpvh-members'); ?></a>
@@ -494,7 +501,7 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
     </form>
     </details>
 
-    <details class="avpvh-detail-section" name="avpvh-detail-section">
+    <details class="avpvh-detail-section" name="avpvh-detail-section" id="avpvh-address-history"<?php echo $address_section_open ? ' open' : ''; ?>>
     <summary><h2><?php echo $may_see_history ? esc_html__('Adreshistorie', 'avpvh-members') : esc_html__('Adres', 'avpvh-members'); ?></h2></summary>
     <?php if ($hidden_old_addresses) : ?>
         <p class="description"><?php echo esc_html(sprintf(/* translators: %d: number of addresses */ _n('%d oud adres is alleen zichtbaar voor wie oude adressen mag zien (Paginarechten).', '%d oude adressen zijn alleen zichtbaar voor wie oude adressen mag zien (Paginarechten).', $hidden_old_addresses, 'avpvh-members'), $hidden_old_addresses)); ?></p>
