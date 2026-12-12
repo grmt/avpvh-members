@@ -53,7 +53,77 @@ jobs:
       # Request input followed to SQL, output, headers and files (Psalm).
       psalm-taint: true
 
-  # PHPUnit on 8.4 and 8.5 with coverage, and SonarQube Cloud (shared with the
+  # The shared PHPUnit job has no LDAP service. Exercise the real backend
+  # here and pass its coverage to both Codecov and the shared Sonar scan.
+  ldap-coverage:
+    name: "LDAP integration and coverage"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    services:
+      ldap:
+        image: osixia/openldap:1.5.0
+        env:
+          LDAP_ORGANISATION: Fixture
+          LDAP_DOMAIN: nl
+          LDAP_ADMIN_PASSWORD: fixture-admin
+          LDAP_CONFIG_PASSWORD: fixture-config
+          LDAP_TLS: "false"
+        ports:
+          - 389:389
+        options: >-
+          --health-cmd="ldapsearch -x -H ldap://localhost:389 -D cn=admin,dc=nl -w fixture-admin -LLL -b dc=nl -s base dn"
+          --health-interval=2s --health-timeout=5s --health-retries=30
+    env:
+      TEST_ALIAS_LDAP_URL: ldap://127.0.0.1:389
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v7
+      - name: "Setup PHP"
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.4"
+          extensions: ldap
+          coverage: pcov
+      - name: "Install Composer dependencies"
+        run: composer install -n --prefer-dist --no-progress
+      - name: "Seed disposable LDAP and verify missing-schema failure"
+        env:
+          LDAP_CONTAINER: ${{ job.services.ldap.id }}
+        run: |
+          docker exec -i "$LDAP_CONTAINER" ldapadd -x -H ldap://localhost:389 \
+            -D cn=admin,dc=nl -w fixture-admin < tests/fixtures/login-alias-ous.ldif
+          umask 077
+          printf %s fixture-admin > "$RUNNER_TEMP/ldap-fixture.secret"
+          export TEST_ALIAS_LDAP_PASSWORD_FILE="$RUNNER_TEMP/ldap-fixture.secret"
+          echo "TEST_ALIAS_LDAP_PASSWORD_FILE=$TEST_ALIAS_LDAP_PASSWORD_FILE" >> "$GITHUB_ENV"
+          TEST_ALIAS_SCHEMA_MISSING=1 php scripts/test-login-aliases-openldap.php
+          docker exec "$LDAP_CONTAINER" ldapadd -x -H ldap://localhost:389 \
+            -D cn=admin,cn=config -w fixture-config -f /etc/ldap/schema/misc.ldif
+      - name: "PHPUnit with real LDAP coverage"
+        # Exercise the alias service too: otherwise static analysis marks its
+        # global declarations as missed despite them having no runtime opcode.
+        run: >-
+          vendor/bin/phpunit tests/scripts/login-aliases-openldap.phpt
+          tests/scripts/login-aliases.phpt tests/scripts/login-aliases-disabled.phpt
+          tests/scripts/direct-access-login-aliases.phpt
+          --coverage-clover coverage-wordpress.xml
+      - name: "Upload LDAP coverage to Codecov"
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: true
+          files: coverage-wordpress.xml
+          flags: ldap
+          fail_ci_if_error: false
+      - name: "Keep LDAP coverage for SonarQube Cloud"
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-wordpress
+          path: coverage-wordpress.xml
+          retention-days: 1
+
+  # PHPUnit on the supported PHP versions with coverage, and SonarQube Cloud (shared with the
   # other own plugins). The tests are the stand-alone scripts/test-*.php: each
   # runs as its own PHP process through tests/scripts/*.phpt, so its WordPress
   # stand-ins stay its own. The integration tests among them print SKIP without
@@ -61,10 +131,12 @@ jobs:
   # .sonarcloud.properties (test paths, rule exceptions) to the settings.
   quality:
     name: "Quality"
+    needs: ldap-coverage
     uses: grmt/wp-plugin-ci/.github/workflows/quality.yml@main
     # Also pytest for the Python import scripts (tests/python), with its
     # coverage of scripts/ passed to SonarQube Cloud, and Vitest.
     with:
+      caller-coverage: true
       pytest: true
       python-requirements: scripts/requirements-test.txt
       python-coverage-source: scripts

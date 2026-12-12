@@ -1238,11 +1238,11 @@ class AVPVH_DB {
         }
 
         // Prefer the identity that already has this address (e.g. the same
-        // address verified via Google), then any e-mail identity whose
+        // address verified via Google), then the primary e-mail identity whose
         // address should follow the OpenLDAP one; only insert when neither exists.
         $existing = $wpdb->get_row($wpdb->prepare(
             "SELECT id FROM {$wpdb->prefix}avm_member_identities
-             WHERE member_id = %d AND (email = %s OR provider = 'email')
+             WHERE member_id = %d AND (email = %s OR (provider = 'email' AND is_primary = 1))
              ORDER BY (email = %s) DESC LIMIT 1",
             $member_id, $email, $email
         ));
@@ -1261,6 +1261,7 @@ class AVPVH_DB {
                  WHERE id = %d",
                 $email, current_time('mysql'), (int) $existing->id
             ));
+            self::sync_login_aliases($member_id);
             return;
         }
 
@@ -1275,6 +1276,21 @@ class AVPVH_DB {
             ],
             ['%d', '%s', '%s', '%d', '%s']
         );
+        self::sync_login_aliases($member_id);
+    }
+
+    private static function finish_identity_write(int $member_id, int|false $result): bool {
+        if ($result === false) {
+            return false;
+        }
+        self::sync_login_aliases($member_id);
+        return true;
+    }
+
+    private static function sync_login_aliases(int $member_id): void {
+        if (class_exists('AVPVH_Login_Aliases')) {
+            AVPVH_Login_Aliases::sync_after_change($member_id);
+        }
     }
 
     /**
@@ -1326,16 +1342,17 @@ class AVPVH_DB {
                 $data['verified_at'] = current_time('mysql');
                 $format[] = '%s';
             }
-            return (bool) $wpdb->update(
+            $saved = $wpdb->update(
                 "{$wpdb->prefix}avm_member_identities",
                 $data,
                 ['id' => (int) $existing->id],
                 $format,
                 ['%d']
             );
+            return self::finish_identity_write($member_id, $saved);
         }
 
-        return (bool) $wpdb->insert(
+        $saved = $wpdb->insert(
             "{$wpdb->prefix}avm_member_identities",
             [
                 'member_id'   => $member_id,
@@ -1346,6 +1363,7 @@ class AVPVH_DB {
             ],
             ['%d', '%s', '%s', '%d', '%s']
         );
+        return self::finish_identity_write($member_id, $saved);
     }
 
     /**
@@ -1363,6 +1381,9 @@ class AVPVH_DB {
     public static function delete_identity_by_id(int $member_id, int $identity_id): bool {
         global $wpdb;
 
+        if (class_exists('AVPVH_Login_Aliases') && AVPVH_Login_Aliases::enabled()) {
+            return AVPVH_Login_Aliases::delete_identity($member_id, $identity_id);
+        }
         return false !== $wpdb->delete(
             "{$wpdb->prefix}avm_member_identities",
             ['id' => $identity_id, 'member_id' => $member_id],
