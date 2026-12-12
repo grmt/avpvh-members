@@ -100,6 +100,14 @@ try {
     $GLOBALS['members'][20] = (object) ['id' => 20, 'wp_user_id' => 90];
     check('a subscriber already linked to another member is not taken over', AVPVH_DB::get_or_create_wp_user('fixture@example.invalid', $member) === null && !$wpdb->updates);
 
+    // An old account (e.g. from an import) holds the member's login name but
+    // has no e-mail address: provisioning picks a free name instead of failing.
+    $member = reset_account();
+    $GLOBALS['users'][3] = new WP_User(3, 'fixture.member', '', ['contributor']);
+    $user = AVPVH_DB::get_or_create_wp_user('fixture@example.invalid', $member);
+    check('a taken login name gets the member-id suffix', $user instanceof WP_User && $user->user_login === 'fixture.member-10' && $GLOBALS['members'][10]->wp_user_id === $user->ID);
+    check('the old account with that name is left alone', $GLOBALS['users'][3]->user_email === '' && $GLOBALS['users'][3]->roles === ['contributor']);
+
     foreach (['uid_collision', 'empty_uid', 'creation_error', 'stale_link'] as $case) {
         $member = reset_account();
         switch ($case) {
