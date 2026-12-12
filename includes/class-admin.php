@@ -136,6 +136,7 @@ class AVPVH_Admin {
         $dmarc_cap = AVPVH_Roles::can_view_dmarc() ? 'read' : 'manage_options';
         $email_log_cap = AVPVH_Roles::can_view_email_log() ? 'read' : 'manage_options';
         $merge_cap = AVPVH_Roles::can_merge_members() ? 'read' : 'manage_options';
+        $address_review_cap = $this->can_manage_members() && AVPVH_Roles::can_view_address_history() ? 'read' : 'manage_options';
 
         add_menu_page(
             __('AV-PvH Leden', 'avpvh-members'), __('AV-PvH Leden', 'avpvh-members'), $members_cap,
@@ -159,6 +160,10 @@ class AVPVH_Admin {
         add_submenu_page(
             'avpvh-members', __('Nieuwe persoon', 'avpvh-members'), __('Nieuwe persoon', 'avpvh-members'), $members_cap,
             'avpvh-add-member', [$this, 'render_add_member']
+        );
+        add_submenu_page(
+            'avpvh-members', __('Adresvragen', 'avpvh-members'), __('Adresvragen', 'avpvh-members'), $address_review_cap,
+            'avpvh-address-review', [$this, 'render_address_review']
         );
         // A merge deletes an account and can't be undone: nobody but WP
         // admins until the Paginarechten matrix grants it.
@@ -262,6 +267,10 @@ class AVPVH_Admin {
 
     public function render_add_member(): void {
         require_once AVPVH_PLUGIN_DIR . 'admin/add-member.php';
+    }
+
+    public function render_address_review(): void {
+        require_once AVPVH_PLUGIN_DIR . 'admin/address-review.php';
     }
 
     public function render_merge_members(): void {
@@ -684,7 +693,9 @@ class AVPVH_Admin {
             exit;
         }
 
-        AVPVH_DB::delete_identity_by_id($member_id, $identity_id);
+        if (AVPVH_DB::delete_identity_by_id($member_id, $identity_id) === false) {
+            wp_die(esc_html__('Verwijderen is niet gelukt. Kies een ander primair adres als je dit adres als primair gebruikt. Probeer het anders later opnieuw.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 503]);
+        }
 
         wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'identity_deleted' => '1'], admin_url('admin.php')));
         exit;
@@ -793,7 +804,9 @@ class AVPVH_Admin {
         }
         $valid_from = sanitize_text_field(wp_unslash($_POST['valid_from'] ?? '')) ?: null;
         $valid_until = sanitize_text_field(wp_unslash($_POST['valid_until'] ?? '')) ?: null;
-        $saved = $id && $member_id && AVPVH_DB::update_address($id, $member_id, $valid_from, $valid_until);
+        $is_incorrect = isset($_POST['address_quality_present']) ? !empty($_POST['is_incorrect']) : null;
+        $incorrect_reason = sanitize_text_field(wp_unslash($_POST['incorrect_reason'] ?? ''));
+        $saved = $id && $member_id && AVPVH_DB::update_address($id, $member_id, $valid_from, $valid_until, $is_incorrect, $incorrect_reason);
         $outcome = $saved ? ['address_updated' => '1'] : ['address_error' => 'open'];
         wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact'] + $outcome, admin_url('admin.php')));
         exit;

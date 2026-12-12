@@ -83,7 +83,11 @@ class AVPVH_DB {
     public static function add_member_address(int $id, array $address, bool $member_entered): void { $GLOBALS['addresses'][] = compact('id', 'address', 'member_entered'); }
     public static function get_member_identities(int $id): array { return $GLOBALS['identities'][$id] ?? []; }
     public static function can_delete_identity(array $identities, int $id): bool { return $GLOBALS['allow_delete']; }
-    public static function delete_identity_by_id(int $member, int $identity): void { $GLOBALS['deleted'][] = compact('member', 'identity'); }
+    public static function delete_identity_by_id(int $member, int $identity): bool {
+        if ($GLOBALS['delete_error']) { return false; }
+        $GLOBALS['deleted'][] = compact('member', 'identity');
+        return true;
+    }
     public static function set_primary_identity(int $member, int $identity): void { $GLOBALS['primary'][] = compact('member', 'identity'); }
     public static function get_activity(int $id): ?object { return $id === 70 ? (object) ['start_date' => '2026-07-10', 'end_date' => '2026-07-12'] : null; }
     public static function get_relationship_labels(): array { return [(object) ['id' => 1]]; }
@@ -102,6 +106,7 @@ function reset_profile(): void {
     $GLOBALS['actor'] = 101;
     $GLOBALS['officer'] = $GLOBALS['wp_admin'] = $GLOBALS['directory_error'] = $GLOBALS['write_error'] = $GLOBALS['duplicate'] = false;
     $GLOBALS['two_factor'] = $GLOBALS['allow_delete'] = true;
+    $GLOBALS['delete_error'] = false;
     $GLOBALS['members'] = $GLOBALS['users'] = $GLOBALS['identities'] = [];
     foreach ([10, 20, 30, 40, 50] as $id) {
         $GLOBALS['members'][$id] = (object) ['id' => $id, 'wp_user_id' => $id + 91, 'status' => 'active', 'lldap_user_id' => 'fixture.' . $id, 'first_name' => 'Fictief', 'last_name' => 'Voorbeeld' . $id, 'email' => 'lid' . $id . '@example.invalid', 'emergency_member_id' => 0];
@@ -231,6 +236,11 @@ try {
     $_POST = ['member_id' => 20, 'identity_id' => 2];
     profile_action([$form, 'handle_remove_identity']);
     check('guardian identity removal is bound to the child and notifies actor and target', $GLOBALS['deleted'] === [['member' => 20, 'identity' => 2]] && count($GLOBALS['mail']) === 3);
+    reset_profile();
+    $_POST = ['member_id' => 10, 'identity_id' => 2];
+    $GLOBALS['delete_error'] = true;
+    $exit = profile_action([$form, 'handle_remove_identity']);
+    check('failed directory revocation shows an error without a removal notification', $exit->kind === 'die' && $exit->status === 503 && !$GLOBALS['mail'] && !$GLOBALS['deleted']);
     reset_profile();
     $_POST = ['member_id' => 10, 'identity_id' => 999];
     profile_action([$form, 'handle_remove_identity']);

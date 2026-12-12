@@ -13,6 +13,53 @@ class AVPVH_Address_Cleanup {
 
     const FIELDS = ['street', 'house_number', 'house_number_addition', 'postal_code', 'city'];
 
+    /** Open address questions with names and each person's complete stored history. */
+    public static function find_review_cases(): array {
+        global $wpdb;
+        $rows = $wpdb->get_results(
+            "SELECT a.*, m.first_name, m.suffix, m.last_name, m.status
+             FROM {$wpdb->prefix}avm_addresses a
+             JOIN {$wpdb->prefix}avm_members m ON m.id = a.member_id
+             ORDER BY m.last_name, m.first_name, m.id, a.valid_from, a.id"
+        ) ?: [];
+        return self::review_cases($rows);
+    }
+
+    /** @param list<object> $rows Address rows with member name and status columns. */
+    public static function review_cases(array $rows): array {
+        $members = [];
+        foreach ($rows as $row) {
+            $members[(int) $row->member_id][] = $row;
+        }
+        $cases = [];
+        foreach ($members as $id => $history) {
+            usort($history, static fn($a, $b) => strcmp((string) $a->valid_from, (string) $b->valid_from) ?: (int) $a->id <=> (int) $b->id);
+            $overlaps = [];
+            foreach ($history as $i => $left) {
+                foreach (array_slice($history, $i + 1) as $right) {
+                    // Inclusive dates, including unknown starts and open ends.
+                    if (($left->valid_from ?? '') <= ($right->valid_until ?? '9999-12-31')
+                            && ($right->valid_from ?? '') <= ($left->valid_until ?? '9999-12-31')) {
+                        $overlaps[] = ['left' => $left, 'right' => $right];
+                    }
+                }
+            }
+            $incorrect = array_values(array_filter($history, static fn($row) => !empty($row->is_incorrect)));
+            if (!$overlaps && !$incorrect) {
+                continue;
+            }
+            $first = $history[0];
+            $cases[$id] = [
+                'member' => (object) ['id' => $id, 'first_name' => $first->first_name, 'suffix' => $first->suffix,
+                    'last_name' => $first->last_name, 'status' => $first->status],
+                'addresses' => $history,
+                'overlaps' => $overlaps,
+                'incorrect' => $incorrect,
+            ];
+        }
+        return $cases;
+    }
+
     /**
      * Groups needing attention, keyed by match key; those with spelling
      * differences first, then most rows first. Each:
@@ -31,7 +78,8 @@ class AVPVH_Address_Cleanup {
              ORDER BY a.id"
         ) ?: [];
 
-        $by_key = AVPVH_Address_Matcher::group($rows);
+        // Known wrong source data must not be used to respell other rows.
+        $by_key = AVPVH_Address_Matcher::group(array_values(array_filter($rows, fn($row) => empty($row->is_incorrect))));
 
         $groups = [];
         foreach ($by_key as $key => $group_rows) {
@@ -109,9 +157,16 @@ class AVPVH_Address_Cleanup {
      * "ex-lid: adres mogelijk verouderd" for an address of an ex-member that
      * still runs on to the present: mostly the last address an old
      * ledenlijst gave, kept as it is because when it ended isn't known.
-     * '' for anything else.
+     * Known incorrect data has its own warning, including on historical
+     * rows. Not marked does not imply verified. '' for anything else.
      */
     public static function outdated_badge(object $address, string $status): string {
+        if (!empty($address->is_incorrect)) {
+            $reason = trim((string) ($address->incorrect_reason ?? ''));
+            return '<span class="avpvh-address-fit avpvh-address-fit--warning">'
+                . esc_html__('Adres onjuist', 'avpvh-members')
+                . ($reason !== '' ? ': ' . esc_html($reason) : '') . '</span>';
+        }
         if ($address->valid_until !== null || $status !== 'inactive') {
             return '';
         }
@@ -141,9 +196,10 @@ class AVPVH_Address_Cleanup {
         $groups = [];
         foreach ($rows as $row) {
             $home = null;
-            foreach ($groups as $i => $group) {
+            // Keep each incorrect source row intact, including its reason.
+            foreach (!empty($row->is_incorrect) ? [] : $groups as $i => $group) {
                 foreach ($group as $other) {
-                    if (AVPVH_Address_Matcher::same($row, $other)) {
+                    if (empty($other->is_incorrect) && AVPVH_Address_Matcher::same($row, $other)) {
                         $home = $i;
                         break 2;
                     }
@@ -183,6 +239,9 @@ class AVPVH_Address_Cleanup {
         // (no date, or a tie) nothing is closed.
         $open = [];
         foreach ($plan as $g => $group) {
+            if (!empty($group['rows'][0]->is_incorrect)) {
+                continue;
+            }
             foreach ($group['results'] as $r => $result) {
                 if ($result['until'] === null) {
                     $open[] = [$g, $r, $result['from']];
@@ -221,6 +280,9 @@ class AVPVH_Address_Cleanup {
         ) ?: [];
         $by_member = [];
         foreach ($rows as $row) {
+            if (!empty($row->is_incorrect)) {
+                continue;
+            }
             $by_member[(int) $row->member_id][] = $row;
         }
         $conflicts = [];
@@ -393,7 +455,8 @@ class AVPVH_Address_Cleanup {
     }
 
     private static function fingerprint(array $rows): string {
-        $state = array_map(fn($r) => [(int) $r->id, (int) $r->member_id, self::fields($r), $r->valid_from, $r->valid_until], $rows);
+        $state = array_map(fn($r) => [(int) $r->id, (int) $r->member_id, self::fields($r), $r->valid_from, $r->valid_until,
+            (int) ($r->is_incorrect ?? 0), (string) ($r->incorrect_reason ?? '')], $rows);
         return hash('sha256', (string) wp_json_encode($state));
     }
 

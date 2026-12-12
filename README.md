@@ -6,6 +6,7 @@ WordPress plugin for AVP Philips van Horne to manage members, camp participation
 
 - **OAuth2 Login:** Members log in with Google or Microsoft. Login flow matches their registered email address to the member database.
 - **SSO Password Login:** Authelia username+password login via "Inloggen met wachtwoord" using a 1FA SSO callback (`/avpvh-sso/`).
+- **Verified login aliases (opt-in):** Extra confirmed addresses also work with the same Authelia password; the primary address stays the destination for mailing lists and account messages. Setup and rollback: [README-login-aliases.md](README-login-aliases.md).
 - **Step-Up 2FA:** Normal member access requires only 1FA (OAuth or password). Stepping up to administrative areas (`/wp-admin/**`) triggers Authelia two-factor authentication (TOTP/WebAuthn).
 - **Auto-login via proxy header:** When an Authelia session is active, `HTTP_REMOTE_USER` is trusted for automatic WP session setup.
 - **Identity Management:** OpenLDAP (`ou=avpvh,dc=nl`) is the single source of truth for identity (emails, user IDs, groups). Fast local SQL JOINs via the `pvh_avm_directory_users` cache table.
@@ -115,6 +116,21 @@ The `/avpvh-login/` page is bypassed by Authelia. The plugin renders a login scr
 4. Import members using `scripts/import-avpvh-members.py`.
 
 ### Address dates in member imports
+
+**AV-PvH Leden → Adresvragen** lists people with overlapping address periods
+or an address marked incorrect. Click a named question to expand that person's
+complete address history, oldest first; the affected rows are highlighted.
+The edit link opens Ledendetail directly at the expanded Adreshistorie section.
+The page requires both Ledenbeheer and Ledenbeheer: oude adressen. Names and
+questions come from current database records; resolved cases disappear.
+
+In Ledendetail → Adreshistorie, **Adres onjuist** marks a known error, with
+an optional explanation (for example, an unreadable street or postcode).
+The original fields remain stored. Unmarked does not mean verified.
+Marked addresses are omitted from the ledenlijst and do not grant household
+rights; the profile shows a warning. Saving an unchanged profile keeps the
+mark; a corrected address gets a new row. Address cleanup skips marked rows,
+and merging members retains them separately with their explanation.
 
 Membership-administration addresses without a start date use **2025-01-01**,
 including newly created members in `reconcile-members.py`. An optional

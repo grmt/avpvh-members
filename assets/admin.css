@@ -380,3 +380,40 @@ tr[id^="avpvh-open-"] {
     padding: 4px 10px;
     text-align: left;
 }
+.avpvh-address-review {
+    max-width: 1200px;
+}
+.avpvh-address-review-case {
+    margin: 14px 0;
+    border: 1px solid #c3c4c7;
+    border-radius: 4px;
+    background: #fff;
+}
+.avpvh-address-review-case > summary {
+    padding: 16px;
+    cursor: pointer;
+    font-size: 14px;
+}
+.avpvh-address-review-case > summary strong {
+    margin-right: 12px;
+}
+.avpvh-address-review-case > summary:focus-visible {
+    outline: 2px solid #2271b1;
+    outline-offset: 2px;
+}
+.avpvh-address-review-content {
+    padding: 0 16px 8px;
+}
+.avpvh-address-review-questions {
+    padding-left: 20px;
+    list-style: disc;
+}
+.avpvh-address-review-table {
+    overflow-x: auto;
+}
+.avpvh-address-review-table table {
+    min-width: 700px;
+}
+.avpvh-address-review-attention td:first-child {
+    border-left: 3px solid #dba617;
+}
