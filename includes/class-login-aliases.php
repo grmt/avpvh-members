@@ -38,7 +38,7 @@ final class AVPVH_Login_Aliases {
      */
     private static function with_lock(int $member_id, callable $work): true|\WP_Error {
         global $wpdb;
-        $key = 'avpvh_alias_' . hash('sha1', $wpdb->prefix . ':' . $member_id);
+        $key = hash('sha256', 'avpvh_alias:' . $wpdb->prefix . ':' . $member_id);
         if ((string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 10)', $key)) !== '1') {
             return new \WP_Error('avpvh_alias_lock', 'Inlogadressen zijn in gebruik. Probeer het opnieuw.');
         }

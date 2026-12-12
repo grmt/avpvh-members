@@ -28,6 +28,7 @@ class Alias_Test_DB {
     public PDO $db;
     public bool $lock_ok = true;
     public bool $fail_delete = false;
+    public bool $fail_write = false;
     public int $held = 0;
     public function __construct() {
         $this->db = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
@@ -60,12 +61,14 @@ class Alias_Test_DB {
     public function get_results(string $sql): array { return $this->db->query($sql)->fetchAll(PDO::FETCH_OBJ); }
     public function query(string $sql): int|false { return $this->db->exec($sql); }
     public function insert(string $table, array $data, ...$args): int|false {
+        if ($this->fail_write) { return false; }
         return $this->db->prepare('INSERT INTO ' . $table . ' (' . implode(',', array_keys($data)) . ') VALUES (' . implode(',', array_fill(0, count($data), '?')) . ')')->execute(array_values($data)) ? 1 : false;
     }
     public function replace(string $table, array $data, ...$args): int|false {
         return $this->db->prepare('INSERT OR REPLACE INTO ' . $table . ' (' . implode(',', array_keys($data)) . ') VALUES (' . implode(',', array_fill(0, count($data), '?')) . ')')->execute(array_values($data)) ? 1 : false;
     }
     public function update(string $table, array $data, array $where, ...$args): int|false {
+        if ($this->fail_write) { return false; }
         $pairs = fn($a) => implode(' AND ', array_map(fn($k) => "$k = ?", array_keys($a)));
         $stmt = $this->db->prepare("UPDATE $table SET " . str_replace(' AND ', ', ', $pairs($data)) . ' WHERE ' . $pairs($where));
         $stmt->execute([...array_values($data), ...array_values($where)]);
@@ -114,6 +117,7 @@ AVPVH_DB::ensure_identity(1, 'email', 'extra@example.test', false, false);
 check('unverified address never becomes a password alias', $backend->users['fixture.member']['login_aliases'] === []);
 AVPVH_DB::ensure_identity(1, 'email', 'EXTRA@example.test', false, true);
 if (!AVPVH_Login_Aliases::enabled()) {
+    check('disabled scheduled sync skips all directory work', AVPVH_Login_Aliases::sync_all() === ['synced' => 0, 'failed' => 0]);
     check('disabled feature makes no LDAP writes or locks', $backend->writes === [] && $wpdb->held === 0);
     exit(0);
 }
@@ -129,6 +133,11 @@ $log = tempnam(sys_get_temp_dir(), 'alias-test-log-');
 $previous_log = ini_get('error_log');
 ini_set('error_log', $log);
 try {
+    $account = $backend->users['fixture.member'];
+    unset($backend->users['fixture.member']);
+    $missing = AVPVH_Login_Aliases::sync_member(1);
+    check('unreadable directory account fails without changing identities', is_wp_error($missing) && $missing->code === 'avpvh_alias_read' && count(AVPVH_DB::get_member_identities(1)) === 3 && $wpdb->held === 0);
+    $backend->users['fixture.member'] = $account;
     $backend->fail = true;
     check('failed LDAP revocation refuses deletion', !AVPVH_DB::delete_identity_by_id(1, (int) $extra->id));
     check('failed revocation keeps the identity and releases the lock', AVPVH_DB::get_identity_by_email('extra@example.test') !== null && $wpdb->held === 0);
@@ -177,6 +186,10 @@ try {
         count(AVPVH_DB::get_member_identities(1)) === 2
         && AVPVH_DB::get_identity_by_email('separate@example.test') !== null
         && $backend->users['fixture.member']['login_aliases'] === ['separate@example.test']);
+    $wpdb->fail_write = true;
+    $before = $backend->writes;
+    check('failed identity storage does not publish an alias', !AVPVH_DB::ensure_identity(1, 'email', 'unsaved@example.test', false, true)
+        && AVPVH_DB::get_identity_by_email('unsaved@example.test') === null && $backend->writes === $before);
 } finally {
     ini_set('error_log', $previous_log);
     unlink($log);

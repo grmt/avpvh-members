@@ -55,8 +55,21 @@ try {
                 && $found[0]['mail']['count'] === 1 && $found[0]['mail'][0] === 'primary@example.test');
         }
         check('unknown address does not match', $lookup('unknown@example.test')['count'] === 0);
+        check('missing account returns a directory-read error', is_wp_error($d->update_user('fixture.missing', ['login_aliases' => ['extra@example.test']])));
         check('replacing aliases is idempotent', $d->update_user('fixture.alias', ['login_aliases' => ['extra@example.test', 'second@example.test']]) === true);
         check('malformed address refused', is_wp_error($d->update_user('fixture.alias', ['login_aliases' => ['not an address']])));
+        // A real bound connection with read permission but no write access
+        // verifies LDAP's rejection path, without stubbing native functions.
+        $dn = 'uid=fixture.alias,ou=people,ou=avpvh,dc=nl';
+        ldap_mod_replace($conn, $dn, ['userPassword' => 'fixture-reader-only']);
+        $reader = ldap_connect(AVPVH_LDAP_URL);
+        ldap_set_option($reader, LDAP_OPT_PROTOCOL_VERSION, 3);
+        ldap_bind($reader, $dn, 'fixture-reader-only');
+        $restricted = new AVPVH_Directory_OpenLDAP();
+        (new ReflectionProperty($restricted, 'conn'))->setValue($restricted, $reader);
+        $denied = $restricted->update_user('fixture.alias', ['login_aliases' => ['denied@example.test']]);
+        check('read-only LDAP bind cannot replace aliases', is_wp_error($denied) && $denied->data['ldap_errno'] === 50);
+        check('denied write preserves working aliases and primary', $lookup('extra@example.test')['count'] === 1 && $lookup('denied@example.test')['count'] === 0 && $d->get_user('fixture.alias')['mail'] === 'primary@example.test');
         check('remove one alias', $d->update_user('fixture.alias', ['login_aliases' => ['second@example.test']]) === true && $lookup('extra@example.test')['count'] === 0 && $lookup('second@example.test')['count'] === 1);
         check('clear all aliases', $d->update_user('fixture.alias', ['login_aliases' => []]) === true && $lookup('second@example.test')['count'] === 0);
         check('clearing again succeeds', $d->update_user('fixture.alias', ['login_aliases' => []]) === true);

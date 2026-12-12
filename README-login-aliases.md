@@ -116,6 +116,7 @@ and now-unused alias values can remain in place after lookup is disabled.
 SQLite database and a recording directory backend. It covers verification,
 primary preservation, failed revocation, locking, retries and deletion.
 Set `TEST_ALIASES_DISABLED=1` to exercise the disabled feature.
+The regular PHPUnit suite also runs this disabled configuration.
 
 `scripts/test-login-aliases-openldap.php` tests the real backend and the
 Authelia lookup filter against an explicitly supplied disposable LDAP.
@@ -125,3 +126,6 @@ Set `TEST_ALIAS_LDAP_URL`, `TEST_ALIAS_LDAP_PASSWORD_FILE` and optionally
 `TEST_ALIAS_SCHEMA_MISSING=1` to verify atomic failure. After importing it,
 run normally to check case-insensitive lookup, canonical uid/primary mail,
 replacement and revocation. These tests never point at the live directory.
+CI starts its own LDAP service for these checks, including a real read-only
+bind whose alias write must fail. Its coverage is combined with the regular
+PHPUnit report in Codecov and SonarQube Cloud.

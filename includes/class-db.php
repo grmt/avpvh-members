@@ -1279,6 +1279,14 @@ class AVPVH_DB {
         self::sync_login_aliases($member_id);
     }
 
+    private static function finish_identity_write(int $member_id, int|false $result): bool {
+        if ($result === false) {
+            return false;
+        }
+        self::sync_login_aliases($member_id);
+        return true;
+    }
+
     private static function sync_login_aliases(int $member_id): void {
         if (class_exists('AVPVH_Login_Aliases')) {
             AVPVH_Login_Aliases::sync_after_change($member_id);
@@ -1334,20 +1342,17 @@ class AVPVH_DB {
                 $data['verified_at'] = current_time('mysql');
                 $format[] = '%s';
             }
-            $saved = false !== $wpdb->update(
+            $saved = $wpdb->update(
                 "{$wpdb->prefix}avm_member_identities",
                 $data,
                 ['id' => (int) $existing->id],
                 $format,
                 ['%d']
             );
-            if ($saved) {
-                self::sync_login_aliases($member_id);
-            }
-            return $saved;
+            return self::finish_identity_write($member_id, $saved);
         }
 
-        $saved = false !== $wpdb->insert(
+        $saved = $wpdb->insert(
             "{$wpdb->prefix}avm_member_identities",
             [
                 'member_id'   => $member_id,
@@ -1358,10 +1363,7 @@ class AVPVH_DB {
             ],
             ['%d', '%s', '%s', '%d', '%s']
         );
-        if ($saved) {
-            self::sync_login_aliases($member_id);
-        }
-        return $saved;
+        return self::finish_identity_write($member_id, $saved);
     }
 
     /**

@@ -30,6 +30,13 @@ class AVPVH_Roles {
     public static function sync_status_group(int $id): bool { return true; }
 }
 class AVPVH_DB {
+    public static function get_member_identities(int $member): array { return []; }
+    public static function can_delete_identity(array $identities, int $identity): bool { return true; }
+    public static function delete_identity_by_id(int $member, int $identity): bool {
+        if ($GLOBALS['delete_error'] ?? false) { return false; }
+        $GLOBALS['admin_writes'][] = compact('member', 'identity');
+        return true;
+    }
     public static function ensure_identity(int $member, string $provider, string $email): bool { $GLOBALS['admin_writes'][] = compact('member', 'provider', 'email'); return true; }
     public static function flag_ids_include_inactivating(array $ids): bool { return in_array(7, $ids, true); }
     public static function set_member_flags(int $member, array $flags): void { $GLOBALS['admin_writes'][] = compact('member', 'flags'); }
@@ -136,6 +143,16 @@ $GLOBALS['admin_writes'] = [];
 $_POST = ['member_id' => 46, 'email' => 'ordinary@example.invalid'];
 try { $admin->handle_add_identity(); } catch (Redirected $exit) {}
 check('member administrator can still modify ordinary targets', $GLOBALS['admin_writes'][0]['member'] === 46, true);
+$GLOBALS['admin_writes'] = [];
+$GLOBALS['delete_error'] = true;
+$_POST = ['member_id' => 46, 'identity_id' => 2];
+$denied = false;
+try { $admin->handle_delete_identity(); } catch (Admin_Action_Denied $exit) { $denied = $exit->status === 503; }
+check('failed alias revocation shows an admin error without a success redirect or identity deletion', $denied && !$GLOBALS['admin_writes'], true);
+$GLOBALS['delete_error'] = false;
+$url = '';
+try { $admin->handle_delete_identity(); } catch (Redirected $exit) { $url = $exit->getMessage(); }
+check('successful alias revocation returns the admin to the correct member with a success notice', $GLOBALS['admin_writes'] === [['member' => 46, 'identity' => 2]] && str_contains($url, 'identity_deleted=1') && str_contains($url, 'id=46'), true);
 $GLOBALS['admin_writes'] = [];
 $_POST = ['member_id' => 45, 'flag_ids' => [6]];
 try { $admin->handle_save_member_flags(); } catch (Redirected $exit) {}
