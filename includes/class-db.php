@@ -6,7 +6,7 @@ require_once __DIR__ . '/class-db-migrations.php';
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.45';
+    const SCHEMA_VERSION = '2.46';
 
     /** Activity types shown on the website agenda/archive by default when created. */
     const SITE_ACTIVITY_TYPES = ['Kamp', 'Weekend', 'Uitje', 'Wandeling', 'Feest', 'Congres', 'Anders'];
@@ -149,7 +149,7 @@ class AVPVH_DB {
             email VARCHAR(255) NOT NULL DEFAULT '',
             username VARCHAR(255) NOT NULL DEFAULT '',
             method ENUM('proxy','google','microsoft','password_reset','email','authelia') NOT NULL,
-            result ENUM('success','no_member','hibp_warned','link_sent','wrong_password','wrong_2fa','unknown_user','banned','no_account') NOT NULL,
+            result ENUM('success','no_member','hibp_warned','link_sent','wrong_password','wrong_2fa','unknown_user','banned','no_account','password_ok','second_factor_ok') NOT NULL,
             ip VARCHAR(45) NOT NULL DEFAULT '',
             external_id VARCHAR(64) NULL DEFAULT NULL,
             PRIMARY KEY (id),
@@ -793,6 +793,9 @@ class AVPVH_DB {
             // to WordPress hand-overs: username and external_id columns, new
             // method and results. dbDelta() in install() makes the changes.
             '2.45' => $install,
+            // Accepted password and second-factor steps are separate from
+            // a website session, making incomplete hand-overs visible.
+            '2.46' => $install,
         ];
     }
 
@@ -1006,13 +1009,14 @@ class AVPVH_DB {
     }
 
     /**
-     * Stores failed logins from Authelia's authentication log, as exported
+     * Stores authentication steps from Authelia's log, as exported
      * by the server's authelia-login-attempts job. Each row: id (Authelia's
      * log id), time (UTC, "Y-m-d H:i:s"), successful, banned, username (the
      * LDAP uid; empty when Authelia found no such user), input (what was
      * typed, from Authelia's container log; may be empty), auth_type and ip.
-     * Successful logins are skipped: WordPress logs those itself. A row
-     * already imported (same Authelia id) is skipped too.
+     * Accepted passwords and second factors do not imply a website login:
+     * WordPress records that separately. Already imported Authelia ids are
+     * skipped. Storage errors throw so the importer retains its checkpoint.
      *
      * @param list<array<string, mixed>> $rows
      * @return int rows added
@@ -1023,7 +1027,7 @@ class AVPVH_DB {
         foreach ($rows as $row) {
             $id = (int) ($row['id'] ?? 0);
             $time = (string) ($row['time'] ?? '');
-            if ($id <= 0 || !empty($row['successful']) || !preg_match('/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\z/', $time)) {
+            if ($id <= 0 || !preg_match('/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\z/', $time)) {
                 continue;
             }
             $uid = substr(trim((string) ($row['username'] ?? '')), 0, 255);
@@ -1037,16 +1041,21 @@ class AVPVH_DB {
             }
             $result = match (true) {
                 !empty($row['banned']) => 'banned',
+                !empty($row['successful']) => strtoupper((string) ($row['auth_type'] ?? '1FA')) === '1FA' ? 'password_ok' : 'second_factor_ok',
                 $uid === '' => 'unknown_user',
                 strtoupper((string) ($row['auth_type'] ?? '1FA')) !== '1FA' => 'wrong_2fa',
                 default => 'wrong_password',
             };
-            $added += (int) $wpdb->query($wpdb->prepare(
+            $written = $wpdb->query($wpdb->prepare(
                 "INSERT IGNORE INTO {$wpdb->prefix}avm_login_attempts (attempted_at, email, username, method, result, ip, external_id)
                  VALUES (%s, %s, %s, 'authelia', %s, %s, %s)",
                 $time, $email, $uid !== '' ? $uid : $input, $result,
                 substr((string) ($row['ip'] ?? ''), 0, 45), 'authelia:' . $id
             ));
+            if ($written === false) {
+                throw new \RuntimeException('Authelia login attempt could not be stored.');
+            }
+            $added += $written;
         }
         return $added;
     }

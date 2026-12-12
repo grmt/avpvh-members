@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Failed logins from Authelia's authentication log end up in the login
+ * Accepted and rejected authentication steps from Authelia end up in the login
  * attempts with the right result, the member's e-mail address and what was
  * typed; a login name alone is enough for log_attempt().
  *
@@ -20,6 +20,7 @@ class AVPVH_Test_WPDB {
     public string $prefix = 'pvh_';
     public array $rows = [];
     public array $inserted = [];
+    public bool $fail_write = false;
     public function prepare(string $query, mixed ...$args): string {
         foreach ($args as $arg) {
             $query = (string) preg_replace('/%[sd]/', "'" . addslashes((string) $arg) . "'", $query, 1);
@@ -30,7 +31,8 @@ class AVPVH_Test_WPDB {
         // The member lookup by LDAP uid: only "fixture.member" exists.
         return str_contains($query, "'fixture.member'") ? (object) ['id' => 10, 'email' => 'fixture@example.invalid'] : null;
     }
-    public function query(string $query): int {
+    public function query(string $query): int|false {
+        if ($this->fail_write) { return false; }
         preg_match("/'authelia', '([a-z_0-9]+)', '[^']*', 'authelia:(\d+)'/", $query, $m);
         if (!$m) { return 0; }
         if (isset($this->rows[$m[2]])) { return 0; } // INSERT IGNORE on external_id
@@ -69,17 +71,30 @@ $rows = [
     ['id' => 7, 'time' => '2026-12-12 01:15:00', 'username' => 'fixture.member', 'successful' => 1] + $base,
     ['id' => 8, 'time' => 'yesterday', 'username' => 'fixture.member'] + $base,
     ['id' => 0, 'time' => '2026-12-12 01:16:00', 'username' => 'fixture.member'] + $base,
+    ['id' => 9, 'time' => '2026-12-12 01:17:00', 'username' => 'fixture.member', 'successful' => 1, 'auth_type' => 'WebAuthn'] + $base,
+    ['id' => 10, 'time' => '2026-12-12 01:18:00', 'username' => 'fixture.member', 'successful' => 1, 'auth_type' => 'TOTP'] + $base,
 ];
 $added = AVPVH_DB::import_authelia_attempts($rows);
 $r = $wpdb->rows;
-check('six failed logins added; success, bad time and missing id skipped', $added === 6 && array_keys($r) === [1, 2, 3, 4, 5, 6]);
+check('accepted and rejected steps added; bad time and missing id skipped', $added === 9 && array_keys($r) === [1, 2, 3, 4, 5, 6, 7, 9, 10]);
 check('unknown address: typed e-mail kept as e-mail and input', $r['1'] === ['time' => '2026-12-11 19:55:19', 'email' => 'unknown@example.invalid', 'username' => 'unknown@example.invalid', 'result' => 'unknown_user']);
 check('unknown name: no e-mail, typed name kept', $r['2']['email'] === '' && $r['2']['username'] === 'test' && $r['2']['result'] === 'unknown_user');
 check('known user, wrong password: member e-mail and uid', $r['3'] === ['time' => '2026-12-12 01:11:00', 'email' => 'fixture@example.invalid', 'username' => 'fixture.member', 'result' => 'wrong_password']);
 check('second factor failure', $r['4']['result'] === 'wrong_2fa');
 check('ban wins over the other results', $r['5']['result'] === 'banned');
 check('LDAP user without member: uid kept, no e-mail', $r['6']['email'] === '' && $r['6']['username'] === 'gone.member' && $r['6']['result'] === 'wrong_password');
+check('accepted password is an Authelia step, not a website session', $r[7]['result'] === 'password_ok');
+check('accepted WebAuthn and TOTP are second-factor steps', $r[9]['result'] === 'second_factor_ok' && $r[10]['result'] === 'second_factor_ok');
 check('importing the same rows again adds nothing', AVPVH_DB::import_authelia_attempts($rows) === 0);
+$wpdb->fail_write = true;
+$thrown = false;
+try {
+    AVPVH_DB::import_authelia_attempts([['id' => 11, 'time' => '2026-12-12 01:19:00', 'username' => 'fixture.member'] + $base]);
+} catch (RuntimeException $error) {
+    $thrown = str_contains($error->getMessage(), 'could not be stored');
+}
+check('storage failure propagates so the importer can retry', $thrown);
+$wpdb->fail_write = false;
 
 $_SERVER['REMOTE_ADDR'] = '192.0.2.9';
 AVPVH_DB::log_attempt('', 'proxy', 'no_member', 'fixture.member');

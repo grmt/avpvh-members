@@ -8,6 +8,7 @@ if (!class_exists('WP_List_Table')) {
 class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
 
     private const ERROR_STYLE = 'color:#c00';
+    private const VERIFIED_STYLE = 'color:#2271b1';
 
     public static function method_labels(): array {
         return [
@@ -22,7 +23,9 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
 
     public static function result_labels(): array {
         return [
-            'success'     => __('✓ Gelukt', 'avpvh-members'),
+            'success'     => __('✓ Website-login gelukt', 'avpvh-members'),
+            'password_ok' => __('✓ Wachtwoord geaccepteerd', 'avpvh-members'),
+            'second_factor_ok' => __('✓ 2FA geaccepteerd', 'avpvh-members'),
             'no_member'   => __('✗ Onbekend e-mailadres', 'avpvh-members'),
             'hibp_warned' => __('⚠ Gelekt wachtwoord gekozen', 'avpvh-members'),
             'link_sent'   => __('E-maillink verzonden', 'avpvh-members'),
@@ -58,6 +61,7 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
             'email' => __('E-mailadres', 'avpvh-members'),
             'username' => __('Gebruikersnaam / invoer', 'avpvh-members'),
             'method' => __('Methode', 'avpvh-members'),
+            'stage' => __('Stap', 'avpvh-members'),
             'result' => __('Resultaat', 'avpvh-members'),
             'ip' => __('IP-adres', 'avpvh-members'),
         ];
@@ -119,8 +123,9 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
             'attempted_at' => esc_html(wp_date('d-m-Y H:i:s', strtotime($item->attempted_at))),
             'name' => $this->format_name((int) $item->id),
             'email' => $this->format_email((string) $item->email),
-            'username' => esc_html((string) ($item->username ?? '')),
+            'username' => $this->format_login_input((string) ($item->username ?? '')),
             'method' => esc_html(self::method_labels()[$item->method] ?? $item->method),
+            'stage' => esc_html($this->format_stage($item)),
             'result' => $this->format_result($item->result),
             'ip' => '<code>' . esc_html($item->ip) . '</code>',
             default => '',
@@ -239,9 +244,29 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
         return '<a href="' . esc_url($url) . '">' . esc_html($name) . '</a>';
     }
 
+    private function format_login_input(string $username): string {
+        if ($username === '') {
+            return '';
+        }
+        $url = add_query_arg(['page' => 'avpvh-login-attempts', 's' => $username], admin_url('admin.php'));
+        return '<a href="' . esc_url($url) . '" title="' . esc_attr__('Toon de inlogstappen voor deze gebruikersnaam of invoer', 'avpvh-members') . '">'
+            . esc_html($username) . '</a>';
+    }
+
+    private function format_stage(object $item): string {
+        if ($item->method !== 'authelia') {
+            return $item->method === 'password_reset' ? __('Accountbeheer', 'avpvh-members') : __('Website', 'avpvh-members');
+        }
+        return in_array($item->result, ['second_factor_ok', 'wrong_2fa'], true)
+            ? __('Tweestapsverificatie', 'avpvh-members')
+            : __('Wachtwoord', 'avpvh-members');
+    }
+
     private function format_result(string $result): string {
         $styles = [
             'success' => 'color:green',
+            'password_ok' => self::VERIFIED_STYLE,
+            'second_factor_ok' => self::VERIFIED_STYLE,
             'no_member' => self::ERROR_STYLE,
             'wrong_password' => self::ERROR_STYLE,
             'wrong_2fa' => self::ERROR_STYLE,
