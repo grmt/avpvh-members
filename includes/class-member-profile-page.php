@@ -455,6 +455,10 @@ class AVPVH_Member_Profile_Page {
         ?>
         <fieldset class="avpvh-fields-grid" data-avpvh-address>
             <legend><?php esc_html_e('Adres', 'avpvh-members'); ?></legend>
+            <?php if (!empty($current_address->is_incorrect)) : ?>
+                <p class="avpvh-field-hint" role="status"><?php esc_html_e('Dit adres is als onjuist gemarkeerd. Vul de juiste adresgegevens in.', 'avpvh-members'); ?>
+                    <?php echo esc_html($current_address->incorrect_reason ?? ''); ?></p>
+            <?php endif; ?>
 
             <div class="form-group">
                 <label for="street"><?php esc_html_e('Straat', 'avpvh-members'); ?></label>

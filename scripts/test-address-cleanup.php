@@ -163,6 +163,17 @@ $badge = [AVPVH_Address_Cleanup::class, 'outdated_badge'];
 check('open address of an ex-member is marked', str_contains($badge(row(1, 7, '1991-02-01', null), 'inactive'), 'mogelijk verouderd'), true);
 check('closed address of an ex-member is not', $badge(row(1, 7, '1991-02-01', '1995-12-31'), 'inactive'), '');
 check('open address of a member is not', $badge(row(1, 7, '1991-02-01', null), 'active'), '');
+$incorrect = row(71, 7, '2000-01-01', null);
+$incorrect->is_incorrect = 1;
+$incorrect->incorrect_reason = '<b>Onleesbaar</b>';
+check('incorrect data has an escaped warning', str_contains($badge($incorrect, 'active'), 'Adres onjuist: &lt;b&gt;Onleesbaar&lt;/b&gt;'), true);
+$correct = row(72, 7, '2001-01-01', null);
+$wpdb->open = [$incorrect, $correct];
+check('incorrect source is not used to respell other addresses', AVPVH_Address_Cleanup::find_groups(), []);
+check('incorrect open row does not drive closure proposals', AVPVH_Address_Cleanup::find_open_conflicts(), []);
+$plan = AVPVH_Address_Cleanup::plan_history([$correct, $incorrect]);
+check('member merge retains the marked source as a separate period', array_map(fn($g) => count($g['rows']), $plan), [1, 1]);
+check('incorrect source does not close the correct address', array_column(array_merge(...array_column($plan, 'results')), 'until'), [null, null]);
 
 // Render the real admin page without WordPress or external address lookups.
 function esc_html(mixed $value): string { return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8'); }

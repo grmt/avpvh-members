@@ -40,6 +40,10 @@ check('a copied address the member entered gives no rights', !$grant($home, addr
 check('also not when the target entered theirs', !$grant(address('Teststraat', '1', '1234 AB', 1), $home));
 check('a confirmed copy (board) gives rights again', $grant($home, address('Teststraat', '1', '1234 AB', 0)));
 check('different house number gives no rights', !$grant($home, address('Teststraat', '3', '1234 AB')));
+$wrong = clone $home;
+$wrong->is_incorrect = 1;
+check('known incorrect source address grants no rights', !$grant($wrong, $home));
+check('known incorrect target address grants no rights', !$grant($home, $wrong));
 check('no address on one side gives no rights', !$grant($home, null));
 check('empty street gives no rights', !$grant($home, address('', '1', '1234 AB')));
 check('rows from before the column (no member_entered) count as confirmed', $grant($home, (object) array_diff_key((array) address('Teststraat', '1', '1234 AB'), ['member_entered' => 1])));

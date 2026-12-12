@@ -90,7 +90,8 @@ class AVPVH_DB {
     public static function get_addresses($id) {
         return $id === 1 ? [
             (object) ['street' => 'Oude Straat', 'house_number' => '1', 'house_number_addition' => '', 'postal_code' => '1000 AA', 'city' => 'Voorbeeld', 'country' => 'Nederland', 'valid_from' => '2001-01-01', 'valid_until' => '2010-01-01'],
-            (object) ['street' => 'Fictieve Laan', 'house_number' => '12', 'house_number_addition' => 'B', 'postal_code' => '1234 AB', 'city' => 'Teststad', 'country' => 'Nederland', 'valid_from' => '2010-01-02', 'valid_until' => null],
+            (object) ['street' => 'Fictieve Laan', 'house_number' => '12', 'house_number_addition' => 'B', 'postal_code' => '1234 AB', 'city' => 'Teststad', 'country' => 'Nederland', 'valid_from' => '2010-01-02', 'valid_until' => null,
+                'is_incorrect' => !empty($GLOBALS['test_address_incorrect']), 'incorrect_reason' => '<b>Onleesbare bron</b>'],
         ] : [];
     }
     public static function get_member_identities($id) {
@@ -192,6 +193,11 @@ check('own profile: no admin-only fields or notes', $lacks($h, 'name="birth_date
 check('own profile: initials warning, emergency member chosen, locale from user meta', $has($h, 'A.B.', 'value="3"  selected', 'value="en_GB"  selected'));
 check('own profile: no membership request for an active member', $lacks($h, 'Lidmaatschap aanvragen'));
 check('own profile: own birth year and birthplace, read-only', $has($h, 'Geboortedatum en -plaats', '1980, Fictiefdorp') && $lacks($h, 'name="birth_place"'));
+$GLOBALS['test_address_incorrect'] = true;
+$h = render([]);
+check('own profile: known wrong address warning, source shown and reason escaped', $has($h,
+    'Dit adres is als onjuist gemarkeerd.', 'value="Fictieve Laan"', '&lt;b&gt;Onleesbare bron&lt;/b&gt;'));
+unset($GLOBALS['test_address_incorrect']);
 
 $h = render([], ['identity_error' => 'limit', 'consent_saved' => '1']);
 check('own profile: notices', $has($h, 'maximaal drie', 'Je voorkeuren zijn opgeslagen.'));
