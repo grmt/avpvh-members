@@ -58,4 +58,11 @@ AVPVH_DB::log_attempt('fixture@no-dns.example.invalid', 'google', 'success');
 AVPVH_DB::log_attempt('fixture@mailinator.com', 'google', 'success');
 check('missing DNS and disposable domains are still rejected', count($wpdb->attempts) === 3);
 
+foreach (['not-an-address', 'fixture@no-dns.example.invalid', 'fixture@mailinator.com'] as $email) {
+    AVPVH_DB::log_attempt($email, 'proxy', 'no_account', 'fixture.member');
+}
+check('known login name keeps an account-link failure even when mail validation fails', count($wpdb->attempts) === 6
+    && count(array_filter(array_slice($wpdb->attempts, 3), static fn($r) => $r['row']['email'] === ''
+        && $r['row']['username'] === 'fixture.member' && $r['row']['result'] === 'no_account')) === 3);
+
 echo "Login attempt email tests: OK\n";

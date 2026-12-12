@@ -8,7 +8,7 @@ class AVPVH_Login_Attempt_Import_Exception extends \RuntimeException {}
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.46';
+    const SCHEMA_VERSION = '2.47';
 
     /** Activity types shown on the website agenda/archive by default when created. */
     const SITE_ACTIVITY_TYPES = ['Kamp', 'Weekend', 'Uitje', 'Wandeling', 'Feest', 'Congres', 'Anders'];
@@ -151,7 +151,7 @@ class AVPVH_DB {
             email VARCHAR(255) NOT NULL DEFAULT '',
             username VARCHAR(255) NOT NULL DEFAULT '',
             method ENUM('proxy','google','microsoft','password_reset','email','authelia') NOT NULL,
-            result ENUM('success','no_member','hibp_warned','link_sent','wrong_password','wrong_2fa','unknown_user','banned','no_account','password_ok','second_factor_ok') NOT NULL,
+            result ENUM('success','no_member','hibp_warned','link_sent','wrong_password','wrong_2fa','unknown_user','banned','no_account','password_ok','second_factor_ok','identity_mismatch') NOT NULL,
             ip VARCHAR(45) NOT NULL DEFAULT '',
             external_id VARCHAR(64) NULL DEFAULT NULL,
             PRIMARY KEY (id),
@@ -798,6 +798,8 @@ class AVPVH_DB {
             // Accepted password and second-factor steps are separate from
             // a website session, making incomplete hand-overs visible.
             '2.46' => $install,
+            // A WordPress session and LDAP login naming different accounts.
+            '2.47' => $install,
         ];
     }
 
@@ -973,11 +975,14 @@ class AVPVH_DB {
      * next to) an e-mail address, such as an Authelia login without a member.
      */
     public static function log_attempt(string $email, string $method, string $result, string $username = ''): void {
-        if ($email === '' && $username !== '') {
-            self::insert_attempt(['email' => '', 'username' => $username, 'method' => $method, 'result' => $result]);
-        } elseif (self::accepts_attempt_email($email)) {
-            self::insert_attempt(['email' => $email, 'username' => $username, 'method' => $method, 'result' => $result]);
+        if ($username !== '') {
+            // A trusted login name is sufficient evidence of the attempt,
+            // even if its contact address currently fails the mail checks.
+            $email = $email !== '' && self::accepts_attempt_email($email) ? $email : '';
+        } elseif (!self::accepts_attempt_email($email)) {
+            return;
         }
+        self::insert_attempt(['email' => $email, 'username' => $username, 'method' => $method, 'result' => $result]);
     }
 
     /** Preserve the existing email/DNS/disposable-domain rules for login logging. */

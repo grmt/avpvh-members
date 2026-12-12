@@ -123,9 +123,11 @@ check('unlinked email keeps its link and red warning icon', str_contains($unlink
 foreach (['no_member', 'wrong_password', 'wrong_2fa', 'unknown_user'] as $result) {
     check($result . ' retains red styling', str_contains($table->column_default((object) ['result' => $result], 'result'), 'style="color:#c00"'));
 }
-foreach (['banned', 'no_account'] as $result) {
+foreach (['banned', 'no_account', 'identity_mismatch'] as $result) {
     check($result . ' retains bold red styling', str_contains($table->column_default((object) ['result' => $result], 'result'), 'style="color:#c00;font-weight:bold"'));
 }
+check('identity mismatch explains the website/LDAP account conflict', str_contains(
+    $table->column_default((object) ['result' => 'identity_mismatch'], 'result'), 'WordPress- en LDAP-account komen niet overeen'));
 
 AVPVH_Roles::$manage = false;
 $table = new AVPVH_Login_Attempts_List_Table();

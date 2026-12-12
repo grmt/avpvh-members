@@ -8,6 +8,7 @@ if (!class_exists('WP_List_Table')) {
 class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
 
     private const ERROR_STYLE = 'color:#c00';
+    private const ERROR_EMPHASIS_STYLE = self::ERROR_STYLE . ';font-weight:bold';
     private const VERIFIED_STYLE = 'color:#2271b1';
 
     public static function method_labels(): array {
@@ -34,6 +35,7 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
             'unknown_user' => __('✗ Onbekende gebruiker of e-mailadres', 'avpvh-members'),
             'banned'      => __('✗ Tijdelijk geblokkeerd (te vaak mis)', 'avpvh-members'),
             'no_account'  => __('✗ Geen website-account te koppelen', 'avpvh-members'),
+            'identity_mismatch' => __('✗ WordPress- en LDAP-account komen niet overeen', 'avpvh-members'),
         ];
     }
 
@@ -267,8 +269,9 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
             'wrong_password' => self::ERROR_STYLE,
             'wrong_2fa' => self::ERROR_STYLE,
             'unknown_user' => self::ERROR_STYLE,
-            'banned' => self::ERROR_STYLE . ';font-weight:bold',
-            'no_account' => self::ERROR_STYLE . ';font-weight:bold',
+            'banned' => self::ERROR_EMPHASIS_STYLE,
+            'no_account' => self::ERROR_EMPHASIS_STYLE,
+            'identity_mismatch' => self::ERROR_EMPHASIS_STYLE,
             'hibp_warned' => 'color:#b8600a;font-weight:bold',
         ];
         return '<span style="' . esc_attr($styles[$result] ?? '') . '">'

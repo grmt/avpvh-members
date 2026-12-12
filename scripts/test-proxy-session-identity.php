@@ -30,6 +30,11 @@ class AVPVH_Directory_Cache {
 
 class AVPVH_DB {
     public static object $proxy_member;
+    public static array $attempts = [];
+
+    public static function log_attempt(string $email, string $method, string $result, string $username = ''): void {
+        self::$attempts[] = [$email, $method, $result, $username, $GLOBALS['test_logout_called']];
+    }
 
     public static function get_member_by_lldap_uid(string $uid): object {
         return self::$proxy_member;
@@ -81,6 +86,10 @@ try {
         fwrite(STDERR, "Signed-out identities were not recorded before logout\n");
         exit(1);
     }
+    if (AVPVH_DB::$attempts !== [['', 'proxy', 'identity_mismatch', 'second.account', false]]) {
+        fwrite(STDERR, "Mismatch was not logged with the LDAP login before logout\n");
+        exit(1);
+    }
     if (!str_contains($redirect->url, '/logout?rd=') || !str_contains($redirect->url, 'identity_mismatch')) {
         fwrite(STDERR, "Mismatch redirect is invalid\n");
         exit(1);
@@ -93,6 +102,10 @@ $test_current_user_id = 202;
 $access->auto_login_from_proxy_header();
 if ($test_logout_called || $test_invalidation_called) {
     fwrite(STDERR, "Matching identities were logged out\n");
+    exit(1);
+}
+if (count(AVPVH_DB::$attempts) !== 1) {
+    fwrite(STDERR, "Matching identities produced a mismatch event\n");
     exit(1);
 }
 
