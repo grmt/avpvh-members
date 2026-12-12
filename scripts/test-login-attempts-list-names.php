@@ -11,6 +11,7 @@ declare(strict_types=1);
  */
 
 define('ABSPATH', __DIR__ . '/');
+define('AVPVH_PLUGIN_DIR', dirname(__DIR__) . '/');
 
 class WP_List_Table {
     public array $items = [];
@@ -20,14 +21,20 @@ class WP_List_Table {
     public function get_items_per_page(string $option, int $default = 20): int { return $default; }
     public function get_pagenum(): int { return 1; }
     public function set_pagination_args(array $args): void { $this->pagination = $args; }
+    public function search_box(string $label, string $id): void { echo '<input type="search">'; }
+    public function display(): void { foreach ($this->items as $item) { echo $this->column_default($item, 'result'); } }
 }
 class AVPVH_Roles {
     public static bool $manage = true;
+    public static bool $view = true;
     public static function can_manage_members(): bool { return self::$manage; }
+    public static function can_view_login_attempts(): bool { return self::$view; }
 }
 class AVPVH_DB {
     public static array $lookups = [];
+    public static int $queries = 0;
     public static function query_login_attempts(array $args): array {
+        self::$queries++;
         return ['items' => [
             (object) ['id' => 1, 'attempted_at' => '2026-12-12 01:11:00', 'email' => 'fixture@example.invalid', 'username' => 'Fixture.Member', 'method' => 'authelia', 'result' => 'wrong_password', 'ip' => '192.0.2.7'],
             (object) ['id' => 2, 'attempted_at' => '2026-12-12 01:12:00', 'email' => 'other@example.invalid', 'username' => '', 'method' => 'google', 'result' => 'success', 'ip' => '192.0.2.8'],
@@ -52,8 +59,12 @@ class AVPVH_DB {
 }
 function avpvh_format_name(object $member): string { return $member->first_name . ' ' . $member->last_name; }
 function __(string $text, string $domain = ''): string { return $text; }
+function esc_html_e(string $text, string $domain = ''): void { echo esc_html($text); }
+function wp_die(string $text): never { throw new RuntimeException($text); }
 function esc_html(string $text): string { return htmlspecialchars($text, ENT_QUOTES, 'UTF-8'); }
+function esc_html__(string $text, string $domain = ''): string { return esc_html($text); }
 function esc_attr(string $text): string { return esc_html($text); }
+function esc_attr__(string $text, string $domain = ''): string { return esc_attr($text); }
 function esc_url(string $url): string { return $url; }
 function is_email(string $email): bool { return (bool) filter_var($email, FILTER_VALIDATE_EMAIL); }
 function admin_url(string $path = ''): string { return 'https://www.example.invalid/wp-admin/' . $path; }
@@ -76,7 +87,7 @@ function check(string $label, bool $ok): void {
 
 $table = new AVPVH_Login_Attempts_List_Table();
 $columns = $table->get_columns();
-check('Naam and Gebruikersnaam columns', isset($columns['name'], $columns['username']));
+check('Naam, Gebruikersnaam and Stap columns', isset($columns['name'], $columns['username'], $columns['stage']));
 check('login name is sortable', isset($table->get_sortable_columns()['username']));
 check('Authelia method and failure results are labelled', isset(AVPVH_Login_Attempts_List_Table::method_labels()['authelia'])
     && !array_diff(['wrong_password', 'wrong_2fa', 'unknown_user', 'banned', 'no_account'], array_keys(AVPVH_Login_Attempts_List_Table::result_labels())));
@@ -87,7 +98,21 @@ check('name by login name (case ignored), linked to the profile', str_contains($
 check('name by e-mail address when there is no login name', str_contains($cell(1, 'name'), 'Ander Lid') && str_contains($cell(1, 'name'), 'id=20'));
 check('unknown login name: no name', $cell(2, 'name') === '');
 check('a member id without a member record: no name', $cell(5, 'name') === '');
-check('typed login name shown, escaped', $cell(2, 'username') === 'test');
+check('login name links to all steps, clearing unrelated filters', str_contains($cell(2, 'username'), '>test</a>')
+    && str_contains($cell(2, 'username'), 'page=avpvh-login-attempts') && str_contains($cell(2, 'username'), 's=test'));
+check('missing login name has no empty link', $cell(1, 'username') === '');
+check('typed input is escaped in the link text', str_contains($table->column_default((object) ['username' => '<input>'], 'username'), '&lt;input&gt;'));
+check('Authelia password and website steps are distinguished', $cell(0, 'stage') === 'Wachtwoord' && $cell(4, 'stage') === 'Website');
+foreach (['second_factor_ok', 'wrong_2fa'] as $result) {
+    check($result . ' has the second-factor stage', $table->column_default((object) ['method' => 'authelia', 'result' => $result], 'stage') === 'Tweestapsverificatie');
+}
+check('password reset is an account-management step', $table->column_default((object) ['method' => 'password_reset'], 'stage') === 'Accountbeheer');
+foreach (['password_ok' => 'Wachtwoord geaccepteerd', 'second_factor_ok' => '2FA geaccepteerd'] as $result => $label) {
+    $html = $table->column_default((object) ['result' => $result], 'result');
+    check($result . ' is a blue accepted step with its own label', str_contains($html, $label)
+        && str_contains($html, 'color:#2271b1') && !str_contains($html, 'Website-login gelukt'));
+}
+check('completed website login is explicitly labelled', str_contains($cell(4, 'result'), 'Website-login gelukt'));
 check('each login name and member looked up once', array_count_values(AVPVH_DB::$lookups) === ['uid:fixture.member' => 1, 'id:20' => 1, 'uid:test' => 1, 'id:30' => 1]);
 check('failed result shown in red', str_contains($cell(2, 'result'), 'color:#c00'));
 check('known email links to the member without an unlinked warning', str_contains($cell(0, 'email'), 'id=10')
@@ -107,6 +132,21 @@ $table = new AVPVH_Login_Attempts_List_Table();
 $table->prepare_items();
 check('without Ledenbeheer: no names', $table->column_default($table->items[0], 'name') === '');
 check('without Ledenbeheer: email remains plain text', $table->column_default($table->items[0], 'email') === 'fixture@example.invalid');
+
+ob_start();
+require dirname(__DIR__) . '/admin/login-attempts.php';
+$page = ob_get_clean();
+check('page explains the separate authentication steps and update interval', str_contains($page, 'als afzonderlijke stappen') && str_contains($page, 'elke 15 minuten'));
+check('page explains how to inspect a stopped flow without guessing a failure', str_contains($page, 'Klik op een gebruikersnaam') && str_contains($page, 'zelf zijn gestopt'));
+AVPVH_Roles::$view = false;
+$queries = AVPVH_DB::$queries;
+$denied = false;
+try {
+    require dirname(__DIR__) . '/admin/login-attempts.php';
+} catch (RuntimeException $error) {
+    $denied = $error->getMessage() === 'Geen toegang.';
+}
+check('login details remain denied before querying without permission', $denied && AVPVH_DB::$queries === $queries);
 
 if ($failures) { exit(1); }
 echo "Login attempts list name tests: OK\n";
