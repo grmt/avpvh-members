@@ -206,8 +206,8 @@ header.wp-block-template-part .wp-block-site-title {
 /* The account entry reuses core's own has-child/submenu-toggle markup and
    CSS (same as "Welkom!", "De vereniging", ...) so positioning, the mobile
    overlay layout, and the "Alleen voor Leden"-style behaviour all come for
-   free. Only the icon button itself and the non-link name label need a
-   touch of their own styling — a <button> doesn't inherit the same
+   free. The icon button, name label and extra actions get a little
+   styling — a <button> doesn't inherit the same
    font/line-height as the <a> other items use for their text label. */
 .avpvh-auth-status__content {
     display: inline-flex;
@@ -240,6 +240,24 @@ header.wp-block-template-part .wp-block-site-title {
     font-size: .8rem;
     color: #777;
     white-space: nowrap;
+}
+
+/* Extra actions granted by writing rights, alongside the usual account links. */
+.avpvh-auth-status__extra {
+    background: rgba(230, 168, 23, .12);
+    border-radius: .2rem;
+}
+
+.wp-block-navigation .avpvh-auth-status__extra > .wp-block-navigation-item__content {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    font-weight: 600;
+}
+
+.avpvh-auth-status__extra:hover,
+.avpvh-auth-status__extra:focus-within {
+    background: rgba(230, 168, 23, .2);
 }
 
 /* Desktop dropdowns that would pass the right window edge open leftward

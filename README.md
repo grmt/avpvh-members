@@ -51,7 +51,8 @@ Browser ──► nginx ──auth_request──► Authelia ──LDAP──►
   (`AVPVH_Access::filter_member_capabilities()`); WP admins are untouched.
 - The directory group `bloggers` gives contributor-level rights: own draft
   posts only, no publishing, media or pages. The profile page links
-  bloggers to blog management.
+  bloggers to blog management. The account menu shows *Blog toevoegen* for
+  logged-in users with writing rights and opens a new post directly.
 - wp-admin is only for WP admins, bloggers, bestuur and whoever sees a
   plugin admin page (`AVPVH_Roles::current_user_needs_wp_admin()`); others
   are sent to the home page. admin-post/AJAX stay open for front-end forms.
