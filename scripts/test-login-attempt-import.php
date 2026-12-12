@@ -90,7 +90,7 @@ $wpdb->fail_write = true;
 $thrown = false;
 try {
     AVPVH_DB::import_authelia_attempts([['id' => 11, 'time' => '2026-12-12 01:19:00', 'username' => 'fixture.member'] + $base]);
-} catch (RuntimeException $error) {
+} catch (AVPVH_Login_Attempt_Import_Exception $error) {
     $thrown = str_contains($error->getMessage(), 'could not be stored');
 }
 check('storage failure propagates so the importer can retry', $thrown);

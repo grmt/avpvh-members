@@ -3,6 +3,8 @@ defined('ABSPATH') || exit;
 
 require_once __DIR__ . '/class-db-migrations.php';
 
+class AVPVH_Login_Attempt_Import_Exception extends \RuntimeException {}
+
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
@@ -1035,7 +1037,7 @@ class AVPVH_DB {
             $email = '';
             if ($uid !== '') {
                 $member = self::get_member_by_lldap_uid($uid);
-                $email = $member ? (string) $member->email : '';
+                $email = (string) ($member->email ?? '');
             } elseif (is_email($input)) {
                 $email = $input;
             }
@@ -1053,7 +1055,7 @@ class AVPVH_DB {
                 substr((string) ($row['ip'] ?? ''), 0, 45), 'authelia:' . $id
             ));
             if ($written === false) {
-                throw new \RuntimeException('Authelia login attempt could not be stored.');
+                throw new AVPVH_Login_Attempt_Import_Exception('Authelia login attempt could not be stored.');
             }
             $added += $written;
         }

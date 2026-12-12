@@ -125,7 +125,12 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
             'email' => $this->format_email((string) $item->email),
             'username' => $this->format_login_input((string) ($item->username ?? '')),
             'method' => esc_html(self::method_labels()[$item->method] ?? $item->method),
-            'stage' => esc_html($this->format_stage($item)),
+            'stage' => esc_html(match (true) {
+                $item->method === 'password_reset' => __('Accountbeheer', 'avpvh-members'),
+                $item->method !== 'authelia' => __('Website', 'avpvh-members'),
+                in_array($item->result, ['second_factor_ok', 'wrong_2fa'], true) => __('Tweestapsverificatie', 'avpvh-members'),
+                default => __('Wachtwoord', 'avpvh-members'),
+            }),
             'result' => $this->format_result($item->result),
             'ip' => '<code>' . esc_html($item->ip) . '</code>',
             default => '',
@@ -251,15 +256,6 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
         $url = add_query_arg(['page' => 'avpvh-login-attempts', 's' => $username], admin_url('admin.php'));
         return '<a href="' . esc_url($url) . '" title="' . esc_attr__('Toon de inlogstappen voor deze gebruikersnaam of invoer', 'avpvh-members') . '">'
             . esc_html($username) . '</a>';
-    }
-
-    private function format_stage(object $item): string {
-        if ($item->method !== 'authelia') {
-            return $item->method === 'password_reset' ? __('Accountbeheer', 'avpvh-members') : __('Website', 'avpvh-members');
-        }
-        return in_array($item->result, ['second_factor_ok', 'wrong_2fa'], true)
-            ? __('Tweestapsverificatie', 'avpvh-members')
-            : __('Wachtwoord', 'avpvh-members');
     }
 
     private function format_result(string $result): string {
