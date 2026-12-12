@@ -52,6 +52,13 @@ class AVPVH_Access {
     /** @var int[]|null IDs of the members section, see members_section_ids() */
     private ?array $section = null;
 
+    /**
+     * Why the Authelia (Remote-User) login of this request made no WP
+     * session: 'no_member' or 'account_link'. handle_sso_callback() shows it
+     * on the login page instead of a silent bounce back to it.
+     */
+    private ?string $proxy_login_failure = null;
+
     public function __construct() {
         add_action('init',               [$this, 'auto_login_from_proxy_header'], 1);
         add_action('init',               [$this, 'enforce_session_idle_timeout'], 1);
@@ -395,6 +402,13 @@ class AVPVH_Access {
         $path = wp_parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
         if ($path === null || trim($path, '/') !== 'avpvh-sso') {
             return;
+        }
+
+        // Authelia accepted the login but no WP session came of it: say why
+        // on the login page instead of showing the bare login page again.
+        if (!is_user_logged_in() && $this->proxy_login_failure !== null) {
+            wp_safe_redirect(home_url(self::LOGIN_PATH . '?login_error=' . $this->proxy_login_failure));
+            exit;
         }
 
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -880,6 +894,7 @@ class AVPVH_Access {
             'oauth_failed'    => __('Inloggen is niet gelukt. Probeer het opnieuw.', 'avpvh-members'),
             'session_expired' => __('Je sessie is verlopen na 24 uur inactiviteit. Log opnieuw in.', 'avpvh-members'),
             'identity_mismatch' => __('Je was tegelijk met twee verschillende accounts ingelogd. Beide sessies zijn beëindigd; log opnieuw in.', 'avpvh-members'),
+            'account_link'    => __('Je wachtwoord klopt, maar je account op de website kon niet worden gekoppeld. Neem contact op met het secretariaat. Tweestapsverificatie instellen helpt hier niet en is voor de ledenpagina\'s niet nodig.', 'avpvh-members'),
         ];
 
         ob_start();
@@ -932,6 +947,7 @@ class AVPVH_Access {
             AVPVH_Directory_Cache::refresh_user($lldap_uid);
             $member = AVPVH_DB::get_member_by_lldap_uid($lldap_uid);
             if (!$member) {
+                $this->proxy_login_failure = 'no_member';
                 return;
             }
         }
@@ -963,46 +979,22 @@ class AVPVH_Access {
         AVPVH_Directory_Cache::refresh_user($lldap_uid);
         $member = AVPVH_DB::get_member_by_lldap_uid($lldap_uid);
         if (!$member) {
+            $this->proxy_login_failure = 'no_member';
             return;
         }
 
         $email = $member->email;
         AVPVH_DB::sync_primary_email_identity((int) $member->id, $email);
 
-        // Provision a WP user on first login — it exists solely so WordPress
-        // can maintain a session. Members never set a WP password.
-        if ($member->wp_user_id) {
-            $user = get_user_by('id', (int) $member->wp_user_id);
-        } else {
-            $user = get_user_by('email', $email);
-            if (!$user) {
-                $uid = wp_create_user(
-                    sanitize_user($lldap_uid),
-                    wp_generate_password(64),
-                    $email
-                );
-                if (is_wp_error($uid)) {
-                    return;
-                }
-                wp_update_user([
-                    'ID'           => $uid,
-                    'display_name' => avpvh_format_name($member),
-                    // Writing rights come from the bloggers group, not
-                    // the stored role (see filter_member_capabilities()).
-                    'role'         => 'subscriber',
-                ]);
-                AVPVH_DB::set_wp_user_id((int) $member->id, $uid);
-                $user = get_user_by('id', $uid);
-            } else {
-                if (!AVPVH_DB::can_safely_link_wp_user($user, (int) $member->id)) {
-                    error_log("AVPVH_Access: refused unsafe auto-link of WP user {$user->ID} to member {$member->id}."); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- operational security refusal log
-                    return;
-                }
-                AVPVH_DB::set_wp_user_id((int) $member->id, $user->ID);
-            }
-        }
-
+        // Find or provision the WP user (it exists solely so WordPress can
+        // keep a session; members never set a WP password). The shared helper
+        // also handles a login name that is already taken, e.g. by an old
+        // account without an e-mail address: a separate inline copy here
+        // failed on that and bounced the member back to the login page.
+        $user = AVPVH_DB::get_or_create_wp_user((string) $email, $member);
         if (!$user) {
+            $this->proxy_login_failure = 'account_link';
+            error_log("AVPVH_Access: no WordPress account for member {$member->id} after Remote-User login."); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- operational login failure log
             return;
         }
 
