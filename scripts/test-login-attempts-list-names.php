@@ -1,0 +1,100 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * The login attempts list shows the member's name (by login name, else by
+ * e-mail address) only with Ledenbeheer, the typed login name, and labels
+ * for the failed Authelia results.
+ *
+ * Run:
+ *   php scripts/test-login-attempts-list-names.php
+ */
+
+define('ABSPATH', __DIR__ . '/');
+
+class WP_List_Table {
+    public array $items = [];
+    protected array $_column_headers = [];
+    public array $pagination = [];
+    public function __construct(array $args = []) {}
+    public function get_items_per_page(string $option, int $default = 20): int { return $default; }
+    public function get_pagenum(): int { return 1; }
+    public function set_pagination_args(array $args): void { $this->pagination = $args; }
+}
+class AVPVH_Roles {
+    public static bool $manage = true;
+    public static function can_manage_members(): bool { return self::$manage; }
+}
+class AVPVH_DB {
+    public static array $lookups = [];
+    public static function query_login_attempts(array $args): array {
+        return ['items' => [
+            (object) ['id' => 1, 'attempted_at' => '2026-12-12 01:11:00', 'email' => 'fixture@example.invalid', 'username' => 'Fixture.Member', 'method' => 'authelia', 'result' => 'wrong_password', 'ip' => '192.0.2.7'],
+            (object) ['id' => 2, 'attempted_at' => '2026-12-12 01:12:00', 'email' => 'other@example.invalid', 'username' => '', 'method' => 'google', 'result' => 'success', 'ip' => '192.0.2.8'],
+            (object) ['id' => 3, 'attempted_at' => '2026-12-12 01:13:00', 'email' => '', 'username' => 'test', 'method' => 'authelia', 'result' => 'unknown_user', 'ip' => '192.0.2.9'],
+            (object) ['id' => 4, 'attempted_at' => '2026-12-12 01:14:00', 'email' => '', 'username' => 'test', 'method' => 'authelia', 'result' => 'unknown_user', 'ip' => '192.0.2.9'],
+            (object) ['id' => 5, 'attempted_at' => '2026-12-12 01:15:00', 'email' => 'fixture@example.invalid', 'username' => 'fixture.member', 'method' => 'proxy', 'result' => 'success', 'ip' => '192.0.2.7'],
+            (object) ['id' => 6, 'attempted_at' => '2026-12-12 01:16:00', 'email' => 'deleted@example.invalid', 'username' => '', 'method' => 'email', 'result' => 'link_sent', 'ip' => '192.0.2.6'],
+        ], 'total' => 6];
+    }
+    public static function get_member_ids_by_emails(array $emails): array {
+        return ['fixture@example.invalid' => 10, 'other@example.invalid' => 20, 'deleted@example.invalid' => 30];
+    }
+    public static function normalize_identity_email(string $email): string { return strtolower(trim($email)); }
+    public static function get_member_by_lldap_uid(string $uid): ?object {
+        self::$lookups[] = 'uid:' . $uid;
+        return $uid === 'fixture.member' ? (object) ['id' => 10, 'first_name' => 'Fictief', 'last_name' => 'Voorbeeld'] : null;
+    }
+    public static function get_member(int $id): ?object {
+        self::$lookups[] = 'id:' . $id;
+        return $id === 20 ? (object) ['id' => 20, 'first_name' => 'Ander', 'last_name' => 'Lid'] : null;
+    }
+}
+function avpvh_format_name(object $member): string { return $member->first_name . ' ' . $member->last_name; }
+function __(string $text, string $domain = ''): string { return $text; }
+function esc_html(string $text): string { return htmlspecialchars($text, ENT_QUOTES, 'UTF-8'); }
+function esc_attr(string $text): string { return esc_html($text); }
+function esc_url(string $url): string { return $url; }
+function is_email(string $email): bool { return (bool) filter_var($email, FILTER_VALIDATE_EMAIL); }
+function admin_url(string $path = ''): string { return 'https://www.example.invalid/wp-admin/' . $path; }
+function add_query_arg(array $args, string $url): string { return $url . '?' . http_build_query($args); }
+function get_current_screen(): ?object { return null; }
+function get_hidden_columns(mixed $screen): array { return []; }
+function wp_date(string $format, ?int $timestamp = null): string { return date($format, $timestamp ?? strtotime('2026-12-12 12:00:00')); }
+function sanitize_text_field(string $value): string { return trim($value); }
+function sanitize_key(string $key): string { return preg_replace('/[^a-z0-9_-]/', '', strtolower($key)); }
+function wp_unslash(mixed $value): mixed { return $value; }
+
+require_once dirname(__DIR__) . '/admin/class-login-attempts-list-table.php';
+
+$failures = 0;
+function check(string $label, bool $ok): void {
+    global $failures;
+    echo ($ok ? '[OK] ' : '[FAIL] ') . $label . "\n";
+    if (!$ok) { $failures++; }
+}
+
+$table = new AVPVH_Login_Attempts_List_Table();
+$columns = $table->get_columns();
+check('Naam and Gebruikersnaam columns', isset($columns['name'], $columns['username']));
+check('login name is sortable', isset($table->get_sortable_columns()['username']));
+check('Authelia method and failure results are labelled', isset(AVPVH_Login_Attempts_List_Table::method_labels()['authelia'])
+    && !array_diff(['wrong_password', 'wrong_2fa', 'unknown_user', 'banned', 'no_account'], array_keys(AVPVH_Login_Attempts_List_Table::result_labels())));
+
+$table->prepare_items();
+$cell = static fn(int $i, string $col): string => $table->column_default($table->items[$i], $col);
+check('name by login name (case ignored), linked to the profile', str_contains($cell(0, 'name'), 'Fictief Voorbeeld') && str_contains($cell(0, 'name'), 'id=10'));
+check('name by e-mail address when there is no login name', str_contains($cell(1, 'name'), 'Ander Lid') && str_contains($cell(1, 'name'), 'id=20'));
+check('unknown login name: no name', $cell(2, 'name') === '');
+check('a member id without a member record: no name', $cell(5, 'name') === '');
+check('typed login name shown, escaped', $cell(2, 'username') === 'test');
+check('each login name and member looked up once', array_count_values(AVPVH_DB::$lookups) === ['uid:fixture.member' => 1, 'id:20' => 1, 'uid:test' => 1, 'id:30' => 1]);
+check('failed result shown in red', str_contains($cell(2, 'result'), 'color:#c00'));
+
+AVPVH_Roles::$manage = false;
+$table = new AVPVH_Login_Attempts_List_Table();
+$table->prepare_items();
+check('without Ledenbeheer: no names', $table->column_default($table->items[0], 'name') === '');
+
+if ($failures) { exit(1); }
+echo "Login attempts list name tests: OK\n";

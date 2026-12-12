@@ -292,6 +292,9 @@ $wpdb = new class($wpdb) {
     public string $posts = 'wp_posts';
     public string $comments = 'wp_comments';
     public function __construct(private object $inner) {}
+    /** Login attempts the code under test records (AVPVH_DB::log_attempt()). */
+    public array $inserted = [];
+    public function insert(string $table, array $data, mixed $format = null): int { $this->inserted[] = [$table, $data]; return 1; }
     public function prepare(string $sql, mixed ...$args): array { return [$sql, $args]; }
     public function get_var(mixed $q): mixed { return $this->inner->get_var($q); }
     public function get_col(string $sql): array { return $this->inner->get_col($sql); }

@@ -14,6 +14,7 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
             'microsoft'      => 'Microsoft',
             'password_reset' => __('Wachtwoord instellen', 'avpvh-members'),
             'email'          => __('E-maillink', 'avpvh-members'),
+            'authelia'       => __('Inlogpagina (Authelia)', 'avpvh-members'),
         ];
     }
 
@@ -23,6 +24,11 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
             'no_member'   => __('✗ Onbekend e-mailadres', 'avpvh-members'),
             'hibp_warned' => __('⚠ Gelekt wachtwoord gekozen', 'avpvh-members'),
             'link_sent'   => __('E-maillink verzonden', 'avpvh-members'),
+            'wrong_password' => __('✗ Verkeerd wachtwoord', 'avpvh-members'),
+            'wrong_2fa'   => __('✗ Verkeerde 2FA-code', 'avpvh-members'),
+            'unknown_user' => __('✗ Onbekende gebruiker of e-mailadres', 'avpvh-members'),
+            'banned'      => __('✗ Tijdelijk geblokkeerd (te vaak mis)', 'avpvh-members'),
+            'no_account'  => __('✗ Geen website-account te koppelen', 'avpvh-members'),
         ];
     }
 
@@ -35,6 +41,9 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
     /** Lowercased e-mail => member id, for the e-mails on this page (empty without Ledenbeheer). */
     private array $members_by_email = [];
 
+    /** Attempt id => [member id, display name], for this page (empty without Ledenbeheer). */
+    private array $members_by_attempt = [];
+
     public function __construct() {
         parent::__construct(['singular' => 'loginpoging', 'plural' => 'loginpogingen', 'ajax' => false]);
     }
@@ -43,7 +52,9 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
         return [
             'id' => 'ID',
             'attempted_at' => __('Tijdstip', 'avpvh-members'),
+            'name' => __('Naam', 'avpvh-members'),
             'email' => __('E-mailadres', 'avpvh-members'),
+            'username' => __('Gebruikersnaam / invoer', 'avpvh-members'),
             'method' => __('Methode', 'avpvh-members'),
             'result' => __('Resultaat', 'avpvh-members'),
             'ip' => __('IP-adres', 'avpvh-members'),
@@ -55,6 +66,7 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
             'id' => ['id', false],
             'attempted_at' => ['attempted_at', true],
             'email' => ['email', false],
+            'username' => ['username', false],
             'method' => ['method', false],
             'result' => ['result', false],
             'ip' => ['ip', false],
@@ -91,6 +103,7 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
         $this->members_by_email = AVPVH_Roles::can_manage_members()
             ? AVPVH_DB::get_member_ids_by_emails(array_column($this->items, 'email'))
             : [];
+        $this->members_by_attempt = AVPVH_Roles::can_manage_members() ? $this->resolve_members() : [];
         $this->set_pagination_args([
             'total_items' => $query['total'],
             'per_page' => $per_page,
@@ -102,7 +115,9 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
         return match ($column_name) {
             'id' => esc_html((string) $item->id),
             'attempted_at' => esc_html(wp_date('d-m-Y H:i:s', strtotime($item->attempted_at))),
+            'name' => $this->format_name((int) $item->id),
             'email' => $this->format_email((string) $item->email),
+            'username' => esc_html((string) ($item->username ?? '')),
             'method' => esc_html(self::method_labels()[$item->method] ?? $item->method),
             'result' => $this->format_result($item->result),
             'ip' => '<code>' . esc_html($item->ip) . '</code>',
@@ -179,10 +194,57 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
             . ($member_id ? '' : ' <span class="dashicons dashicons-admin-links" aria-hidden="true" style="color:#c00;font-size:16px"></span>');
     }
 
+    /**
+     * The member behind each attempt on this page: by the login name (the
+     * LDAP uid) when there is one, else by the e-mail address.
+     *
+     * @return array<int, array{int, string}>
+     */
+    private function resolve_members(): array {
+        $by_uid = [];
+        $by_id = [];
+        $resolved = [];
+        foreach ($this->items as $item) {
+            $uid = strtolower(trim((string) ($item->username ?? '')));
+            $member = null;
+            if ($uid !== '') {
+                if (!array_key_exists($uid, $by_uid)) {
+                    $by_uid[$uid] = AVPVH_DB::get_member_by_lldap_uid($uid);
+                }
+                $member = $by_uid[$uid];
+            }
+            $member_id = $member ? (int) $member->id
+                : (int) ($this->members_by_email[AVPVH_DB::normalize_identity_email((string) $item->email)] ?? 0);
+            if ($member_id) {
+                if (!array_key_exists($member_id, $by_id)) {
+                    $by_id[$member_id] = $member ?? AVPVH_DB::get_member($member_id);
+                }
+                if ($by_id[$member_id]) {
+                    $resolved[(int) $item->id] = [$member_id, avpvh_format_name($by_id[$member_id])];
+                }
+            }
+        }
+        return $resolved;
+    }
+
+    private function format_name(int $attempt_id): string {
+        if (!isset($this->members_by_attempt[$attempt_id])) {
+            return '';
+        }
+        [$member_id, $name] = $this->members_by_attempt[$attempt_id];
+        $url = add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id], admin_url('admin.php'));
+        return '<a href="' . esc_url($url) . '">' . esc_html($name) . '</a>';
+    }
+
     private function format_result(string $result): string {
         $styles = [
             'success' => 'color:green',
             'no_member' => 'color:#c00',
+            'wrong_password' => 'color:#c00',
+            'wrong_2fa' => 'color:#c00',
+            'unknown_user' => 'color:#c00',
+            'banned' => 'color:#c00;font-weight:bold',
+            'no_account' => 'color:#c00;font-weight:bold',
             'hibp_warned' => 'color:#b8600a;font-weight:bold',
         ];
         return '<span style="' . esc_attr($styles[$result] ?? '') . '">'
