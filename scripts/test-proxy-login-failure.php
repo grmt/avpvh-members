@@ -26,9 +26,13 @@ class AVPVH_Directory_Cache {
 }
 class AVPVH_DB {
     public static ?object $member = null;
+    /** When set, successive lookups return these in turn (then $member). */
+    public static array $lookups = [];
     public static ?WP_User $account = null;
     public static array $attempts = [];
-    public static function get_member_by_lldap_uid(string $uid): ?object { return self::$member; }
+    public static function get_member_by_lldap_uid(string $uid): ?object {
+        return self::$lookups ? array_shift(self::$lookups) : self::$member;
+    }
     public static function sync_primary_email_identity(int $member_id, string $email): void {}
     public static function get_or_create_wp_user(string $email, object $member): ?WP_User { return self::$account; }
     public static function log_attempt(string $email, string $method, string $result): void { self::$attempts[] = [$method, $result]; }
@@ -72,6 +76,15 @@ $access->auto_login_from_proxy_header();
 $url = sso_redirect($access);
 check('no member: not logged in', !is_user_logged_in());
 check('no member: login page says no_member', str_ends_with($url, '/avpvh-login/?login_error=no_member'));
+
+// The member disappears when the cache is refreshed before the session starts.
+$access = $new();
+AVPVH_DB::$lookups = [(object) ['id' => 10, 'email' => 'fixture@example.invalid', 'wp_user_id' => null], null];
+$access->auto_login_from_proxy_header();
+$url = sso_redirect($access);
+check('member gone after refresh: not logged in', !is_user_logged_in());
+check('member gone after refresh: login page says no_member', str_ends_with($url, '/avpvh-login/?login_error=no_member'));
+AVPVH_DB::$lookups = [];
 
 // A member, but no WP account could be found or made.
 $access = $new();
