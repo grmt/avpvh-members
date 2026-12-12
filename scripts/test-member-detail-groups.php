@@ -69,12 +69,14 @@ abstract class Test_Empty_Stub {
 }
 final class AVPVH_DB extends Test_Empty_Stub {
     public static object $member;
+    public static bool $without_addresses = false;
     public static function get_member($id) { return (int) $id === 7 ? self::$member : null; }
     public static function get_login_stats_for_email($email) { return (object) ['first_login' => null, 'last_login' => null]; }
     public static function get_member_identities($id) { return [(object) ['id' => 11, 'provider' => 'email', 'email' => 'fixture@example.invalid', 'verified_at' => '2026-01-01', 'is_primary' => 0]]; }
     public static function can_delete_identity($identities, $id) { return true; }
     public static function get_name_aliases($id) { return [(object) ['id' => 12, 'first_name' => 'Fictief', 'last_name' => 'Alias', 'conflicts' => [], 'alias_type' => 'historical', 'valid_from' => null, 'valid_until' => null, 'source' => 'Fixture', 'note' => 'Fixture']]; }
     public static function get_addresses($id) {
+        if (self::$without_addresses) { return []; }
         return [
             (object) ['id' => 13, 'street' => 'Fictieve Straat', 'house_number' => '1', 'house_number_addition' => '', 'postal_code' => '1234 AB', 'city' => 'Teststad', 'country' => 'Nederland', 'valid_from' => '2026-01-01', 'valid_until' => null, 'member_entered' => 1],
             (object) ['id' => 16, 'street' => 'Oude Proefweg', 'house_number' => '9', 'house_number_addition' => '', 'postal_code' => '9999 ZZ', 'city' => 'Vroegerstad', 'country' => 'Nederland', 'valid_from' => '2009-01-01', 'valid_until' => '2010-07-13', 'member_entered' => 0,
@@ -176,6 +178,20 @@ foreach ([13,16] as $address_id) {
         && $xpath->query("//form[@id='$form']//input[@name='id' and @value='$address_id']")->length === 1
         && $xpath->query("//form[@id='$form']//input[@name='address_quality_present']")->length === 1);
 }
+
+AVPVH_DB::$without_addresses = true;
+$empty_addresses = (static function (): string { ob_start(); include AVPVH_PLUGIN_DIR . 'admin/member-detail.php'; return (string) ob_get_clean(); })();
+AVPVH_DB::$without_addresses = false;
+$empty_document = new DOMDocument();
+@$empty_document->loadHTML($empty_addresses);
+$empty_xpath = new DOMXPath($empty_document);
+$address_table = "//table[thead/tr/th[normalize-space(.)='Adreskwaliteit']]";
+check('Ledendetail: no addresses shows one message spanning all nine columns',
+    $empty_xpath->query($address_table . '/thead/tr/th')->length === 9
+    && $empty_xpath->query($address_table . "/tbody/tr/td[@colspan='9' and normalize-space(.)='Geen adressen.']")->length === 1
+    && $empty_xpath->query($address_table . '/tbody/tr/td')->length === 1);
+check('Ledendetail: no addresses offers no edit, confirm or delete actions',
+    $empty_xpath->query($address_table . '//form | ' . $address_table . '//input')->length === 0);
 
 $box = [];
 foreach ($boxes as [, $group, $attrs]) {
