@@ -90,11 +90,23 @@ check('a member id without a member record: no name', $cell(5, 'name') === '');
 check('typed login name shown, escaped', $cell(2, 'username') === 'test');
 check('each login name and member looked up once', array_count_values(AVPVH_DB::$lookups) === ['uid:fixture.member' => 1, 'id:20' => 1, 'uid:test' => 1, 'id:30' => 1]);
 check('failed result shown in red', str_contains($cell(2, 'result'), 'color:#c00'));
+check('known email links to the member without an unlinked warning', str_contains($cell(0, 'email'), 'id=10')
+    && !str_contains($cell(0, 'email'), 'dashicons-admin-links'));
+$unlinked = $table->column_default((object) ['email' => 'new@example.invalid'], 'email');
+check('unlinked email keeps its link and red warning icon', str_contains($unlinked, 'page=avpvh-link-email')
+    && str_contains($unlinked, 'style="color:#c00;font-size:16px"'));
+foreach (['no_member', 'wrong_password', 'wrong_2fa', 'unknown_user'] as $result) {
+    check($result . ' retains red styling', str_contains($table->column_default((object) ['result' => $result], 'result'), 'style="color:#c00"'));
+}
+foreach (['banned', 'no_account'] as $result) {
+    check($result . ' retains bold red styling', str_contains($table->column_default((object) ['result' => $result], 'result'), 'style="color:#c00;font-weight:bold"'));
+}
 
 AVPVH_Roles::$manage = false;
 $table = new AVPVH_Login_Attempts_List_Table();
 $table->prepare_items();
 check('without Ledenbeheer: no names', $table->column_default($table->items[0], 'name') === '');
+check('without Ledenbeheer: email remains plain text', $table->column_default($table->items[0], 'email') === 'fixture@example.invalid');
 
 if ($failures) { exit(1); }
 echo "Login attempts list name tests: OK\n";

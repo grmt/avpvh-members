@@ -970,25 +970,26 @@ class AVPVH_DB {
     public static function log_attempt(string $email, string $method, string $result, string $username = ''): void {
         if ($email === '' && $username !== '') {
             self::insert_attempt(['email' => '', 'username' => $username, 'method' => $method, 'result' => $result]);
-            return;
+        } elseif (self::accepts_attempt_email($email)) {
+            self::insert_attempt(['email' => $email, 'username' => $username, 'method' => $method, 'result' => $result]);
         }
-        // Skip syntactically invalid addresses.
+    }
+
+    /** Preserve the existing email/DNS/disposable-domain rules for login logging. */
+    private static function accepts_attempt_email(string $email): bool {
         if (!is_email($email)) {
-            return;
+            return false;
         }
 
         // Skip addresses whose domain has no MX or A record, or is on the disposable blacklist.
         $domain = substr(strrchr($email, '@'), 1);
         if ($domain && !checkdnsrr($domain, 'MX') && !checkdnsrr($domain, 'A')) {
-            return;
+            return false;
         }
         // require, not require_once: the file returns the list, and a second
         // require_once in the same request would return true instead.
         $blacklist = require AVPVH_PLUGIN_DIR . 'includes/disposable-domains.php'; // NOSONAR php:S2003
-        if (in_array(strtolower($domain), $blacklist, true)) {
-            return;
-        }
-        self::insert_attempt(['email' => $email, 'username' => $username, 'method' => $method, 'result' => $result]);
+        return !in_array(strtolower($domain), $blacklist, true);
     }
 
     /** @param array{email: string, username: string, method: string, result: string} $row */

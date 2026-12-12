@@ -7,6 +7,8 @@ if (!class_exists('WP_List_Table')) {
 
 class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
 
+    private const ERROR_STYLE = 'color:#c00';
+
     public static function method_labels(): array {
         return [
             'proxy'          => __('Wachtwoord (Authelia)', 'avpvh-members'),
@@ -191,7 +193,7 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
             ? [add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id], admin_url('admin.php')), __('Naar het profiel', 'avpvh-members')]
             : [add_query_arg(['page' => 'avpvh-link-email', 'email' => rawurlencode($email)], admin_url('admin.php')), __('Niet gekoppeld: aan een lid koppelen', 'avpvh-members')];
         return '<a href="' . esc_url($url) . '" title="' . esc_attr($title) . '">' . esc_html($email) . '</a>'
-            . ($member_id ? '' : ' <span class="dashicons dashicons-admin-links" aria-hidden="true" style="color:#c00;font-size:16px"></span>');
+            . ($member_id ? '' : ' <span class="dashicons dashicons-admin-links" aria-hidden="true" style="' . esc_attr(self::ERROR_STYLE . ';font-size:16px') . '"></span>');
     }
 
     /**
@@ -215,13 +217,14 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
             }
             $member_id = $member ? (int) $member->id
                 : (int) ($this->members_by_email[AVPVH_DB::normalize_identity_email((string) $item->email)] ?? 0);
-            if ($member_id) {
-                if (!array_key_exists($member_id, $by_id)) {
-                    $by_id[$member_id] = $member ?? AVPVH_DB::get_member($member_id);
-                }
-                if ($by_id[$member_id]) {
-                    $resolved[(int) $item->id] = [$member_id, avpvh_format_name($by_id[$member_id])];
-                }
+            if (!$member_id) {
+                continue;
+            }
+            if (!array_key_exists($member_id, $by_id)) {
+                $by_id[$member_id] = $member ?? AVPVH_DB::get_member($member_id);
+            }
+            if ($by_id[$member_id]) {
+                $resolved[(int) $item->id] = [$member_id, avpvh_format_name($by_id[$member_id])];
             }
         }
         return $resolved;
@@ -239,12 +242,12 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
     private function format_result(string $result): string {
         $styles = [
             'success' => 'color:green',
-            'no_member' => 'color:#c00',
-            'wrong_password' => 'color:#c00',
-            'wrong_2fa' => 'color:#c00',
-            'unknown_user' => 'color:#c00',
-            'banned' => 'color:#c00;font-weight:bold',
-            'no_account' => 'color:#c00;font-weight:bold',
+            'no_member' => self::ERROR_STYLE,
+            'wrong_password' => self::ERROR_STYLE,
+            'wrong_2fa' => self::ERROR_STYLE,
+            'unknown_user' => self::ERROR_STYLE,
+            'banned' => self::ERROR_STYLE . ';font-weight:bold',
+            'no_account' => self::ERROR_STYLE . ';font-weight:bold',
             'hibp_warned' => 'color:#b8600a;font-weight:bold',
         ];
         return '<span style="' . esc_attr($styles[$result] ?? '') . '">'
