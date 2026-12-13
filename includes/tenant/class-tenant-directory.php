@@ -63,6 +63,61 @@ class AVPVH_Tenant_Directory {
         return $this->find_one('uid', $uid);
     }
 
+    /**
+     * The people in a group, by name, for the member screen. Members that
+     * are not an account (a nested group, a removed person) are left out.
+     *
+     * @return array{status: string, members?: list<array{uid: string, dn: string, email: string, name: string}>}
+     */
+    public function group_members(string $group): array {
+        $group = strtolower(trim($group));
+        if (!preg_match('/^[a-z0-9][a-z0-9._-]{0,63}$/', $group)) {
+            return ['status' => self::NONE];
+        }
+        $connection = $this->connect();
+        if (!$connection) {
+            return ['status' => self::ERROR];
+        }
+        $filter = '(&(objectClass=groupOfNames)(cn=' . ldap_escape($group, '', LDAP_ESCAPE_FILTER) . '))';
+        // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a failed search is reported through the status
+        $result = @ldap_search($connection, $this->settings['base_dn'], $filter, ['member'], 0, 2);
+        if ($result === false) {
+            return ['status' => self::ERROR];
+        }
+        $entries = ldap_get_entries($connection, $result);
+        if (($entries['count'] ?? 0) !== 1) {
+            return ['status' => ($entries['count'] ?? 0) === 0 ? self::NONE : self::AMBIGUOUS];
+        }
+        $members = [];
+        $dns = $entries[0]['member'] ?? [];
+        for ($i = 0; $i < ($dns['count'] ?? 0); $i++) {
+            // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a member that is no account is skipped
+            $read = @ldap_read($connection, (string) $dns[$i], '(objectClass=inetOrgPerson)', ['uid', 'mail', 'displayName', 'cn']);
+            $person = $read !== false ? ldap_get_entries($connection, $read) : [];
+            if (($person['count'] ?? 0) === 1 && ($member = self::person($person[0])) !== null) {
+                $members[] = $member;
+            }
+        }
+        usort($members, static fn(array $a, array $b): int => strcasecmp($a['name'], $b['name']) ?: strcmp($a['uid'], $b['uid']));
+        return ['status' => self::OK, 'members' => $members];
+    }
+
+    /**
+     * Where an account is kept: the OUs of its DN from the top down, without
+     * "people" (uid=x,ou=people,ou=vp40-42,ou=vve,... gives vve › vp40-42
+     * under rechtspreker). Shown on the member screen.
+     */
+    public static function home_of(string $dn): string {
+        $ous = [];
+        // Split on commas that are not escaped; also without the ldap extension.
+        foreach (preg_split('/(?<!\\\\),/', $dn) ?: [] as $part) {
+            if (preg_match('/^\\s*ou=(.+)$/i', $part, $m) && strtolower(trim($m[1])) !== 'people') {
+                $ous[] = trim($m[1]);
+            }
+        }
+        return implode(' › ', array_reverse($ous));
+    }
+
     /** Whether the read-only account can bind (for the healthcheck). */
     public function reachable(): bool {
         return (bool) $this->connect();
@@ -87,24 +142,30 @@ class AVPVH_Tenant_Directory {
         if ($entries['count'] > 1) {
             return ['status' => self::AMBIGUOUS];
         }
-        $entry = $entries[0];
-        $uid = strtolower((string) ($entry['uid'][0] ?? ''));
-        if ($uid === '') {
+        $person = self::person($entries[0]);
+        if ($person === null) {
             return ['status' => self::ERROR];
         }
-        $groups = $this->groups_of((string) $entry['dn']);
+        $groups = $this->groups_of($person['dn']);
         if ($groups === null) {
             return ['status' => self::ERROR];
         }
+        return ['status' => self::OK] + $person + ['groups' => $groups];
+    }
+
+    /** @return array{uid: string, dn: string, email: string, name: string}|null null without a uid */
+    private static function person(array $entry): ?array {
+        $uid = strtolower((string) ($entry['uid'][0] ?? ''));
+        if ($uid === '') {
+            return null;
+        }
         return [
-            'status' => self::OK,
-            'uid'    => $uid,
-            'dn'     => (string) $entry['dn'],
+            'uid'   => $uid,
+            'dn'    => (string) $entry['dn'],
             // The first address, also when another one was looked up: the
             // same one Authelia passes on, so the WordPress user keeps it.
-            'email'  => strtolower((string) ($entry['mail'][0] ?? '')),
-            'name'   => (string) ($entry['displayname'][0] ?? $entry['cn'][0] ?? $uid),
-            'groups' => $groups,
+            'email' => strtolower((string) ($entry['mail'][0] ?? '')),
+            'name'  => (string) ($entry['displayname'][0] ?? $entry['cn'][0] ?? $uid),
         ];
     }
 

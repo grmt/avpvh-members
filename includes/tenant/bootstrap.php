@@ -9,6 +9,8 @@ require_once AVPVH_PLUGIN_DIR . 'includes/tenant/class-tenant-identity.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/tenant/class-tenant-directory.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/tenant/class-tenant-sso.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/tenant/class-tenant-oauth.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/tenant/class-tenant-login-addresses.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/tenant/class-tenant-member-admin.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/tenant/class-tenant-content.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/tenant/class-tenant-shares.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/tenant/class-tenant-files.php';
@@ -103,4 +105,7 @@ $avpvh_tenant_shares = new AVPVH_Tenant_Shares($avpvh_tenant_config, $avpvh_tena
 $avpvh_tenant_files = new AVPVH_Tenant_Files($avpvh_tenant_config, $avpvh_tenant_sso, $avpvh_tenant_content);
 if ($avpvh_tenant_config->oauth_clients()) {
     $avpvh_tenant_oauth = new AVPVH_Tenant_OAuth($avpvh_tenant_config, $avpvh_tenant_sso);
+}
+if ($avpvh_tenant_config->get('member_admin')) {
+    $avpvh_tenant_member_admin = new AVPVH_Tenant_Member_Admin($avpvh_tenant_config);
 }

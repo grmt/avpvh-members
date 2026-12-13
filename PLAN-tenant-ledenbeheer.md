@@ -53,23 +53,42 @@ AVP-klassen.
 
 ### Fase 1: extra inlogadressen (geen LDAP-schrijfrechten nodig)
 
-- Tabel `avm_tenant_login_addresses`: `uid`, `email` (uniek), `added_by`,
-  `added_at`, `verified_at`.
+Gebouwd in 1.0.172 (`includes/tenant/class-tenant-login-addresses.php` en
+`class-tenant-member-admin.php`).
+
+- Opslag: één option per site, `avpvh_tenant_login_addresses` (niet
+  autoload), met per adres (kleine letters, dus uniek) de `uid`, `added_by`
+  en `added_at`. Het gaat per site om een handvol adressen; een eigen tabel
+  zou een schema en migraties vragen zonder iets toe te voegen. Fase 3 kan
+  alsnog naar `avm_tenant_*`-tabellen gaan als er meer bij komt.
+- Een adres telt pas na de bevestigingslink naar dat adres (7 dagen geldig,
+  als transient met een gehashte token). Een GET toont alleen een knop, zodat
+  mailscanners niets bevestigen. Bij het bevestigen wordt opnieuw gecontroleerd
+  of het adres nog vrij is en de persoon nog in de ledengroep zit.
 - Scherm **Leden** in wp-admin van de tenant:
-  - alleen voor `administrator` met een Authelia-sessie met 2FA, net als het
-    andere tenantbeheer;
-  - toont de leden uit de ledengroep, met naam, uid, primair adres, extra
-    adressen en de tenant waar de persoon vaststaat.
-- Bij een lid een extra adres toevoegen of verwijderen. Een adres dat al
-  bestaat wordt geweigerd: in LDAP (`mail`) of in deze tabel. Het lid krijgt
+  - voor `manage_options`; de tenant-SSO geeft dat een directory-account
+    alleen in een Authelia-sessie met 2FA, ook aan beheerders van een
+    ancestor-tenant;
+  - toont de leden uit de ledengroep, met naam, uid, primair adres, waar de
+    persoon vaststaat (de OU's) en de extra adressen;
+  - adressen van mensen die geen lid meer zijn staan apart, om op te ruimen.
+- Een adres dat al bestaat wordt geweigerd: in LDAP (`mail`, ook als dat
+  dubbel is) of als extra adres. Het lid krijgt bij toevoegen en verwijderen
   een melding op het primaire adres.
-- De OAuth-login van de tenant zoekt eerst in LDAP op `mail`, en anders in
-  deze tabel. De toegang volgt daarna nog steeds de LDAP-groepen: wie uit
-  `<tenant>-leden` gaat, komt ook met een extra adres niet meer binnen.
-- Een bevestigingslink naar het nieuwe adres voordat het telt. Aanbevolen,
-  zoals bij avpvh.nl; kan ook in fase 1b.
-- Tests: uniciteit, het rechtenpad (geen 2FA geeft geen beheer), de fallback
-  bij login, en het intrekken van toegang via de groep.
+- De OAuth-login van de tenant zoekt eerst in LDAP op `mail`, en alleen als
+  geen account het heeft bij de extra adressen. Een dubbel of mislukt
+  LDAP-antwoord wordt niet overruled. De toegang volgt daarna nog steeds de
+  LDAP-groepen: wie uit `<tenant>-leden` gaat, komt ook met een extra adres
+  niet meer binnen, en een beheerder wordt ook zo naar Authelia (2FA)
+  gestuurd.
+- Een beheerder kan zo een adres van zichzelf aan een lid koppelen en als dat
+  lid lezen. Dat kan een beheerder op de site toch al; het lid krijgt er wel
+  een melding van.
+- Tests: `scripts/test-tenant-member-admin.php` (rechten, toevoegen,
+  bevestigen, uniciteit, verwijderen, login-fallback, intrekken via de groep),
+  `scripts/test-tenant-directory.php` (groepsleden tegen OpenLDAP) en
+  `scripts/tenant-e2e/run.sh` (het hele pad met WordPress, nep-Authelia en
+  nep-Google).
 
 ### Fase 2: leden toevoegen en wijzigen in LDAP
 
@@ -126,7 +145,6 @@ AVP-klassen.
 
 ## Open punten
 
-- Bij fase 1 de bevestigingslink meteen meenemen, of de beheerder vertrouwen
-  (sneller, maar een typfout geeft een ander toegang)? Advies: meteen meenemen.
+- ~~Bij fase 1 de bevestigingslink meteen meenemen?~~ Ja, zit in fase 1.
 - Mag een tenantbeheerder ook beheerders aanwijzen (de beheergroep van de
   eigen tenant), of blijft dat bij de ancestor? Advies: alleen de ancestor.
