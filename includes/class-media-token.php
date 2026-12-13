@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 /**
  * Issues a short-lived, signed cookie that OpenResty can validate before

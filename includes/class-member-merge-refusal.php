@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 /** Why AVPVH_Member_Merge::execute() won't start: carries the error shown to the admin. */
 class AVPVH_Member_Merge_Refusal extends \RuntimeException {

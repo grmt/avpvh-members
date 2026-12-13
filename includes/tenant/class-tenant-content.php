@@ -9,7 +9,7 @@
  * and a direct visit leads to the login (or a 403 when logged in).
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 require_once dirname(__DIR__) . '/class-content-guard.php';
 
 class AVPVH_Tenant_Content {

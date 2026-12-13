@@ -14,7 +14,7 @@
  * current rows are really different addresses and need a manual decision.
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 global $wpdb;
 

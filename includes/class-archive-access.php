@@ -17,7 +17,7 @@
  * avpvh-gallery asks current_scope() / year_allowed() for the photos.
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 require_once __DIR__ . '/class-content-guard.php';
 
 class AVPVH_Archive_Access {

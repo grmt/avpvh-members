@@ -8,7 +8,7 @@
  * - AVPVH_PRIVACY_SCAN_GIT_HISTORY=1: also scan all Git commit messages.
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 global $wpdb;
 

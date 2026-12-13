@@ -18,7 +18,7 @@
  *   AVPVH_APPLY=1 AVPVH_DEATHS_FILE=/pad/naar/lijst wp eval-file scripts/import-death-dates.php
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 global $wpdb;
 

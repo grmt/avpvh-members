@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- single-execution admin-page template, see admin/login-attempts.php
 if (!AVPVH_Roles::can_view_dmarc()) {
     wp_die(esc_html__('Geen toegang.', 'avpvh-members'));

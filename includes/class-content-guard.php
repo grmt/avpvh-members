@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 /** Apply a content boundary to direct comment access and canonical redirects. */
 class AVPVH_Content_Guard {

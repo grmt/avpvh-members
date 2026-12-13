@@ -8,7 +8,7 @@
  * No plugin deployment or identity synchronization is needed.
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 final class AVPVH_Imported_Address_Dates
 {

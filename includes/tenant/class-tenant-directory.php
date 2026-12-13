@@ -13,7 +13,7 @@
  * file; without either, every lookup answers ERROR.
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 class AVPVH_Tenant_Directory {
 

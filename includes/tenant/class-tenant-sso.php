@@ -17,7 +17,7 @@
  * administrator logs in through Authelia, with two-factor authentication.
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 class AVPVH_Tenant_SSO {
 

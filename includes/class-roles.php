@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 // Club-officer roles, backed by OpenLDAP group membership (the same
 // infrastructure already used for the "boek" document-search gate in
