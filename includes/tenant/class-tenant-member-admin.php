@@ -22,7 +22,8 @@ class AVPVH_Tenant_Member_Admin {
     const CAPABILITY    = 'manage_options';
     const ADD_ACTION    = 'avpvh_tenant_add_address';
     const REMOVE_ACTION = 'avpvh_tenant_remove_address';
-    const CONFIRM_ROUTE = '/tenant-login-address/confirm';
+    const REST_NAMESPACE = 'avpvh/v1';
+    const CONFIRM_ROUTE  = '/tenant-login-address/confirm';
 
     private AVPVH_Tenant_Config $config;
     private ?AVPVH_Tenant_Directory $directory;
@@ -49,7 +50,7 @@ class AVPVH_Tenant_Member_Admin {
     }
 
     public function register_routes(): void {
-        register_rest_route('avpvh/v1', self::CONFIRM_ROUTE, [
+        register_rest_route(self::REST_NAMESPACE, self::CONFIRM_ROUTE, [
             'methods'             => ['GET', 'POST'],
             'callback'            => [$this, 'handle_confirm'],
             'permission_callback' => '__return_true',
@@ -195,7 +196,7 @@ class AVPVH_Tenant_Member_Admin {
                 __("De beheerder van %1\$s wil dit e-mailadres toevoegen als inlogadres voor %2\$s. Daarna kun je met Google of Microsoft inloggen met dit adres.\n\nBevestig dat dit adres van jou is:\n%3\$s\n\nDe link is 7 dagen geldig. Heb je hier niet om gevraagd? Dan kun je deze mail negeren.", 'avpvh-members'),
                 $site,
                 $member['name'],
-                add_query_arg('token', $token, rest_url('avpvh/v1' . self::CONFIRM_ROUTE))
+                add_query_arg('token', $token, rest_url(self::REST_NAMESPACE . self::CONFIRM_ROUTE))
             )
         );
         if (!$sent) {
@@ -244,7 +245,7 @@ class AVPVH_Tenant_Member_Admin {
                     '<strong>' . esc_html((string) $payload['email']) . '</strong>',
                     esc_html($this->site_name())
                 ) . '</p>'
-                . '<form method="post" action="' . esc_url(rest_url('avpvh/v1' . self::CONFIRM_ROUTE)) . '">'
+                . '<form method="post" action="' . esc_url(rest_url(self::REST_NAMESPACE . self::CONFIRM_ROUTE)) . '">'
                 . '<input type="hidden" name="token" value="' . esc_attr($token) . '">'
                 . '<p><button type="submit" class="button button-primary">' . esc_html__('Ja, adres bevestigen', 'avpvh-members') . '</button></p>'
                 . '</form>',

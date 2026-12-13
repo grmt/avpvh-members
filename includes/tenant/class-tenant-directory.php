@@ -70,36 +70,38 @@ class AVPVH_Tenant_Directory {
      * @return array{status: string, members?: list<array{uid: string, dn: string, email: string, name: string}>}
      */
     public function group_members(string $group): array {
-        $group = strtolower(trim($group));
-        if (!preg_match('/^[a-z0-9][a-z0-9._-]{0,63}$/', $group)) {
-            return ['status' => self::NONE];
-        }
-        $connection = $this->connect();
-        if (!$connection) {
-            return ['status' => self::ERROR];
-        }
-        $filter = '(&(objectClass=groupOfNames)(cn=' . ldap_escape($group, '', LDAP_ESCAPE_FILTER) . '))';
-        // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a failed search is reported through the status
-        $result = @ldap_search($connection, $this->settings['base_dn'], $filter, ['member'], 0, 2);
-        if ($result === false) {
-            return ['status' => self::ERROR];
-        }
-        $entries = ldap_get_entries($connection, $result);
-        if (($entries['count'] ?? 0) !== 1) {
-            return ['status' => ($entries['count'] ?? 0) === 0 ? self::NONE : self::AMBIGUOUS];
+        $dns = $this->group_member_dns(strtolower(trim($group)));
+        if (is_string($dns)) {
+            return ['status' => $dns];
         }
         $members = [];
-        $dns = $entries[0]['member'] ?? [];
         for ($i = 0; $i < ($dns['count'] ?? 0); $i++) {
             // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a member that is no account is skipped
-            $read = @ldap_read($connection, (string) $dns[$i], '(objectClass=inetOrgPerson)', ['uid', 'mail', 'displayName', 'cn']);
-            $person = $read !== false ? ldap_get_entries($connection, $read) : [];
+            $read = @ldap_read($this->connection, (string) $dns[$i], '(objectClass=inetOrgPerson)', ['uid', 'mail', 'displayName', 'cn']);
+            $person = $read !== false ? ldap_get_entries($this->connection, $read) : [];
             if (($person['count'] ?? 0) === 1 && ($member = self::person($person[0])) !== null) {
                 $members[] = $member;
             }
         }
         usort($members, static fn(array $a, array $b): int => strcasecmp($a['name'], $b['name']) ?: strcmp($a['uid'], $b['uid']));
         return ['status' => self::OK, 'members' => $members];
+    }
+
+    /** @return array|string the member values of the one group named $group, or a status */
+    private function group_member_dns(string $group): array|string {
+        $valid      = (bool) preg_match('/^[a-z0-9][a-z0-9._-]{0,63}$/', $group);
+        $connection = $valid ? $this->connect() : null;
+        $filter = '(&(objectClass=groupOfNames)(cn=' . ldap_escape($group, '', LDAP_ESCAPE_FILTER) . '))';
+        // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a failed search is reported through the status
+        $result = $connection ? @ldap_search($connection, $this->settings['base_dn'], $filter, ['member'], 0, 2) : false;
+        $entries = $result !== false ? ldap_get_entries($connection, $result) : [];
+        return match (true) {
+            !$valid                        => self::NONE,
+            $result === false              => self::ERROR,
+            ($entries['count'] ?? 0) === 0 => self::NONE,
+            $entries['count'] > 1          => self::AMBIGUOUS,
+            default                        => $entries[0]['member'] ?? ['count' => 0],
+        };
     }
 
     /**
