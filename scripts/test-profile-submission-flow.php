@@ -272,6 +272,12 @@ try {
     AVPVH_Member_Profile_Form::notify_identity_change($GLOBALS['members'][50], $GLOBALS['members'][50], 'toegevoegd', 'email', 'new@example.invalid', $GLOBALS['users'][141]);
     check('completing verification consumes the request and notifies its requester', !isset($GLOBALS['transients']['avpvh_identity_request_50']) && count($GLOBALS['mail']) === 3 && $GLOBALS['mail'][2]['to'] === 'lid10@example.invalid');
     reset_profile();
+    $GLOBALS['identities'][50][] = (object) ['id' => 3, 'provider' => 'email', 'email' => 'alias50@example.invalid', 'alias_of' => 1, 'verified_at' => '2026-01-01', 'is_primary' => 0];
+    AVPVH_Member_Profile_Form::notify_login_linked_by_code($GLOBALS['members'][50], 'microsoft', 'alias50@example.invalid');
+    check('a link made by e-mail code tells every own address, not the alias the code went to',
+        array_column($GLOBALS['mail'], 'to') === ['first50@example.invalid', 'second50@example.invalid']
+        && str_contains($GLOBALS['mail'][0]['body'], 'Microsoft-account') && str_contains($GLOBALS['mail'][0]['body'], 'alias50@example.invalid'));
+    reset_profile();
     $_POST = ['member_id' => 10];
     check('requesting verification from yourself is rejected', profile_action([$form, 'handle_request_identity'])->status === 400 && !$GLOBALS['mail']);
 
