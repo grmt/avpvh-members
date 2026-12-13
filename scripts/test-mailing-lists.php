@@ -150,6 +150,15 @@ $GLOBALS['test']['newsletter'] = [4];
 check('newsletter fallback needs the parent to opt in too', !AVPVH_Mailing_Lists::resolve($news_family)['recipients']);
 $GLOBALS['test']['newsletter'] = [4, 3];
 check('newsletter can reach the opted-in parent', AVPVH_Mailing_Lists::resolve($news_family)['recipients'][0]->mail_via === 'ouder');
+$GLOBALS['test']['relationships'] = [$relative(4, 1, 'ouder'), $relative(2, 4, 'partner')];
+$via = avpvh_member_mail_recipient(4);
+check('other plugins get the partner address, owner and name for a member without one',
+    $via['email'] === TEST_PEOPLE[2][3] && $via['via'] === 'partner' && $via['member_id'] === 2
+    && $via['name'] === avpvh_format_name(AVPVH_DB::get_member(2)));
+check('a member with a real address is mailed directly', avpvh_member_mail_recipient(2) === [
+    'email' => TEST_PEOPLE[2][3], 'via' => 'self', 'member_id' => 2, 'name' => avpvh_format_name(AVPVH_DB::get_member(2))]);
+$GLOBALS['test']['relationships'] = [$relative(4, 6, 'partner'), $relative(4, 2, 'kind')];
+check('nobody reachable: no deceased partner, never a child', avpvh_member_mail_recipient(4) === null && avpvh_member_mail_recipient(999) === null);
 unset($GLOBALS['test']['newsletter'], $GLOBALS['test']['relationships']);
 AVPVH_Mailing_Lists::delete_list($family);
 AVPVH_Mailing_Lists::delete_list($book);

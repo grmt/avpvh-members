@@ -280,22 +280,14 @@ class AVPVH_Mailing_Lists {
                 continue;
             }
             $family ??= self::relatives_by_role(AVPVH_DB::mailing_relationships());
-            foreach (['partner', 'ouder'] as $role) {
-                foreach ($family[$id][$role] ?? [] as $other_id) {
-                    $other = $contacts[$other_id] ?? null;
-                    if (!$other || !empty($other->death_date) || in_array($other_id, $excluded, true)
-                        || ($list->kind === 'newsletter' && !in_array($other_id, $consented, true))) {
-                        continue;
-                    }
-                    $address = self::real_email((string) ($other->email ?? ''));
-                    if ($address !== '') {
-                        // Only the delivery address changes. Eligibility and audit stay with the member.
-                        $members[$id] = clone $member;
-                        $members[$id]->email = $address;
-                        $members[$id]->mail_via = $role;
-                        break 2;
-                    }
-                }
+            $via = self::relative_address($id, $family, $contacts, static fn(int $other_id): bool =>
+                !in_array($other_id, $excluded, true)
+                && ($list->kind !== 'newsletter' || in_array($other_id, $consented, true)));
+            if ($via) {
+                // Only the delivery address changes. Eligibility and audit stay with the member.
+                $members[$id] = clone $member;
+                $members[$id]->email = $via['email'];
+                $members[$id]->mail_via = $via['via'];
             }
         }
         return self::combine(
@@ -306,6 +298,53 @@ class AVPVH_Mailing_Lists {
             $list->kind === 'newsletter',
             $consented
         );
+    }
+
+    /**
+     * The first current partner, then parent, with a real address and alive.
+     * $contacts maps member id to member row; $allowed can veto a relative.
+     *
+     * @return array{email: string, via: string, member_id: int}|null
+     */
+    private static function relative_address(int $member_id, array $family, array $contacts, ?callable $allowed = null): ?array {
+        foreach (['partner', 'ouder'] as $role) {
+            foreach ($family[$member_id][$role] ?? [] as $other_id) {
+                $other = $contacts[$other_id] ?? null;
+                if (!$other || !empty($other->death_date) || ($allowed && !$allowed((int) $other_id))) {
+                    continue;
+                }
+                $address = self::real_email((string) ($other->email ?? ''));
+                if ($address !== '') {
+                    return ['email' => $address, 'via' => $role, 'member_id' => (int) $other_id];
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Where mail for one member goes: the member's own address, otherwise a
+     * current partner or parent's (same rules as list mail). Null when
+     * nobody can be reached.
+     *
+     * @return array{email: string, via: string, member_id: int, name: string}|null
+     */
+    public static function mail_recipient(int $member_id): ?array {
+        $member = AVPVH_DB::get_member($member_id);
+        if (!$member) {
+            return null;
+        }
+        $own = self::real_email((string) ($member->email ?? ''));
+        if ($own !== '') {
+            return ['email' => $own, 'via' => 'self', 'member_id' => $member_id, 'name' => avpvh_format_name($member)];
+        }
+        $family = self::relatives_by_role(AVPVH_DB::mailing_relationships());
+        $contacts = [];
+        foreach (array_merge($family[$member_id]['partner'] ?? [], $family[$member_id]['ouder'] ?? []) as $other_id) {
+            $contacts[$other_id] ??= AVPVH_DB::get_member((int) $other_id);
+        }
+        $via = self::relative_address($member_id, $family, array_filter($contacts));
+        return $via ? $via + ['name' => avpvh_format_name($contacts[$via['member_id']])] : null;
     }
 
     /** Partner links work both ways. A child never becomes a parent's fallback. */
@@ -392,4 +431,13 @@ class AVPVH_Mailing_Lists {
         ];
     }
 
+}
+
+/**
+ * For other plugins (e.g. bookkeeping reminders): where to mail a member.
+ * ['email', 'via' => 'self'|'partner'|'ouder', 'member_id' (who owns the
+ * address), 'name' (that person's name)], or null when nobody is reachable.
+ */
+function avpvh_member_mail_recipient(int $member_id): ?array {
+    return AVPVH_Mailing_Lists::mail_recipient($member_id);
 }
