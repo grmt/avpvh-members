@@ -3864,3 +3864,91 @@ msgstr "Status opgeslagen. Dit lid is daardoor uit het bestuur, de bestuursrolle
 #: includes/class-member-status.php
 msgid "Status opgeslagen."
 msgstr "Status opgeslagen."
+
+#: includes/class-oauth-verification.php:39
+msgid "Je eenmalige inlogcode voor AV Philips van Horne"
+msgstr "Je eenmalige inlogcode voor AV Philips van Horne"
+
+#. translators: 1: provider, 2: one-time code
+#: includes/class-oauth-verification.php:41
+#, php-format
+msgid "Je code om je %1$s-account aan je profiel bij AV Philips van Horne te koppelen is %2$s.\n\nVul de code binnen 10 minuten in op de website waar je de koppeling zelf hebt gestart. Deel de code met niemand. Heb je dit niet aangevraagd? Negeer deze e-mail."
+msgstr "Je code om je %1$s-account aan je profiel bij AV Philips van Horne te koppelen is %2$s.\n\nVul de code binnen 10 minuten in op de website waar je de koppeling zelf hebt gestart. Deel de code met niemand. Heb je dit niet aangevraagd? Negeer deze e-mail."
+
+#: includes/class-oauth-verification.php:67
+msgid "Deze verificatie is verlopen."
+msgstr "Deze verificatie is verlopen."
+
+#: includes/class-oauth-verification.php:68
+msgid "Opnieuw inloggen"
+msgstr "Opnieuw inloggen"
+
+#. translators: %s: login provider
+#: includes/class-oauth-verification.php:74
+#, php-format
+msgid "Koppel je %s-account"
+msgstr "Koppel je %s-account"
+
+#: includes/class-oauth-verification.php:76
+msgid "Je bent op de website nog ingelogd met je eerdere account. Na bevestiging log je in met het account dat je nu koppelt."
+msgstr "Je bent op de website nog ingelogd met je eerdere account. Na bevestiging log je in met het account dat je nu koppelt."
+
+#: includes/class-oauth-verification.php:81
+msgid "Als je adres bij AV Philips van Horne bekend is, stuurt de vereniging je een code. Vul die hier binnen 10 minuten in. Deel de code met niemand."
+msgstr "Als je adres bij AV Philips van Horne bekend is, stuurt de vereniging je een code. Vul die hier binnen 10 minuten in. Deel de code met niemand."
+
+#: includes/class-oauth-verification.php:82
+msgid "Eenmalige code"
+msgstr "Eenmalige code"
+
+#: includes/class-oauth-verification.php:84
+msgid "Koppelen en inloggen"
+msgstr "Koppelen en inloggen"
+
+#. translators: %s: login provider
+#: includes/class-oauth-verification.php:86
+#, php-format
+msgid "Je bent aangemeld bij %s. De website van AV Philips van Horne vraagt je eenmalig om je e-mailadres te bevestigen, ook als je hier al eerder met dit account hebt ingelogd."
+msgstr "Je bent aangemeld bij %s. De website van AV Philips van Horne vraagt je eenmalig om je e-mailadres te bevestigen, ook als je hier al eerder met dit account hebt ingelogd."
+
+#. translators: %s: login provider
+#: includes/class-oauth-verification.php:87
+#, php-format
+msgid "Na de koppeling herkent de website je account ook als %s een ander e-mailadres doorgeeft."
+msgstr "Na de koppeling herkent de website je account ook als %s een ander e-mailadres doorgeeft."
+
+#: includes/class-oauth-verification.php:88
+msgid "Vul een e-mailadres in waarmee je bij de vereniging geregistreerd staat. Pas het voorgestelde adres zo nodig aan."
+msgstr "Vul een e-mailadres in waarmee je bij de vereniging geregistreerd staat. Pas het voorgestelde adres zo nodig aan."
+
+#: includes/class-oauth-verification.php:89
+msgid "E-mailadres bij de vereniging"
+msgstr "E-mailadres bij de vereniging"
+
+#: includes/class-oauth-verification.php:91
+msgid "Het e-mailadres waarop je berichten van de vereniging ontvangt, blijft hetzelfde."
+msgstr "Het e-mailadres waarop je berichten van de vereniging ontvangt, blijft hetzelfde."
+
+#: includes/class-oauth-verification.php:92
+msgid "Stuur mij een code"
+msgstr "Stuur mij een code"
+
+#: includes/class-oauth-verification.php:94
+msgid "Annuleren"
+msgstr "Annuleren"
+
+#: includes/class-access.php:431
+msgid "Koppelen is niet gelukt. Controleer het inlogadres en de code of kijk in je profiel of het account al gekoppeld is. Start de aanmelding opnieuw."
+msgstr "Koppelen is niet gelukt. Controleer het inlogadres en de code of kijk in je profiel of het account al gekoppeld is. Start de aanmelding opnieuw."
+
+#: includes/class-access.php:860
+msgid "Je bent op de website nog ingelogd met je eerdere account. Controleer je inlog-e-mailadressen in je profiel."
+msgstr "Je bent op de website nog ingelogd met je eerdere account. Controleer je inlog-e-mailadressen in je profiel."
+
+#: includes/class-access.php:933
+msgid "Log in met een adres dat bij de vereniging bekend is."
+msgstr "Log in met een adres dat bij de vereniging bekend is."
+
+#: includes/class-access.php:937
+msgid "Log in met Google, Microsoft of je gebruikersnaam en wachtwoord. Als je Google- of Microsoft-account nog niet gekoppeld is, vraagt de website je eenmalig om een code per e-mail. Voor beheerpagina’s, bijvoorbeeld om te bloggen, is ook tweestapsverificatie (2FA) nodig."
+msgstr "Log in met Google, Microsoft of je gebruikersnaam en wachtwoord. Als je Google- of Microsoft-account nog niet gekoppeld is, vraagt de website je eenmalig om een code per e-mail. Voor beheerpagina’s, bijvoorbeeld om te bloggen, is ook tweestapsverificatie (2FA) nodig."

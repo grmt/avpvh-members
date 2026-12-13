@@ -934,7 +934,7 @@ class AVPVH_Access {
             <?php elseif (isset($error_messages[$error])): ?>
             <p class="avpvh-login-error"><?php echo esc_html($error_messages[$error]); ?></p>
             <?php endif; ?>
-            <p class="avpvh-login-intro"><?php echo esc_html__('Je kunt inloggen met een e-mailadres dat bekend is bij de vereniging. Bij je eerste aanmelding met Google of Microsoft bevestig je eenmalig je inlogadres met een code per e-mail. Je kunt ook inloggen met je gebruikersnaam en wachtwoord. Pas wanneer je naar een beheerderspagina gaat (bijv. om te bloggen), wordt om een extra tweestapsverificatie (2FA) gevraagd.', 'avpvh-members'); ?></p>
+            <p class="avpvh-login-intro"><?php echo esc_html__('Log in met Google, Microsoft of je gebruikersnaam en wachtwoord. Als je Google- of Microsoft-account nog niet gekoppeld is, vraagt de website je eenmalig om een code per e-mail. Voor beheerpagina’s, bijvoorbeeld om te bloggen, is ook tweestapsverificatie (2FA) nodig.', 'avpvh-members'); ?></p>
             <div class="avpvh-login-options" id="avpvh-login-options"></div>
         </div>
         <?php

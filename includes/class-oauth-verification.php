@@ -33,7 +33,13 @@ final class AVPVH_OAuth_Verification {
             // The browser state has no delivery status or registration data.
             // Neither the scheduled hook nor its arguments contain the address.
             $job = hash('sha256', $flow['nonce']);
-            $delivery = ['state' => $key, 'email' => $email, 'expires' => time() + AVPVH_OIDC::STATE_TTL];
+            // Translate before dispatch. WP-Cron has no visitor language cookie.
+            $delivery = [
+                'state' => $key, 'email' => $email, 'expires' => time() + AVPVH_OIDC::STATE_TTL,
+                'subject' => __('Je eenmalige inlogcode voor AV Philips van Horne', 'avpvh-members'),
+                /* translators: 1: provider, 2: one-time code */
+                'message' => __("Je code om je %1\$s-account aan je profiel bij AV Philips van Horne te koppelen is %2\$s.\n\nVul de code binnen 10 minuten in op de website waar je de koppeling zelf hebt gestart. Deel de code met niemand. Heb je dit niet aangevraagd? Negeer deze e-mail.", 'avpvh-members'),
+            ];
             if (!set_transient(self::JOB_PREFIX . $job, wp_json_encode($delivery), AVPVH_OIDC::STATE_TTL)) {
                 self::fail();
             }
@@ -77,10 +83,12 @@ final class AVPVH_OAuth_Verification {
                     <input id="avpvh-link-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required>
                     <button type="submit"><?php esc_html_e('Koppelen en inloggen', 'avpvh-members'); ?></button>
                 <?php else : ?>
-                    <p><?php printf(/* translators: %s: login provider */ esc_html__('Je bent aangemeld bij %s. AV Philips van Horne vraagt je nu eenmalig om je inlogadres bij de vereniging te bevestigen.', 'avpvh-members'), esc_html($provider)); ?></p>
-                    <p><?php esc_html_e('Vul hieronder het adres in dat de vereniging van je kent. Je mag het voorgestelde adres aanpassen. Je contactadres blijft hetzelfde.', 'avpvh-members'); ?></p>
+                    <p><?php printf(/* translators: %s: login provider */ esc_html__('Je bent aangemeld bij %s. De website van AV Philips van Horne vraagt je eenmalig om je e-mailadres te bevestigen, ook als je hier al eerder met dit account hebt ingelogd.', 'avpvh-members'), esc_html($provider)); ?></p>
+                    <p><?php printf(/* translators: %s: login provider */ esc_html__('Na de koppeling herkent de website je account ook als %s een ander e-mailadres doorgeeft.', 'avpvh-members'), esc_html($provider)); ?></p>
+                    <p><?php esc_html_e('Vul een e-mailadres in waarmee je bij de vereniging geregistreerd staat. Pas het voorgestelde adres zo nodig aan.', 'avpvh-members'); ?></p>
                     <label for="avpvh-link-email"><?php esc_html_e('E-mailadres bij de vereniging', 'avpvh-members'); ?></label>
                     <input id="avpvh-link-email" name="email" type="email" autocomplete="email" value="<?php echo esc_attr($payload['hint']); ?>" required>
+                    <small><?php esc_html_e('Het e-mailadres waarop je berichten van de vereniging ontvangt, blijft hetzelfde.', 'avpvh-members'); ?></small>
                     <button type="submit"><?php esc_html_e('Stuur mij een code', 'avpvh-members'); ?></button>
                 <?php endif; ?>
                 <a href="<?php echo esc_url(home_url('/avpvh-login/')); ?>"><?php esc_html_e('Annuleren', 'avpvh-members'); ?></a>
@@ -137,7 +145,7 @@ final class AVPVH_OAuth_Verification {
     public static function deliver(string $job): void {
         $key = self::JOB_PREFIX . $job;
         $delivery = json_decode((string) get_transient($key), true);
-        if (!$delivery || !delete_transient($key)) {
+        if (!$delivery || !delete_transient($key) || empty($delivery['message']) || empty($delivery['subject'])) {
             return;
         }
         $payload = json_decode((string) get_transient($delivery['state']), true);
@@ -165,12 +173,8 @@ final class AVPVH_OAuth_Verification {
             return;
         }
         $provider = AVPVH_OAuth::PROVIDERS[$payload['provider']]['label'];
-        $message = sprintf(
-            /* translators: 1: provider, 2: one-time code */
-            __("Je code om je %1\$s-account aan je profiel bij AV Philips van Horne te koppelen is %2\$s.\n\nVul de code binnen 10 minuten in op de website waar je de koppeling zelf hebt gestart. Deel de code met niemand. Heb je dit niet aangevraagd? Negeer deze e-mail.", 'avpvh-members'),
-            $provider, $code
-        );
-        if (!wp_mail($row->email, __('Je eenmalige code voor AV Philips van Horne', 'avpvh-members'), $message)) {
+        $message = sprintf($delivery['message'], $provider, $code);
+        if (!wp_mail($row->email, $delivery['subject'], $message)) {
             delete_transient($proof_key);
         }
     }

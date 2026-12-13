@@ -3409,3 +3409,91 @@ msgstr "Status gespäichert. Dëse Member gouf doduerch aus dem Comité, de Comi
 #: includes/class-member-status.php
 msgid "Status opgeslagen."
 msgstr "Status gespäichert."
+
+#: includes/class-oauth-verification.php:39
+msgid "Je eenmalige inlogcode voor AV Philips van Horne"
+msgstr "Däin eemolegen Umeldungscode fir AV Philips van Horne"
+
+#. translators: 1: provider, 2: one-time code
+#: includes/class-oauth-verification.php:41
+#, php-format
+msgid "Je code om je %1$s-account aan je profiel bij AV Philips van Horne te koppelen is %2$s.\n\nVul de code binnen 10 minuten in op de website waar je de koppeling zelf hebt gestart. Deel de code met niemand. Heb je dit niet aangevraagd? Negeer deze e-mail."
+msgstr "Däi Code fir däi %1$s-Kont mat dengem Profil bei AV Philips van Horne ze verbannen ass %2$s.\n\nGëff de Code bannent 10 Minutten op där Websäit an, op där s du d’Ufro gemaach hues. Gëff de Code kengem weider. Hues du en net ugefrot? Da kanns du dës E-Mail ignoréieren."
+
+#: includes/class-oauth-verification.php:67
+msgid "Deze verificatie is verlopen."
+msgstr "Dës Bestätegung ass ofgelaf."
+
+#: includes/class-oauth-verification.php:68
+msgid "Opnieuw inloggen"
+msgstr "Nees aloggen"
+
+#. translators: %s: login provider
+#: includes/class-oauth-verification.php:74
+#, php-format
+msgid "Koppel je %s-account"
+msgstr "Verbann däi %s-Kont"
+
+#: includes/class-oauth-verification.php:76
+msgid "Je bent op de website nog ingelogd met je eerdere account. Na bevestiging log je in met het account dat je nu koppelt."
+msgstr "Du bass op der Websäit nach mat dengem virege Kont ageloggt. No der Bestätegung bass du mat deem Kont ageloggt, deen s du elo verbënns."
+
+#: includes/class-oauth-verification.php:81
+msgid "Als je adres bij AV Philips van Horne bekend is, stuurt de vereniging je een code. Vul die hier binnen 10 minuten in. Deel de code met niemand."
+msgstr "Wann deng E-Mail-Adress bei AV Philips van Horne registréiert ass, schéckt de Veräin dir e Code. Gëff en hei bannent 10 Minutten an. Gëff de Code kengem weider."
+
+#: includes/class-oauth-verification.php:82
+msgid "Eenmalige code"
+msgstr "Eemolege Code"
+
+#: includes/class-oauth-verification.php:84
+msgid "Koppelen en inloggen"
+msgstr "Kont verbannen an aloggen"
+
+#. translators: %s: login provider
+#: includes/class-oauth-verification.php:86
+#, php-format
+msgid "Je bent aangemeld bij %s. De website van AV Philips van Horne vraagt je eenmalig om je e-mailadres te bevestigen, ook als je hier al eerder met dit account hebt ingelogd."
+msgstr "Du bass bei %s ageloggt. D’Websäit vun AV Philips van Horne freet dech, deng E-Mail-Adress eng Kéier ze bestätegen, och wann s du dech hei scho mat dësem Kont ageloggt hues."
+
+#. translators: %s: login provider
+#: includes/class-oauth-verification.php:87
+#, php-format
+msgid "Na de koppeling herkent de website je account ook als %s een ander e-mailadres doorgeeft."
+msgstr "No der Verknëppung erkennt d’Websäit däi Kont och wann %s eng aner E-Mail-Adress weidergëtt."
+
+#: includes/class-oauth-verification.php:88
+msgid "Vul een e-mailadres in waarmee je bij de vereniging geregistreerd staat. Pas het voorgestelde adres zo nodig aan."
+msgstr "Gëff eng E-Mail-Adress an, mat där s du beim Veräin registréiert bass. Pass déi virgeschloen Adress un, wann néideg."
+
+#: includes/class-oauth-verification.php:89
+msgid "E-mailadres bij de vereniging"
+msgstr "E-Mail-Adress beim Veräin"
+
+#: includes/class-oauth-verification.php:91
+msgid "Het e-mailadres waarop je berichten van de vereniging ontvangt, blijft hetzelfde."
+msgstr "Du kriss d’Noriichte vum Veräin weiderhin op déi selwecht E-Mail-Adress."
+
+#: includes/class-oauth-verification.php:92
+msgid "Stuur mij een code"
+msgstr "Schéck mir e Code"
+
+#: includes/class-oauth-verification.php:94
+msgid "Annuleren"
+msgstr "Ofbriechen"
+
+#: includes/class-access.php:431
+msgid "Koppelen is niet gelukt. Controleer het inlogadres en de code of kijk in je profiel of het account al gekoppeld is. Start de aanmelding opnieuw."
+msgstr "De Kont konnt net verbonne ginn. Kontrolléier d’E-Mail-Adress an de Code oder kuck an dengem Profil, ob de Kont scho verbonnen ass. Logg dech nach eng Kéier an."
+
+#: includes/class-access.php:860
+msgid "Je bent op de website nog ingelogd met je eerdere account. Controleer je inlog-e-mailadressen in je profiel."
+msgstr "Du bass op der Websäit nach mat dengem virege Kont ageloggt. Kontrolléier d’E-Mail-Adresse fir d’Aloggen an dengem Profil."
+
+#: includes/class-access.php:933
+msgid "Log in met een adres dat bij de vereniging bekend is."
+msgstr "Logg dech mat enger E-Mail-Adress an, déi beim Veräin registréiert ass."
+
+#: includes/class-access.php:937
+msgid "Log in met Google, Microsoft of je gebruikersnaam en wachtwoord. Als je Google- of Microsoft-account nog niet gekoppeld is, vraagt de website je eenmalig om een code per e-mail. Voor beheerpagina’s, bijvoorbeeld om te bloggen, is ook tweestapsverificatie (2FA) nodig."
+msgstr "Logg dech mat Google, Microsoft oder dengem Benotzernumm a Passwuert an. Wann däi Google- oder Microsoft-Kont nach net verbonnen ass, freet d’Websäit no engem eemolege Code, deen s du per E-Mail kriss. Fir d’Verwaltungssäiten, zum Beispill fir ze bloggen, brauchs du och eng Zwee-Faktor-Authentifikatioun (2FA)."

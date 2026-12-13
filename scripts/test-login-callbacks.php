@@ -29,7 +29,7 @@ class WP_User {
 function add_action(mixed ...$args): void {}
 function add_filter(mixed ...$args): void {}
 function apply_filters(string $hook, mixed $value): mixed { return $value; }
-function __(string $text, string $domain = ''): string { return $text; }
+function __(string $text, string $domain = ''): string { return ($GLOBALS['test_translation'] ?? '') . $text; }
 function esc_html(string $text): string { return htmlspecialchars($text, ENT_QUOTES, 'UTF-8'); }
 function sanitize_text_field(string $text): string { return trim($text); }
 function sanitize_email(string $text): string { return filter_var($text, FILTER_VALIDATE_EMAIL) ? $text : ''; }
@@ -55,7 +55,7 @@ function delete_transient(string $key): bool { $found = isset($GLOBALS['transien
 function wp_json_encode(mixed $value): string { return json_encode($value); }
 function wp_get_session_token(): string { return 'prior-browser-token'; }
 function wp_hash(string $value): string { return hash('sha256', $value); }
-function wp_mail(string $address, string $title, string $body): bool { $GLOBALS['mail'] = [$address, $body]; return $GLOBALS['mail_ok'] ?? true; }
+function wp_mail(string $address, string $title, string $body): bool { $GLOBALS['mail'] = [$address, $body, $title]; return $GLOBALS['mail_ok'] ?? true; }
 function wp_schedule_single_event(int $when, string $hook, array $args): bool {
     $GLOBALS['jobs'][] = [$hook, $args];
     return true;
@@ -262,16 +262,26 @@ check('prior session sees an uncached confirmation form without a silent redirec
 $current_user = 0;
 $_GET = [];
 check('different alias needs one-time verification', !$events && str_contains(AVPVH_OAuth_Verification::form(), 'alias@example.invalid'));
+$explanation = AVPVH_OAuth_Verification::form();
+check('returning members see why the website asks again and which address stays unchanged',
+    str_contains($explanation, 'al eerder met dit account')
+    && str_contains($explanation, 'Microsoft een ander e-mailadres doorgeeft')
+    && str_contains($explanation, 'berichten van de vereniging ontvangt')
+    && !str_contains($explanation, $row->email));
 $real_cookie = $_COOKIE;
 $_COOKIE = [];
 check('wrong browser cannot request a code', str_contains(submit_step($pick, ['email' => $row->email])->url, 'oauth_link_failed') && empty($mail));
 $_COOKIE = $real_cookie;
 check('wrong CSRF token cannot request a code', str_contains(submit_step($pick, ['flow' => 'other', 'email' => $row->email])->url, 'oauth_link_failed') && empty($mail));
 $lookups = [];
+$test_translation = 'visitor-language ';
 $known = submit_step($pick, ['email' => $row->email]);
+unset($test_translation);
 check('registered address has no lookup or mail on the request path', !$lookups && empty($mail) && count($jobs) === 1);
 $sent_job = deliver_code();
 AVPVH_OAuth_Verification::deliver($sent_job);
+check('deferred mail retains the requesting browser language for body and subject',
+    str_starts_with($mail[1], 'visitor-language ') && str_starts_with($mail[2], 'visitor-language '));
 check('job is single use', $lookups === [$row->email]);
 $confirm = browser_step();
 $known_form = str_replace($confirm['csrf'], 'csrf', AVPVH_OAuth_Verification::form());

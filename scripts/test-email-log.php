@@ -54,6 +54,17 @@ check(
 check('redact on plain text', AVPVH_Email_Log::redact("Map: https://drive.google.com/drive/folders/Xyz\nKlaar."), "Map: [link verborgen]\nKlaar.");
 
 $hidden = static fn(string $subject): bool => AVPVH_Email_Log::body_hidden((object) ['subject' => $subject]);
+foreach ([
+    'Je eenmalige code voor AV Philips van Horne',
+    'Je eenmalige inlogcode voor AV Philips van Horne',
+    'Your one-time sign-in code for AV Philips van Horne',
+    'Ton code de connexion à usage unique pour AV Philips van Horne',
+    'Dein einmaliger Anmeldecode für AV Philips van Horne',
+    'Däin eemolegen Umeldungscode fir AV Philips van Horne',
+    'Diene einmaolige inlogcode veur AV Philips van Horne',
+] as $subject) {
+    check('account linking code hidden for ' . $subject, $hidden($subject), true);
+}
 check('password mail: body hidden', $hidden('AV Philips van Horne — Wachtwoord aanmaken'), true);
 check('login details changed: body hidden', $hidden('AV Philips van Horne — inloggegevens gewijzigd'), true);
 check('e-mail confirmation mail: body hidden', $hidden('AV Philips van Horne — bevestig je e-mailadres'), true);
