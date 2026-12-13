@@ -15,7 +15,7 @@
  * Nothing here touches the directory or another site's data.
  */
 
-defined('ABSPATH') || exit; // @codeCoverageIgnore
+defined('ABSPATH') || exit;
 
 class AVPVH_Tenant_Login_Addresses {
 

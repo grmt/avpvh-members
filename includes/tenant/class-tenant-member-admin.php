@@ -14,7 +14,7 @@
  * Enabled per site with 'member_admin' => true in the tenant file.
  */
 
-defined('ABSPATH') || exit; // @codeCoverageIgnore
+defined('ABSPATH') || exit;
 
 class AVPVH_Tenant_Member_Admin {
 
