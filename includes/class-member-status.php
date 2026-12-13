@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 /**
  * The membership status on Ledendetail (Lid, Ex-lid, Bezoeker) and the

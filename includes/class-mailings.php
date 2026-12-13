@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 /**
  * Mailings: an e-mail to one or more mailing lists (AVPVH_Mailing_Lists).

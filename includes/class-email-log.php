@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 /**
  * Read-only view of FluentSMTP's e-mail log for officers who may not reach

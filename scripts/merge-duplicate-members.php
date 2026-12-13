@@ -11,7 +11,7 @@
  * scripts/*.local.* so Git never tracks it.
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 global $wpdb;
 

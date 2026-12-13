@@ -41,7 +41,7 @@
  * reported, never overwritten. Rows flagged needs_review are reported only.
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 global $wpdb;
 

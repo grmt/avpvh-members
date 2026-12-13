@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 /** A review of member data only. Accounting remains responsible for all rates and fees. */
 final class AVPVH_Student_Review {

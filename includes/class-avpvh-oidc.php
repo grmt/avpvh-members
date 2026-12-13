@@ -15,7 +15,7 @@
  * need not be checked (OpenID Connect Core 3.1.3.7).
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 class AVPVH_OIDC {
 

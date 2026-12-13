@@ -36,7 +36,7 @@
  * the member row. Names are not printed, only the entry number.
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 /**
  * @param array<int, array<string, mixed>> $people

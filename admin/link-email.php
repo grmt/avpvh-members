@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- single-execution admin-page template (included once per request via AVPVH_Admin::render_link_email()), its top-level variables are effectively function-local
 if (!AVPVH_Roles::can_manage_members()) {
     wp_die(esc_html__('Geen toegang.', 'avpvh-members'));

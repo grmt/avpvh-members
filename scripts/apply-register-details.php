@@ -32,7 +32,7 @@
  * Lines show the member id only, plus the two values where they differ.
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 const AVPVH_REGISTER_ISO_DATE = '/^\d{4}-\d{2}-\d{2}$/';
 // A postcode: "1234 AB", "1234AB", "3920", "B-3920", "52062".

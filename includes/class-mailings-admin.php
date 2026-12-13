@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 /**
  * The Mailings admin page (AV-PvH Leden → Mailings): drafts, preview, test,

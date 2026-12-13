@@ -16,7 +16,7 @@
  * PLAN-rsp-tenant-admin-sso.md (fase 3).
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 class AVPVH_Tenant_Files {
 

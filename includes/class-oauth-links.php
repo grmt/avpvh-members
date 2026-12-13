@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 /**
  * Each login address can carry one independent link per provider. Deleting
