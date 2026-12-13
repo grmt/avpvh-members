@@ -281,7 +281,12 @@ $list_errors = [
         <?php foreach ($resolved['recipients'] as $member) : ?>
             <tr>
                 <td><?php echo esc_html(avpvh_format_name($member)); ?></td>
-                <td><?php echo $own ? esc_html(AVPVH_Mailing_Lists::real_email((string) $member->email)) : esc_html__('ja', 'avpvh-members'); ?></td>
+                <td>
+                    <?php echo $own ? esc_html(AVPVH_Mailing_Lists::real_email((string) $member->email)) : esc_html__('ja', 'avpvh-members'); ?>
+                    <?php if ($own && !empty($member->mail_via)) : ?>
+                        <small><?php echo $member->mail_via === 'partner' ? esc_html__('via partner', 'avpvh-members') : esc_html__('via ouder', 'avpvh-members'); ?></small>
+                    <?php endif; ?>
+                </td>
                 <?php if ($own) : ?>
                     <td>
                         <form method="post" action="<?php echo esc_url($post_url); ?>" style="display:flex;gap:4px;">

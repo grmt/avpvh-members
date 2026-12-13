@@ -144,8 +144,9 @@ const TEST_PEOPLE = [
 ];
 
 class AVPVH_DB {
+    public static function mailing_relationships(): array { return $GLOBALS['test']['relationships'] ?? []; }
     public static function get_members(array $args = []): array {
-        $flag_members = [7 => [1, 2, 5]];
+        $flag_members = [7 => $GLOBALS['test']['newsletter'] ?? [1, 2, 5]];
         $out = [];
         foreach (TEST_PEOPLE as $id => [$first, $last, $status, $email, $uid, $death]) {
             if (!empty($args['status']) && !in_array($status, (array) $args['status'], true)) {

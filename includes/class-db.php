@@ -2570,6 +2570,22 @@ class AVPVH_DB {
         return (bool) $result;
     }
 
+    /** Current family links for mailing lists. The label describes the related member. */
+    public static function mailing_relationships(): array {
+        global $wpdb;
+        $today = current_time('Y-m-d');
+        return $wpdb->get_results($wpdb->prepare(
+            "SELECT r.member_id, r.related_member_id, l.category, l.code
+             FROM {$wpdb->prefix}avm_relationships r
+             JOIN {$wpdb->prefix}avm_relationship_labels l ON l.id = r.label_id
+             WHERE (l.category = 'partner' OR l.code IN ('ouder', 'kind'))
+               AND (r.valid_from IS NULL OR r.valid_from <= %s)
+               AND (r.valid_until IS NULL OR r.valid_until >= %s)
+             ORDER BY r.id",
+            $today, $today
+        )) ?: [];
+    }
+
     // True if the two members have a (currently valid) 'ouder_kind' edge
     // in either direction — used for household display/minor visibility.
     public static function is_family_member(int $member_id_1, int $member_id_2): bool {

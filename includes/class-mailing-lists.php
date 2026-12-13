@@ -259,7 +259,10 @@ class AVPVH_Mailing_Lists {
             }
         }
         $members = [];
+        $contacts = [];
         foreach (AVPVH_DB::get_members() as $member) {
+            // Keep relatives' own contact addresses separate from order-specific mail.
+            $contacts[(int) $member->id] = $member;
             $id = (int) $member->id;
             if (isset($order_emails[$id]) && self::real_email((string) ($member->email ?? '')) === '') {
                 // No real address on the record: the one from the order form.
@@ -269,14 +272,58 @@ class AVPVH_Mailing_Lists {
             $members[$id] = $member;
         }
         $consented = $list->kind === 'newsletter' ? AVPVH_Mailing_List_Sources::flag_member_ids(self::NEWSLETTER_FLAG) : [];
+        $excluded = isset($list->group) ? [] : array_keys(self::get_exclusions((int) $list->id));
+        $family = null;
+        foreach (array_unique($candidates) as $id) {
+            $member = $members[$id] ?? null;
+            if (!$member || self::real_email((string) ($member->email ?? '')) !== '') {
+                continue;
+            }
+            $family ??= self::family_contacts(AVPVH_DB::mailing_relationships());
+            foreach (['partner', 'ouder'] as $role) {
+                foreach ($family[$id][$role] ?? [] as $other_id) {
+                    $other = $contacts[$other_id] ?? null;
+                    if (!$other || !empty($other->death_date) || in_array($other_id, $excluded, true)
+                        || ($list->kind === 'newsletter' && !in_array($other_id, $consented, true))) {
+                        continue;
+                    }
+                    $address = self::real_email((string) ($other->email ?? ''));
+                    if ($address !== '') {
+                        // Only the delivery address changes. Eligibility and audit stay with the member.
+                        $members[$id] = clone $member;
+                        $members[$id]->email = $address;
+                        $members[$id]->mail_via = $role;
+                        break 2;
+                    }
+                }
+            }
+        }
         return self::combine(
             $candidates,
             $members,
-            isset($list->group) ? [] : array_keys(self::get_exclusions((int) $list->id)),
+            $excluded,
             $list->statuses,
             $list->kind === 'newsletter',
             $consented
         );
+    }
+
+    /** Partner links work both ways. A child never becomes a parent's fallback. */
+    private static function family_contacts(array $rows): array {
+        $family = [];
+        foreach ($rows as $row) {
+            $a = (int) $row->member_id;
+            $b = (int) $row->related_member_id;
+            if ($row->category === 'partner') {
+                $family[$a]['partner'][] = $b;
+                $family[$b]['partner'][] = $a;
+            } elseif ($row->code === 'ouder') {
+                $family[$a]['ouder'][] = $b;
+            } elseif ($row->code === 'kind') {
+                $family[$b]['ouder'][] = $a;
+            }
+        }
+        return $family;
     }
 
     /**
@@ -328,7 +375,7 @@ class AVPVH_Mailing_Lists {
     /** '' for an empty or @avpvh.local placeholder address. */
     public static function real_email(string $email): string {
         $email = trim($email);
-        return $email === '' || str_ends_with(strtolower($email), '@avpvh.local') || !is_email($email) ? '' : $email;
+        return $email === '' || preg_match('/@avp(v)?h[.]local$/i', $email) || !is_email($email) ? '' : $email;
     }
 
     // ------------------------------------------------------------------
