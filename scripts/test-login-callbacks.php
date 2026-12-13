@@ -48,7 +48,14 @@ function untrailingslashit(string $url): string { return rtrim($url, '/'); }
 function add_query_arg(array|string $key, mixed $value, ?string $url = null): string {
     return is_array($key) ? $value . '?' . http_build_query($key) : $url . '?' . http_build_query([$key => $value]);
 }
-function get_option(string $name, mixed $default = false): mixed { return str_ends_with($name, '_client_id') ? 'fixture-client' : 'fixture-secret'; }
+function get_option(string $name, mixed $default = false): mixed {
+    if (str_ends_with($name, '_client_id')) { return in_array($name, $GLOBALS['unconfigured'] ?? [], true) ? false : 'fixture-client'; }
+    return 'fixture-secret';
+}
+function register_rest_route(string $namespace, string $route, array $args): void { $GLOBALS['routes'][$namespace . $route] = $args; }
+function wp_create_nonce(string $action): string { return 'nonce-' . $action; }
+function check_admin_referer(string $action): void { $GLOBALS['referer'] = $action; }
+function absint(mixed $value): int { return abs((int) $value); }
 function get_transient(string $key): mixed { return $GLOBALS['transients'][$key] ?? false; }
 function set_transient(string $key, mixed $value, int $ttl): bool { $GLOBALS['transients'][$key] = $value; return true; }
 function delete_transient(string $key): bool { $found = isset($GLOBALS['transients'][$key]); unset($GLOBALS['transients'][$key]); return $found; }
@@ -91,8 +98,11 @@ function wp_set_auth_cookie(int $id, bool $remember = false): void {
 function do_action(string $hook, mixed ...$args): void { $GLOBALS['events'][] = $hook; }
 function wp_safe_redirect(string $url): void { throw new Callback_Exit($url); }
 function wp_die(string $message, string $title = '', array $args = []): void { throw new Callback_Exit($message, $args['response'] ?? 500); }
-function wp_remote_post(string $url, array $args): array {
+function wp_remote_post(string $url, array $args): array|WP_Error {
     $GLOBALS['exchange'] = $args['body'];
+    if (!empty($GLOBALS['token_error'])) {
+        return $GLOBALS['token_error'] === 'transport' ? new WP_Error('http_request_failed') : ['code' => 400, 'body' => '{}'];
+    }
     $claims = ['iss' => 'https://accounts.google.com', 'aud' => 'fixture-client', 'exp' => time() + 300,
         'nonce' => 'fixture-nonce', 'email' => 'member@example.invalid', 'email_verified' => true, 'sub' => 'member-id'];
     if (str_contains($url, 'microsoftonline')) {
@@ -114,11 +124,12 @@ class AVPVH_Member_Profile_Form {
     public static function notify_login_linked_by_code(object $member, string $provider, string $email): void { $GLOBALS['code_link_notices'][] = [(int) $member->id, $provider, $email]; }
 }
 class AVPVH_DB {
-    public static function get_member(int $id): object { return (object) ['id' => $id, 'email' => 'contact@example.invalid']; }
-    public static function get_member_by_wp_user(int $id): object { return self::get_member($id); }
+    public static function get_member(int $id): ?object { return empty($GLOBALS['missing_member']) ? (object) ['id' => $id, 'email' => 'contact@example.invalid'] : null; }
+    public static function get_member_identities(int $id): array { return $id === 42 ? [$GLOBALS['row']] : []; }
+    public static function get_member_by_wp_user(int $id): ?object { return $id > 0 ? self::get_member($id) : null; }
     public static function get_identity_by_email(string $email): ?object { $GLOBALS['lookups'][] = $email; return $GLOBALS['row']->email === $email ? $GLOBALS['row'] : null; }
     public static function identity_table(): string { return 'wp_avm_directory_users'; }
-    public static function get_or_create_wp_user(string $email, object $member): WP_User { $GLOBALS['provision'] = $email; return $GLOBALS['user']; }
+    public static function get_or_create_wp_user(string $email, object $member): ?WP_User { $GLOBALS['provision'] = $email; return empty($GLOBALS['no_wp_user']) ? $GLOBALS['user'] : null; }
     public static function log_attempt(string ...$args): void { $GLOBALS['attempts'][] = $args; }
 }
 $wpdb = new class {
@@ -360,3 +371,94 @@ foreach (['stale-session', 'prior-browser-token'] as $token) {
         }
     }
 }
+
+// --- Routes, start, unlink and failure paths --------------------------------
+function oauth_exit(callable $callback): Callback_Exit {
+    try { $callback(); } catch (Callback_Exit $exit) { return $exit; }
+    throw new RuntimeException('Expected a redirect or wp_die().');
+}
+$oauth = new AVPVH_OAuth();
+check('provider authorize hosts are allowed as redirect targets',
+    $oauth->allow_provider_hosts(['fixture.example.invalid']) === ['fixture.example.invalid', 'accounts.google.com', 'login.microsoftonline.com']);
+$routes = [];
+$oauth->register_routes();
+check('verify, start and callback routes are registered for each provider',
+    array_keys($routes) === ['avpvh/v1/oauth/verify', 'avpvh/v1/oauth/google/start', 'avpvh/v1/oauth/google/callback', 'avpvh/v1/oauth/microsoft/start', 'avpvh/v1/oauth/microsoft/callback']
+    && $routes['avpvh/v1/oauth/verify']['methods'] === 'POST' && $routes['avpvh/v1/oauth/google/start']['methods'] === 'GET');
+$unconfigured = ['avpvh_oauth_microsoft_client_id'];
+check('only providers with a client ID are offered', array_keys(AVPVH_OAuth::configured_providers()) === ['google']);
+check('starting an unconfigured provider stops with 503', oauth_exit(fn() => $oauth->start('microsoft', new WP_REST_Request([])))->status === 503);
+$unconfigured = [];
+check('login URL carries an encoded return path only when given',
+    AVPVH_OAuth::login_url('google') === home_url('/wp-json/avpvh/v1/oauth/google/start')
+    && str_contains(AVPVH_OAuth::login_url('google', '/leden/?a=1'), 'redirect_to=%252Fleden%252F%253Fa%253D1'));
+check('profile link URL carries member, identity and REST nonce',
+    str_contains(AVPVH_OAuth::add_identity_url('google', 42, 17), 'add_member_id=42&identity_id=17&_wpnonce=nonce-wp_rest'));
+
+$transients = [];
+$current_user = 0;
+$exit = oauth_exit(fn() => $oauth->start('google', new WP_REST_Request(['redirect_to' => '/members/'])));
+parse_str((string) parse_url($exit->url, PHP_URL_QUERY), $query);
+$started = json_decode((string) array_values($transients)[0], true);
+check('sign-in start sends the browser to the provider with PKCE and an account picker',
+    str_starts_with($exit->url, 'https://accounts.google.com/o/oauth2/v2/auth?') && $query['prompt'] === 'select_account'
+    && $query['code_challenge_method'] === 'S256' && $query['redirect_uri'] === home_url('/wp-json/avpvh/v1/oauth/google/callback')
+    && $started['redirect_to'] === '/members/' && !isset($started['mode']) && $query['nonce'] === $started['nonce']);
+$transients = [];
+check('profile link start needs a logged-in user', oauth_exit(fn() => $oauth->start('google', new WP_REST_Request(['add_member_id' => 42])))->status === 403 && !$transients);
+$current_user = 7;
+check('profile link start is limited to your own member', oauth_exit(fn() => $oauth->start('google', new WP_REST_Request(['add_member_id' => 42])))->status === 403 && !$transients);
+$current_user = 42;
+check('profile link start needs one of your own confirmed addresses',
+    oauth_exit(fn() => $oauth->start('google', new WP_REST_Request(['add_member_id' => 42, 'identity_id' => 99])))->status === 403 && !$transients);
+$exit = oauth_exit(fn() => $oauth->start('google', new WP_REST_Request(['add_member_id' => 42, 'identity_id' => 17])));
+$started = json_decode((string) array_values($transients)[0], true);
+check('profile link start binds the flow to member, address and session',
+    str_starts_with($exit->url, 'https://accounts.google.com/') && $started['mode'] === 'add' && $started['member_id'] === 42
+    && $started['identity_id'] === 17 && $started['email'] === $row->email && $started['session'] === hash('sha256', 'prior-browser-token'));
+
+$throttle_key = 'avpvh_oauth_fail_' . hash('sha256', '');
+$transients = [$throttle_key => 3];
+check('three failures from one IP block further callbacks', str_contains(oauth_exit(fn() => $oauth->handle_callback('google', new WP_REST_Request(['state' => 's', 'code' => 'c'])))->url, 'login_error=no_member'));
+$transients = [];
+check('a callback without code or state fails', str_contains(oauth_exit(fn() => $oauth->handle_callback('google', new WP_REST_Request(['state' => 's'])))->url, 'oauth_failed'));
+$_COOKIE = [];
+check('a callback from another browser is treated as expired', str_contains(oauth_exit(fn() => $oauth->handle_callback('google', new WP_REST_Request(['state' => 's', 'code' => 'c'])))->url, 'oauth_expired'));
+foreach (['transport', 'status'] as $token_error) {
+    $exit = callback_case('main');
+    check('token exchange failure (' . $token_error . ') ends in oauth_failed without a session', str_contains($exit->url, 'oauth_failed') && get_current_user_id() === 0);
+}
+$token_error = null;
+
+$row->google_subject = hash('sha256', AVPVH_OIDC::ISSUERS['google'][0] . chr(0) . 'member-id');
+$claims = ['sub' => 'member-id'];
+$missing_member = true;
+$exit = callback_case('main');
+check('a link to a removed member fails, counts against the IP and is logged',
+    str_contains($exit->url, 'login_error=google_no_member') && $transients[$throttle_key] === 1 && end($attempts)[2] === 'no_member');
+$missing_member = false;
+$no_wp_user = true;
+check('no WordPress account means no session', callback_case('main')->status === 500 && end($attempts)[2] === 'no_account' && get_current_user_id() === 0);
+$no_wp_user = false;
+
+$stored = ['session' => hash('sha256', 'prior-browser-token'), 'identity_id' => 17, 'email' => $row->email, 'requesting_user_id' => 42] + $add_stored;
+$_COOKIE = [AVPVH_OIDC::state_cookie_name() => 'fixture-add-state'];
+$transients = [AVPVH_OIDC::state_key('avpvh_oauth_state_', 'fixture-add-state') => json_encode($stored)];
+$claims = ['sub' => 'someone-else'];
+$exit = oauth_exit(fn() => $oauth->handle_callback('google', new WP_REST_Request(['state' => 'fixture-add-state', 'code' => 'fixture-code'])));
+check('a second Google account on an already linked address is a conflict', str_contains($exit->url, 'identity_error=oauth_conflict'));
+
+$current_user = 42;
+$notified = false;
+$_POST = ['provider' => 'google', 'identity_id' => 17];
+$exit = oauth_exit(fn() => $oauth->unlink());
+check('unlinking your own account clears it, checks the nonce and notifies',
+    str_contains($exit->url, 'oauth_unlinked=1') && empty($row->google_subject) && $notified && $referer === 'avpvh_unlink_oauth_google_17');
+$notified = false;
+check('unlinking an account that is no longer linked reports a conflict', str_contains(oauth_exit(fn() => $oauth->unlink())->url, 'identity_error=oauth_conflict') && !$notified);
+$_POST = ['provider' => 'yahoo', 'identity_id' => 17];
+check('unlinking an unknown provider is refused', oauth_exit(fn() => $oauth->unlink())->status === 403);
+$_POST = ['provider' => 'google', 'identity_id' => 99];
+check('unlinking an address that is not yours is refused', oauth_exit(fn() => $oauth->unlink())->status === 403);
+$current_user = 0;
+$_POST = [];
