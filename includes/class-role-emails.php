@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit; // @codeCoverageIgnore
+defined('ABSPATH') || exit;
 
 /**
  * Function e-mail addresses of the association, each linked to a role: the

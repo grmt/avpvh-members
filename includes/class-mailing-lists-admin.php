@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit; // @codeCoverageIgnore
+defined('ABSPATH') || exit;
 
 /**
  * The Verzendlijsten handlers of the Mailings page (AVPVH_Mailings_Admin):

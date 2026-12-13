@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit; // @codeCoverageIgnore
+defined('ABSPATH') || exit;
 
 /**
  * Who may do what with a mailing list: whoever has the Paginarechten page

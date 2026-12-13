@@ -32,7 +32,7 @@
  * Lines show the member id only, plus the two values where they differ.
  */
 
-defined('ABSPATH') || exit; // @codeCoverageIgnore
+defined('ABSPATH') || exit;
 
 const AVPVH_REGISTER_ISO_DATE = '/^\d{4}-\d{2}-\d{2}$/';
 // A postcode: "1234 AB", "1234AB", "3920", "B-3920", "52062".
@@ -341,5 +341,5 @@ function avpvh_register_details_main(string $default_file): int {
 }
 
 if (!defined('AVPVH_REGISTER_DETAILS_NO_RUN')) {
-    exit(avpvh_register_details_main(__DIR__ . '/register-details.local.json')); // @codeCoverageIgnore
+    exit(avpvh_register_details_main(__DIR__ . '/register-details.local.json'));
 }

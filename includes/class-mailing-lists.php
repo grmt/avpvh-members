@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit; // @codeCoverageIgnore
+defined('ABSPATH') || exit;
 
 /**
  * Mailing lists (Verzendlijsten): a named selection of people from the

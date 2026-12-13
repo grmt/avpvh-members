@@ -1,0 +1,13 @@
+# Patch: at least 90% of the changed lines tested. Project: total
+# coverage may drop at most 0.5 percentage point. No lines are left out
+# with @codeCoverageIgnore; the ABSPATH guard and the exit after a
+# redirect count as untested lines within these margins.
+coverage:
+  status:
+    patch:
+      default:
+        target: 90%
+    project:
+      default:
+        target: auto
+        threshold: 0.5%

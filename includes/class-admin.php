@@ -299,7 +299,7 @@ class AVPVH_Admin {
         }
         AVPVH_Role_Emails::save(wp_unslash($_POST));
         wp_safe_redirect(add_query_arg(['page' => 'avpvh-roles', 'role_emails_ok' => '1'], admin_url('admin.php')));
-        exit; // @codeCoverageIgnore
+        exit;
     }
 
     public function handle_save_page_permissions(): void {
@@ -1523,7 +1523,7 @@ class AVPVH_Admin {
         }
         $draft_id = AVPVH_Activity_Mailings::create_invitation_draft($activity);
         wp_safe_redirect(AVPVH_Mailings_Admin::url(['view' => 'edit', 'id' => $draft_id]));
-        exit; // @codeCoverageIgnore
+        exit;
     }
 
     /** Ensures the activity's participants list exists, creates a draft to it, and opens Mailings. */
@@ -1539,7 +1539,7 @@ class AVPVH_Admin {
         }
         $draft_id = AVPVH_Activity_Mailings::create_participants_draft($activity);
         wp_safe_redirect(AVPVH_Mailings_Admin::url(['view' => 'edit', 'id' => $draft_id]));
-        exit; // @codeCoverageIgnore
+        exit;
     }
 
     /**

@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit; // @codeCoverageIgnore
+defined('ABSPATH') || exit;
 
 /**
  * The e-mail of a mailing (AVPVH_Mailings) as every recipient gets it, and

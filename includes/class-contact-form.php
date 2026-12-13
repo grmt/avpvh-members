@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit; // @codeCoverageIgnore
+defined('ABSPATH') || exit;
 
 /**
  * A contact form on the site itself, so visitors load nothing from a third
@@ -47,7 +47,7 @@ class AVPVH_Contact_Form {
             return;
         }
         wp_safe_redirect(add_query_arg(self::SENT_ARG, 'verzonden', self::page_url()));
-        exit; // @codeCoverageIgnore
+        exit;
     }
 
     /**

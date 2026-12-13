@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit; // @codeCoverageIgnore
+defined('ABSPATH') || exit;
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- single-execution admin template (AVPVH_Mailings_Admin::render()); its variables are function-local in practice
 // phpcs:disable WordPress.Security.NonceVerification.Recommended -- the query string only picks the view, the list to show (rights checked by require_list()), a name search and notices; nothing is changed
 
