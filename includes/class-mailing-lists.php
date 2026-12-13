@@ -279,7 +279,7 @@ class AVPVH_Mailing_Lists {
             if (!$member || self::real_email((string) ($member->email ?? '')) !== '') {
                 continue;
             }
-            $family ??= self::family_contacts(AVPVH_DB::mailing_relationships());
+            $family ??= self::relatives_by_role(AVPVH_DB::mailing_relationships());
             foreach (['partner', 'ouder'] as $role) {
                 foreach ($family[$id][$role] ?? [] as $other_id) {
                     $other = $contacts[$other_id] ?? null;
@@ -309,7 +309,7 @@ class AVPVH_Mailing_Lists {
     }
 
     /** Partner links work both ways. A child never becomes a parent's fallback. */
-    private static function family_contacts(array $rows): array {
+    private static function relatives_by_role(array $rows): array {
         $family = [];
         foreach ($rows as $row) {
             $a = (int) $row->member_id;

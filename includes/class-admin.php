@@ -256,7 +256,7 @@ class AVPVH_Admin {
 
     public function render_members_list(): void {
         if (!empty($_GET['student_review'])) {
-            require AVPVH_PLUGIN_DIR . 'admin/student-review.php';
+            require_once AVPVH_PLUGIN_DIR . 'admin/student-review.php';
             return;
         }
         require_once AVPVH_PLUGIN_DIR . 'admin/members-list.php';
