@@ -101,7 +101,21 @@ jobs:
           TEST_ALIAS_SCHEMA_MISSING=1 php scripts/test-login-aliases-openldap.php
           docker exec "$LDAP_CONTAINER" ldapadd -x -H ldap://localhost:389 \
             -D cn=admin,cn=config -w fixture-config -f /etc/ldap/schema/misc.ldif
+      - name: "Seed the tenant directory fixture"
+        # The fictitious tenant accounts of scripts/tenant-e2e/directory, for
+        # AVPVH_Tenant_Directory. Entries that the alias fixture already made
+        # (dc=nl, ou=avpvh and its people) are left out.
+        env:
+          LDAP_CONTAINER: ${{ job.services.ldap.id }}
+        run: |
+          awk -v RS= -v ORS='\n\n' '!/(^|\n)dn: (dc=nl|ou=avpvh,dc=nl|ou=people,ou=avpvh,dc=nl)\n/' scripts/tenant-e2e/directory/seed.ldif \
+            | docker exec -i "$LDAP_CONTAINER" ldapadd -x -H ldap://localhost:389 -D cn=admin,dc=nl -w fixture-admin >/dev/null
+          printf lees-alleen-test > /tmp/reader
+          printf fout > /tmp/wrong
       - name: "PHPUnit with real LDAP coverage"
+        env:
+          AVPVH_TENANT_DIRECTORY_TEST: "1"
+          AVPVH_TEST_LDAP_URL: ldap://127.0.0.1:389
         # Exercise the alias service too: otherwise static analysis marks its
         # global declarations as missed despite them having no runtime opcode.
         # This supplements the full suite. Do not invent missed lines in
@@ -112,6 +126,7 @@ jobs:
             tests/scripts/login-aliases-openldap.phpt \
             tests/scripts/login-aliases.phpt tests/scripts/login-aliases-disabled.phpt \
             tests/scripts/direct-access-login-aliases.phpt \
+            tests/scripts/tenant-directory.phpt \
             --coverage-clover coverage-wordpress.xml
       - name: "Upload LDAP coverage to Codecov"
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1

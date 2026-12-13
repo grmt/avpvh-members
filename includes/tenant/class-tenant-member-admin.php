@@ -231,9 +231,8 @@ class AVPVH_Tenant_Member_Admin {
     public function handle_confirm(\WP_REST_Request $request): void {
         $token   = sanitize_text_field((string) $request->get_param('token'));
         $payload = AVPVH_Tenant_Login_Addresses::pending($token);
-        $title   = esc_html__('Inlogadres bevestigen', 'avpvh-members');
         if ($payload === null) {
-            wp_die(esc_html__('Deze link is ongeldig, al gebruikt of verlopen. Vraag de beheerder om het adres opnieuw toe te voegen.', 'avpvh-members'), $title, ['response' => 400]);
+            wp_die(esc_html__('Deze link is ongeldig, al gebruikt of verlopen. Vraag de beheerder om het adres opnieuw toe te voegen.', 'avpvh-members'), esc_html__('Inlogadres bevestigen', 'avpvh-members'), ['response' => 400]);
         }
         if (strtoupper((string) $request->get_method()) !== 'POST') {
             nocache_headers();
@@ -249,12 +248,12 @@ class AVPVH_Tenant_Member_Admin {
                 . '<input type="hidden" name="token" value="' . esc_attr($token) . '">'
                 . '<p><button type="submit" class="button button-primary">' . esc_html__('Ja, adres bevestigen', 'avpvh-members') . '</button></p>'
                 . '</form>',
-                $title,
+                esc_html__('Inlogadres bevestigen', 'avpvh-members'),
                 ['response' => 200]
             );
         }
         if (!AVPVH_Tenant_Login_Addresses::consume($token)) {
-            wp_die(esc_html__('Deze link is al gebruikt of verlopen.', 'avpvh-members'), $title, ['response' => 400]);
+            wp_die(esc_html__('Deze link is al gebruikt of verlopen.', 'avpvh-members'), esc_html__('Inlogadres bevestigen', 'avpvh-members'), ['response' => 400]);
         }
         $uid   = (string) $payload['uid'];
         $email = (string) $payload['email'];
@@ -265,7 +264,7 @@ class AVPVH_Tenant_Member_Admin {
             && AVPVH_Tenant_Login_Addresses::add($uid, $email, (string) ($payload['added_by'] ?? ''));
         if (!$saved) {
             $this->log('confirm-refused', $uid);
-            wp_die(esc_html__('Dit adres kon niet worden toegevoegd: het is inmiddels in gebruik, of je account heeft geen toegang meer. Neem contact op met de beheerder.', 'avpvh-members'), $title, ['response' => 409]);
+            wp_die(esc_html__('Dit adres kon niet worden toegevoegd: het is inmiddels in gebruik, of je account heeft geen toegang meer. Neem contact op met de beheerder.', 'avpvh-members'), esc_html__('Inlogadres bevestigen', 'avpvh-members'), ['response' => 409]);
         }
         $this->notify_member($uid, sprintf(
             /* translators: 1: e-mail address, 2: site name */
@@ -277,7 +276,7 @@ class AVPVH_Tenant_Member_Admin {
         wp_die(
             '<p>' . esc_html__('Het adres is bevestigd. Je kunt nu inloggen met Google of Microsoft.', 'avpvh-members') . '</p>'
             . '<p><a class="button button-primary" href="' . esc_url(home_url(AVPVH_Tenant_SSO::CHOOSER_PATH)) . '">' . esc_html__('Naar inloggen', 'avpvh-members') . '</a></p>',
-            $title,
+            esc_html__('Inlogadres bevestigen', 'avpvh-members'),
             ['response' => 200]
         );
     }
