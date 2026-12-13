@@ -92,12 +92,11 @@ final class AVPVH_Directory {
             }
             return $result;
         });
-        if ($result === true) {
-            if (array_key_exists('mail', $fields) && class_exists('AVPVH_Login_Aliases') && AVPVH_Login_Aliases::enabled()) {
-                $member = AVPVH_DB::get_member_by_lldap_uid($uid);
-                if ($member) {
-                    AVPVH_Login_Aliases::sync_after_change((int) $member->id);
-                }
+        if ($result === true && array_key_exists('mail', $fields)
+            && class_exists('AVPVH_Login_Aliases') && AVPVH_Login_Aliases::enabled()) {
+            $member = AVPVH_DB::get_member_by_lldap_uid($uid);
+            if ($member) {
+                AVPVH_Login_Aliases::sync_after_change((int) $member->id);
             }
         }
         return $result;

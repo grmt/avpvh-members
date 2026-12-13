@@ -26,10 +26,12 @@ final class AVPVH_Student_Review {
                 $min = (int) ($adult->min_age ?? 0);
             }
             if ($min > 0 && $min < 26) {
-                $rules[] = [
-                    'name' => $activity->type_name, 'min' => $min,
-                    'date' => $activity->type_name === 'Kamp' ? ($activity->start_date ?: $today) : $year . '-01-01',
-                ];
+                // A camp counts age on its first day; contribution on 1 January.
+                $date = $year . '-01-01';
+                if ($activity->type_name === 'Kamp') {
+                    $date = $activity->start_date ?: $today;
+                }
+                $rules[] = ['name' => $activity->type_name, 'min' => $min, 'date' => $date];
             }
         }
         return $rules;

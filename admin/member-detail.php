@@ -261,7 +261,11 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
                 <p class="description"><?php esc_html_e('Met een datum krijgt het lid het kenmerk Overleden (en wordt ex-lid), en eindigen alle adressen op die dag. Leeg maken haalt alleen de datum weg.', 'avpvh-members'); ?></p>
             </td>
         </tr>
-        <tr><th><?php esc_html_e('Scholier/student', 'avpvh-members'); ?></th><td><?php echo !empty($member->is_student) ? esc_html__('Ja', 'avpvh-members') : (!empty($member->non_student_confirmed) ? esc_html__('Nee, bevestigd', 'avpvh-members') : esc_html__('Nog niet gecontroleerd', 'avpvh-members')); ?></td></tr>
+        <tr><th><?php esc_html_e('Scholier/student', 'avpvh-members'); ?></th><td><?php echo match (true) {
+            !empty($member->is_student) => esc_html__('Ja', 'avpvh-members'),
+            !empty($member->non_student_confirmed) => esc_html__('Nee, bevestigd', 'avpvh-members'),
+            default => esc_html__('Nog niet gecontroleerd', 'avpvh-members'),
+        }; ?></td></tr>
         <tr><th><?php esc_html_e('Lid sinds', 'avpvh-members'); ?></th><td><?php echo esc_html($member->joined_year ?: '—'); ?></td></tr>
         <tr><th><?php esc_html_e('Vertrokken', 'avpvh-members'); ?></th><td><?php echo esc_html($member->left_year ?: '—'); ?></td></tr>
         <?php if ($member->status === 'inactive' || !empty($member->archive_access)) :

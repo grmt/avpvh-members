@@ -345,7 +345,11 @@ class AVPVH_Member_Profile_Page {
                 value="<?php echo esc_attr($member->birth_place ?? ''); ?>">
         </div>
         <div class="form-group">
-            <?php $student_status = !empty($member->is_student) ? '1' : (!empty($member->non_student_confirmed) ? 'no' : '0'); ?>
+            <?php $student_status = match (true) {
+                !empty($member->is_student) => '1',
+                !empty($member->non_student_confirmed) => 'no',
+                default => '0',
+            }; ?>
             <label for="is_student"><?php esc_html_e('Scholier/student', 'avpvh-members'); ?></label>
             <select id="is_student" name="is_student">
                 <option value="0" <?php selected($student_status, '0'); ?>><?php esc_html_e('Nog niet gecontroleerd', 'avpvh-members'); ?></option>

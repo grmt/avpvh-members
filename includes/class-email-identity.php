@@ -101,17 +101,7 @@ class AVPVH_Email_Identity {
             return;
         }
         $email = $payload['email'];
-        $member_id = $payload['member_id'];
-        if ($this->email_claimed_by_someone_else($email, $member_id)) {
-            return;
-        }
-        $existing = AVPVH_DB::get_identity_by_email($email);
-        if (!empty($payload['alias_of'])) {
-            if ($existing || !AVPVH_Login_Aliases::directory_available($email)
-                || !AVPVH_Login_Aliases::valid_parent($member_id, $payload['alias_of'])) {
-                return;
-            }
-        } elseif (!empty($existing->alias_of) || (!$existing && AVPVH_DB::get_member_identity_count($member_id) >= 3)) {
+        if (!$this->may_send($payload)) {
             return;
         }
         $subject = (string) ($payload['subject'] ?? '');
@@ -125,6 +115,21 @@ class AVPVH_Email_Identity {
         if (!wp_mail($email, $subject, $body)) {
             delete_transient(self::token_key($token));
         }
+    }
+
+    /** Whether the address may still be offered to this member, as an address or alias. */
+    private function may_send(array $payload): bool {
+        $email = $payload['email'];
+        $member_id = $payload['member_id'];
+        if ($this->email_claimed_by_someone_else($email, $member_id)) {
+            return false;
+        }
+        $existing = AVPVH_DB::get_identity_by_email($email);
+        if (!empty($payload['alias_of'])) {
+            return !$existing && AVPVH_Login_Aliases::directory_available($email)
+                && AVPVH_Login_Aliases::valid_parent($member_id, $payload['alias_of']);
+        }
+        return empty($existing->alias_of) && ($existing || AVPVH_DB::get_member_identity_count($member_id) < 3);
     }
 
     // -------------------------------------------------------------------
