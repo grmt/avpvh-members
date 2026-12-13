@@ -1,6 +1,8 @@
 <?php
 defined('ABSPATH') || exit; // @codeCoverageIgnore
 
+require_once __DIR__ . '/redirect.php';
+
 class AVPVH_Admin {
 
     public function __construct() {
@@ -298,8 +300,7 @@ class AVPVH_Admin {
             wp_die(esc_html__('Geen toegang.', 'avpvh-members'), '', ['response' => 403]);
         }
         AVPVH_Role_Emails::save(wp_unslash($_POST));
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-roles', 'role_emails_ok' => '1'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-roles', 'role_emails_ok' => '1'], admin_url('admin.php')));
     }
 
     public function handle_save_page_permissions(): void {
@@ -310,8 +311,7 @@ class AVPVH_Admin {
         // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each role is sanitize_key()'d and whitelisted in save_page_permissions()
         $submitted = isset($_POST['permissions']) && is_array($_POST['permissions']) ? wp_unslash($_POST['permissions']) : [];
         AVPVH_Roles::save_page_permissions($submitted);
-        wp_safe_redirect(admin_url('admin.php?page=avpvh-page-permissions&updated=1'));
-        exit;
+        avpvh_safe_redirect_exit(admin_url('admin.php?page=avpvh-page-permissions&updated=1'));
     }
 
     public function render_delete_visitor(): void {
@@ -555,8 +555,7 @@ class AVPVH_Admin {
                 update_option('avpvh_oauth_' . $provider . '_client_secret', $secret);
             }
         }
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-settings', 'updated' => '1'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-settings', 'updated' => '1'], admin_url('admin.php')));
     }
 
     public function handle_test_oauth(): void {
@@ -612,8 +611,7 @@ class AVPVH_Admin {
             }
         }
 
-        wp_safe_redirect(add_query_arg($redirect_args, admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg($redirect_args, admin_url('admin.php')));
     }
 
     /**
@@ -694,16 +692,14 @@ class AVPVH_Admin {
         // Same rule as the self-service member-profile page (see
         // AVPVH_DB::can_delete_identity()): never the last verified login.
         if (!AVPVH_DB::can_delete_identity(AVPVH_DB::get_member_identities($member_id), $identity_id)) {
-            wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'identity_error' => 'laatste'], admin_url('admin.php')));
-            exit;
+            avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'identity_error' => 'laatste'], admin_url('admin.php')));
         }
 
         if (AVPVH_DB::delete_identity_by_id($member_id, $identity_id) === false) {
             wp_die(esc_html__('Verwijderen is niet gelukt. Kies een ander primair adres als je dit adres als primair gebruikt. Probeer het anders later opnieuw.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 503]);
         }
 
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'identity_deleted' => '1'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'identity_deleted' => '1'], admin_url('admin.php')));
     }
 
     public function handle_primary_identity(): void {
@@ -733,8 +729,7 @@ class AVPVH_Admin {
             }
         }
 
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'identity_primary' => '1'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'identity_primary' => '1'], admin_url('admin.php')));
     }
 
     public function handle_save_member_flags(): void {
@@ -761,8 +756,7 @@ class AVPVH_Admin {
             AVPVH_Roles::sync_status_group($member_id);
         }
 
-        wp_safe_redirect(add_query_arg(array_filter(['page' => 'avpvh-member-detail', 'id' => $member_id, 'flags_saved' => '1', 'bestuur_stripped' => $stripped ? '1' : null]), admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(array_filter(['page' => 'avpvh-member-detail', 'id' => $member_id, 'flags_saved' => '1', 'bestuur_stripped' => $stripped ? '1' : null]), admin_url('admin.php')));
     }
 
     public function handle_create_flag(): void {
@@ -776,8 +770,7 @@ class AVPVH_Admin {
         $sets_inactive = !empty($_POST['sets_inactive']);
         $ok = $label && AVPVH_DB::create_flag($label, $label, $affects_fees, $sets_inactive);
 
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-settings', $ok ? 'flag_created' : 'flag_error' => '1'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-settings', $ok ? 'flag_created' : 'flag_error' => '1'], admin_url('admin.php')));
     }
 
     public function handle_delete_flag(): void {
@@ -791,8 +784,7 @@ class AVPVH_Admin {
             AVPVH_DB::delete_flag($flag_id);
         }
 
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-settings', 'flag_deleted' => '1'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-settings', 'flag_deleted' => '1'], admin_url('admin.php')));
     }
 
     public function handle_update_address(): void {
@@ -815,8 +807,7 @@ class AVPVH_Admin {
         $incorrect_reason = sanitize_text_field(wp_unslash($_POST['incorrect_reason'] ?? ''));
         $saved = $id && $member_id && AVPVH_DB::update_address($id, $member_id, $valid_from, $valid_until, $is_incorrect, $incorrect_reason);
         $outcome = $saved ? ['address_updated' => '1'] : ['address_error' => 'open'];
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact'] + $outcome, admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact'] + $outcome, admin_url('admin.php')));
     }
 
     // This edits the OpenLDAP account's own 'email' attribute directly — the
@@ -882,8 +873,7 @@ class AVPVH_Admin {
         $all_groups     = AVPVH_Directory::list_groups();
         $current_groups = AVPVH_Directory::get_user_groups($member->lldap_user_id);
         if (is_wp_error($all_groups) || is_wp_error($current_groups)) {
-            wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact', 'groups_error' => '1'], admin_url('admin.php')));
-            exit;
+            avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact', 'groups_error' => '1'], admin_url('admin.php')));
         }
 
         // Only PvH groups are on the form, so only those may change: a
@@ -913,8 +903,7 @@ class AVPVH_Admin {
         AVPVH_Directory::forget_groups($member->lldap_user_id);
 
         $notice_key = $had_error ? 'groups_error' : 'groups_saved';
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact', $notice_key => '1'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact', $notice_key => '1'], admin_url('admin.php')));
     }
 
     /**
@@ -949,8 +938,7 @@ class AVPVH_Admin {
             is_wp_error($result) ? ['error' => $result->get_error_message(), 'key' => $key] : $result + ['address' => AVPVH_Address_Cleanup::format($fields)],
             10 * MINUTE_IN_SECONDS
         );
-        wp_safe_redirect(self::cleanup_return_url());
-        exit;
+        avpvh_safe_redirect_exit(self::cleanup_return_url());
     }
 
     /**
@@ -981,8 +969,7 @@ class AVPVH_Admin {
             $done['groups']++;
         }
         set_transient('avpvh_address_cleanup_result_' . get_current_user_id(), ['bulk' => true] + $done, 10 * MINUTE_IN_SECONDS);
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-merge-members', 'tab' => 'addresses'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-merge-members', 'tab' => 'addresses'], admin_url('admin.php')));
     }
 
     /**
@@ -1006,8 +993,7 @@ class AVPVH_Admin {
             $done['closed'] += $result['closed'];
         }
         set_transient('avpvh_address_cleanup_result_' . get_current_user_id(), ['open' => true] + $done, 10 * MINUTE_IN_SECONDS);
-        wp_safe_redirect(self::cleanup_return_url('avpvh-open-addresses'));
-        exit;
+        avpvh_safe_redirect_exit(self::cleanup_return_url('avpvh-open-addresses'));
     }
 
     /** "Samenvoegen tot één adres": open rows that differ only by a typo. */
@@ -1030,8 +1016,7 @@ class AVPVH_Admin {
             is_wp_error($result) ? ['error' => $result->get_error_message()] : ['bulk' => false, 'updated' => 1, 'removed' => $result['merged'] - 1, 'address' => AVPVH_Address_Cleanup::format($fields)],
             10 * MINUTE_IN_SECONDS
         );
-        wp_safe_redirect(self::cleanup_return_url('avpvh-open-addresses'));
-        exit;
+        avpvh_safe_redirect_exit(self::cleanup_return_url('avpvh-open-addresses'));
     }
 
     public function handle_merge_members(): void {
@@ -1077,8 +1062,7 @@ class AVPVH_Admin {
         $transient = 'avpvh_merge_result_' . get_current_user_id();
         if (is_wp_error($result)) {
             set_transient($transient, ['error' => $result->get_error_message()], 10 * MINUTE_IN_SECONDS);
-            wp_safe_redirect(add_query_arg(['page' => 'avpvh-merge-members', 'keep' => $keep_id, 'remove' => $remove_id], admin_url('admin.php')));
-            exit;
+            avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-merge-members', 'keep' => $keep_id, 'remove' => $remove_id], admin_url('admin.php')));
         }
 
         $keep = AVPVH_Member_Merge::get_raw_member($keep_id);
@@ -1088,8 +1072,7 @@ class AVPVH_Admin {
             'warnings'  => $result['warnings'],
             'notes'     => $result['notes'],
         ], 10 * MINUTE_IN_SECONDS);
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-merge-members'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-merge-members'], admin_url('admin.php')));
     }
 
     /** An address a member entered gives household rights once confirmed here. */
@@ -1110,8 +1093,7 @@ class AVPVH_Admin {
         if ($id && $member_id) {
             AVPVH_DB::confirm_address($id, $member_id);
         }
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact', 'address_confirmed' => '1'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact', 'address_confirmed' => '1'], admin_url('admin.php')));
     }
 
     /** The board's permission for an ex-member: AVPVH_Archive_Access. */
@@ -1130,8 +1112,7 @@ class AVPVH_Admin {
         $ok = $member && (!$on || $member->status === 'inactive')
             && $year_ok($from) && $year_ok($to) && (!$from || !$to || $from <= $to)
             && AVPVH_DB::set_archive_access($member_id, $on, $from, $to);
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'archive_access' => $ok ? 'saved' : 'error'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'archive_access' => $ok ? 'saved' : 'error'], admin_url('admin.php')));
     }
 
     /** An ended address is changed or removed only with "Ledenbeheer: oude adressen". */
@@ -1159,8 +1140,7 @@ class AVPVH_Admin {
         if ($id && $member_id) {
             AVPVH_DB::delete_address($id, $member_id);
         }
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact', 'address_deleted' => '1'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact', 'address_deleted' => '1'], admin_url('admin.php')));
     }
 
     public function handle_save_name_alias(): void {
@@ -1259,8 +1239,7 @@ class AVPVH_Admin {
                     'birth_date' => $birth_raw, 'status' => $status, 'flag_ids' => $flag_ids,
                     'matches'    => wp_list_pluck($matches, 'matched_via', 'id'),
                 ], 10 * MINUTE_IN_SECONDS);
-                wp_safe_redirect(add_query_arg(['page' => 'avpvh-add-member', 'add_member_duplicate' => '1'], admin_url('admin.php')));
-                exit;
+                avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-add-member', 'add_member_duplicate' => '1'], admin_url('admin.php')));
             }
         }
 
@@ -1273,8 +1252,7 @@ class AVPVH_Admin {
             exit;
         }
 
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'created' => '1'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'created' => '1'], admin_url('admin.php')));
     }
 
     /**
@@ -1522,8 +1500,7 @@ class AVPVH_Admin {
             wp_die(esc_html__('Activiteit niet gevonden.', 'avpvh-members'), 404);
         }
         $draft_id = AVPVH_Activity_Mailings::create_invitation_draft($activity);
-        wp_safe_redirect(AVPVH_Mailings_Admin::url(['view' => 'edit', 'id' => $draft_id]));
-        exit;
+        avpvh_safe_redirect_exit(AVPVH_Mailings_Admin::url(['view' => 'edit', 'id' => $draft_id]));
     }
 
     /** Ensures the activity's participants list exists, creates a draft to it, and opens Mailings. */
@@ -1538,8 +1515,7 @@ class AVPVH_Admin {
             wp_die(esc_html__('Activiteit niet gevonden.', 'avpvh-members'), 404);
         }
         $draft_id = AVPVH_Activity_Mailings::create_participants_draft($activity);
-        wp_safe_redirect(AVPVH_Mailings_Admin::url(['view' => 'edit', 'id' => $draft_id]));
-        exit;
+        avpvh_safe_redirect_exit(AVPVH_Mailings_Admin::url(['view' => 'edit', 'id' => $draft_id]));
     }
 
     /**
@@ -1671,8 +1647,7 @@ class AVPVH_Admin {
     }
 
     private function roles_redirect(string $key): never {
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-roles', $key => '1'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-roles', $key => '1'], admin_url('admin.php')));
     }
 
     public function handle_appoint_officer(): void {
@@ -1685,14 +1660,12 @@ class AVPVH_Admin {
         $to_member_id  = absint(wp_unslash($_POST['new_holder_id'] ?? 0));
         $candidate_ids = array_map(static fn($m) => (int) $m->id, AVPVH_Roles::get_officer_candidates());
         if (!in_array($role, AVPVH_Roles::OFFICER_ROLES, true) || !in_array($to_member_id, $candidate_ids, true)) {
-            wp_safe_redirect(add_query_arg(['page' => 'avpvh-roles', 'appoint_error' => '1'], admin_url('admin.php')));
-            exit;
+            avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-roles', 'appoint_error' => '1'], admin_url('admin.php')));
         }
         // Normally only bestuursleden become rolhouder; appointing anyone
         // else needs the explicit "geen bestuurslid (uitzondering)" box.
         if (empty($_POST['allow_non_bestuur']) && !in_array('bestuur', AVPVH_Roles::get_member_roles($to_member_id), true)) {
-            wp_safe_redirect(add_query_arg(['page' => 'avpvh-roles', 'appoint_needs_exception' => '1'], admin_url('admin.php')));
-            exit;
+            avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-roles', 'appoint_needs_exception' => '1'], admin_url('admin.php')));
         }
 
         $result = AVPVH_Roles::appoint_officer($role, $to_member_id);
@@ -1770,7 +1743,6 @@ class AVPVH_Admin {
         }
 
         AVPVH_Roles::revoke_delegation(absint(wp_unslash($_POST['delegation_id'] ?? 0)));
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-roles', 'revoke_ok' => '1'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-roles', 'revoke_ok' => '1'], admin_url('admin.php')));
     }
 }

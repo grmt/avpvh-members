@@ -1,6 +1,8 @@
 <?php
 defined('ABSPATH') || exit; // @codeCoverageIgnore
 
+require_once __DIR__ . '/redirect.php';
+
 /**
  * The Mailings admin page (AV-PvH Leden → Mailings): drafts, preview, test,
  * sending and the archive, plus the Verzendlijsten tab. Every handler checks
@@ -39,8 +41,7 @@ class AVPVH_Mailings_Admin {
 
     /** The old Nieuwsbrief page's address leads to Mailings. */
     public static function redirect_old_page(): void {
-        wp_safe_redirect(self::url());
-        exit;
+        avpvh_safe_redirect_exit(self::url());
     }
 
     public static function url(array $args = []): string {
@@ -92,8 +93,7 @@ class AVPVH_Mailings_Admin {
 
 
     public static function back(array $args): void {
-        wp_safe_redirect(self::url($args));
-        exit;
+        avpvh_safe_redirect_exit(self::url($args));
     }
 
     // ------------------------------------------------------------------
