@@ -145,6 +145,24 @@ expect_redirect($access, '/avpvh-login/?login_notice=members_only');
 check_account('a profile shortcode does not make a blog post public', $access->bypass_for_active_member(true, $post));
 $post->post_type = 'page';
 $page_slug = 'avpvh-login';
+foreach (['Microsoft', 'Google'] as $provider) {
+    $_GET = ['login_error' => strtolower($provider) . '_no_member'];
+    $member_status = 'active';
+    $access->handle_login_bridge();
+    $notice = $access->inject_login_form('login page');
+    check_account($provider . ' cannot silently fall back to an existing session',
+        str_contains($notice, 'aangemeld bij ' . $provider) && str_contains($notice, 'eerdere account')
+        && str_contains($notice, get_permalink($post)) && !str_contains($notice, 'avpvh-login-options'));
+    $logged_in = false;
+    $notice = $access->inject_login_form('login page');
+    check_account($provider . ' guest can retry with a registered address',
+        str_contains($notice, 'aangemeld bij ' . $provider) && str_contains($notice, 'niet gekoppeld')
+        && !str_contains($notice, 'eerdere account') && str_contains($notice, 'avpvh-login-options'));
+    $logged_in = true;
+}
+$_GET = ['login_error' => 'unknown_no_member'];
+expect_redirect($access, '/');
+$_GET = [];
 $_GET['login_notice'] = 'members_only';
 foreach (['visitor', 'inactive'] as $status) {
     $member_status = $status;

@@ -133,7 +133,7 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
                 in_array($item->result, ['second_factor_ok', 'wrong_2fa'], true) => __('Tweestapsverificatie', 'avpvh-members'),
                 default => __('Wachtwoord', 'avpvh-members'),
             }),
-            'result' => $this->format_result($item->result),
+            'result' => $this->format_result($item->result, $item->method ?? ''),
             'ip' => '<code>' . esc_html($item->ip) . '</code>',
             default => '',
         };
@@ -260,7 +260,7 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
             . esc_html($username) . '</a>';
     }
 
-    private function format_result(string $result): string {
+    private function format_result(string $result, string $method): string {
         $styles = [
             'success' => 'color:green',
             'password_ok' => self::VERIFIED_STYLE,
@@ -274,8 +274,16 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
             'identity_mismatch' => self::ERROR_EMPHASIS_STYLE,
             'hibp_warned' => 'color:#b8600a;font-weight:bold',
         ];
-        return '<span style="' . esc_attr($styles[$result] ?? '') . '">'
-            . esc_html(self::result_labels()[$result] ?? $result) . '</span>';
+        $label = self::result_labels()[$result] ?? $result;
+        if ($result === 'no_member' && in_array($method, ['google', 'microsoft'], true)) {
+            // The provider returned an address, but the website found no member.
+            return '<span style="' . self::VERIFIED_STYLE . '">'
+                /* translators: %s: Google or Microsoft. */
+                . esc_html(sprintf(__('✓ Aangemeld bij %s', 'avpvh-members'), self::method_labels()[$method]))
+                . '</span><br><span style="' . self::ERROR_STYLE . '">'
+                . esc_html__('✗ Geen website-login. Doorgegeven e-mailadres niet gekoppeld.', 'avpvh-members') . '</span>';
+        }
+        return '<span style="' . esc_attr($styles[$result] ?? '') . '">' . esc_html($label) . '</span>';
     }
 
     private function sanitize_date($value): string {

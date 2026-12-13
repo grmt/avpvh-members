@@ -187,7 +187,9 @@ class AVPVH_OAuth {
         if (!$member) {
             $this->record_ip_failure();
             AVPVH_DB::log_attempt($email, $provider, 'no_member');
-            wp_safe_redirect(home_url('/avpvh-login/?login_error=no_member'));
+            // Only this path has an authenticated provider response. Keep
+            // the returned address out of URLs and the browser history.
+            wp_safe_redirect(home_url('/avpvh-login/?login_error=' . $provider . '_no_member'));
             exit;
         }
 

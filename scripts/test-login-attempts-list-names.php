@@ -113,6 +113,14 @@ foreach (['password_ok' => 'Wachtwoord geaccepteerd', 'second_factor_ok' => '2FA
         && str_contains($html, 'color:#2271b1') && !str_contains($html, 'Website-login gelukt'));
 }
 check('completed website login is explicitly labelled', str_contains($cell(4, 'result'), 'Website-login gelukt'));
+foreach (['Microsoft', 'Google'] as $provider) {
+    $html = $table->column_default((object) ['method' => strtolower($provider), 'result' => 'no_member'], 'result');
+    check($provider . ' accepted the sign-in but the website could not link the address',
+        str_contains($html, 'Aangemeld bij ' . $provider) && str_contains($html, 'Geen website-login')
+        && str_contains($html, 'e-mailadres niet gekoppeld') && !str_contains($html, 'Website-login gelukt'));
+}
+check('proxy failure does not imply OAuth success', !str_contains(
+    $table->column_default((object) ['method' => 'proxy', 'result' => 'no_member'], 'result'), 'Aangemeld bij'));
 check('each login name and member looked up once', array_count_values(AVPVH_DB::$lookups) === ['uid:fixture.member' => 1, 'id:20' => 1, 'uid:test' => 1, 'id:30' => 1]);
 check('failed result shown in red', str_contains($cell(2, 'result'), 'color:#c00'));
 check('known email links to the member without an unlinked warning', str_contains($cell(0, 'email'), 'id=10')
