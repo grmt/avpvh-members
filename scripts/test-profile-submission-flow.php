@@ -88,7 +88,7 @@ class AVPVH_DB {
         $GLOBALS['deleted'][] = compact('member', 'identity');
         return true;
     }
-    public static function set_primary_identity(int $member, int $identity): void { $GLOBALS['primary'][] = compact('member', 'identity'); }
+    public static function set_primary_identity(int $member, int $identity): bool { $GLOBALS['primary'][] = compact('member', 'identity'); return true; }
     public static function get_activity(int $id): ?object { return $id === 70 ? (object) ['start_date' => '2026-07-10', 'end_date' => '2026-07-12'] : null; }
     public static function get_relationship_labels(): array { return [(object) ['id' => 1]]; }
     public static function get_relationship(int $id): ?object { return $id === 8 ? (object) ['member_id' => 20, 'related_member_id' => 10] : null; }

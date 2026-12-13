@@ -34,7 +34,7 @@ class Alias_Test_DB {
     public function __construct() {
         $this->db = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $this->db->exec("CREATE TABLE wp_avm_members (id INTEGER PRIMARY KEY, lldap_user_id TEXT, wp_user_id INTEGER, status TEXT DEFAULT 'active')");
-        $this->db->exec('CREATE TABLE wp_avm_member_identities (id INTEGER PRIMARY KEY, member_id INTEGER, provider TEXT, email TEXT UNIQUE, is_primary INTEGER, verified_at TEXT, google_subject TEXT UNIQUE, microsoft_subject TEXT UNIQUE)');
+        $this->db->exec('CREATE TABLE wp_avm_member_identities (id INTEGER PRIMARY KEY, member_id INTEGER, provider TEXT, alias_of INTEGER, email TEXT UNIQUE, is_primary INTEGER, verified_at TEXT, google_subject TEXT UNIQUE, microsoft_subject TEXT UNIQUE)');
         $this->db->exec('CREATE TABLE wp_avm_directory_users (user_id TEXT PRIMARY KEY, email TEXT, lowercase_email TEXT, display_name TEXT, synced_at TEXT)');
         $this->db->exec("INSERT INTO wp_avm_members (id, lldap_user_id) VALUES (1, 'fixture.member'), (2, 'other.member'), (3, '')");
     }
@@ -90,7 +90,7 @@ class Alias_Test_Backend implements AVPVH_Directory_Backend {
     public bool $fail = false;
     public function get_user(string $uid): ?array { return $this->users[$uid] ?? null; }
     public function update_user(string $uid, array $fields): true|WP_Error {
-        if (isset($fields['login_aliases']) && $GLOBALS['wpdb']->held !== 1) { throw new RuntimeException('Alias write outside member lock'); }
+        if (isset($fields['login_aliases']) && $GLOBALS['wpdb']->held < 1) { throw new RuntimeException('Alias write outside member lock'); }
         if ($this->fail) { return new WP_Error('directory', 'Fixture directory unavailable'); }
         $this->writes[] = $fields;
         $this->users[$uid] = array_replace($this->users[$uid], $fields);
@@ -151,6 +151,32 @@ $wpdb->db->exec('DELETE FROM wp_avm_member_identities WHERE member_id=2');
 AVPVH_Directory_Cache::upsert(['uid' => 'other.member', 'mail' => 'primary@example.test', 'display_name' => 'Test']);
 check('ambiguous directory address cannot select a member', !AVPVH_OAuth_Links::target('primary@example.test'));
 AVPVH_Directory_Cache::upsert($backend->users['other.member']);
+$parent = (int) $row->id;
+check('a directory address cannot be claimed even without an identity row',
+    !AVPVH_Login_Aliases::add_confirmed_alias(1, $parent, 'other@example.test')
+    && !AVPVH_DB::ensure_identity(1, 'email', 'other@example.test'));
+check('parent must be a verified address of this member', !AVPVH_Login_Aliases::add_confirmed_alias(2, $parent, 'alias@example.test'));
+AVPVH_DB::ensure_identity(1, 'email', 'pending@example.test');
+$pending = AVPVH_DB::get_identity_by_email('pending@example.test');
+check('unconfirmed parent cannot accept aliases', !AVPVH_Login_Aliases::add_confirmed_alias(1, $pending->id, 'alias@example.test'));
+check('alias can be added with three slots filled', AVPVH_Login_Aliases::add_confirmed_alias(1, $parent, 'Alias@example.test')
+    && AVPVH_DB::get_member_identity_count(1) === 3 && !AVPVH_DB::ensure_identity(1, 'email', 'fourth@example.test'));
+$alias = AVPVH_OAuth_Links::target('ALIAS@example.test');
+$linked = hash('sha256', 'fixture-alias');
+check('confirmed alias resolves and supports a provider link', $alias && $alias->alias_of === $parent
+    && AVPVH_OAuth_Links::bind('google', $linked, 1, $alias->id, $alias->email, false)
+    && AVPVH_OAuth_Links::find('google', $linked)->member_id === 1);
+check('alias cannot be reused, promoted or nested',
+    !AVPVH_DB::ensure_identity(2, 'email', 'ALIAS@example.test')
+    && !AVPVH_DB::ensure_identity(1, 'email', $alias->email, true)
+    && !AVPVH_DB::set_primary_identity(1, $alias->id)
+    && !AVPVH_Login_Aliases::add_confirmed_alias(1, $alias->id, 'nested@example.test')
+    && is_wp_error(AVPVH_Directory::update_user('other.member', ['mail' => $alias->email]))
+    && is_wp_error(AVPVH_Directory::create_user('third.member', $alias->email, 'Fixture')));
+check('parent protected until alias is removed', !AVPVH_DB::can_delete_identity(AVPVH_DB::get_member_identities(1), $parent)
+    && AVPVH_DB::delete_identity_by_id(1, $alias->id) && !AVPVH_OAuth_Links::find('google', $linked)
+    && AVPVH_DB::can_delete_identity(AVPVH_DB::get_member_identities(1), $parent));
+AVPVH_DB::delete_identity_by_id(1, $pending->id);
 if (!AVPVH_Login_Aliases::enabled()) {
     check('disabled scheduled sync skips all directory work', AVPVH_Login_Aliases::sync_all() === ['synced' => 0, 'failed' => 0]);
     check('disabled feature makes no LDAP writes or locks', $backend->writes === [] && $wpdb->held === 0);

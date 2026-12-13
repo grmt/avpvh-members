@@ -8,7 +8,7 @@ class AVPVH_Login_Attempt_Import_Exception extends \RuntimeException {}
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.48';
+    const SCHEMA_VERSION = '2.49';
 
     /** Activity types shown on the website agenda/archive by default when created. */
     const SITE_ACTIVITY_TYPES = ['Kamp', 'Weekend', 'Uitje', 'Wandeling', 'Feest', 'Congres', 'Anders'];
@@ -178,6 +178,7 @@ class AVPVH_DB {
             member_id INT UNSIGNED NOT NULL,
             provider ENUM('email','google','microsoft') NOT NULL DEFAULT 'email',
             email VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+            alias_of INT UNSIGNED DEFAULT NULL,
             google_subject CHAR(64) DEFAULT NULL,
             microsoft_subject CHAR(64) DEFAULT NULL,
             is_primary TINYINT UNSIGNED NOT NULL DEFAULT 0,
@@ -186,6 +187,7 @@ class AVPVH_DB {
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
             UNIQUE KEY email (email(191)),
+            KEY alias_of (alias_of),
             UNIQUE KEY google_subject (google_subject),
             UNIQUE KEY microsoft_subject (microsoft_subject),
             KEY member_id (member_id)
@@ -806,6 +808,7 @@ class AVPVH_DB {
             '2.47' => $install,
             // Existing addresses remain unbound until their owners opt in.
             '2.48' => $install,
+            '2.49' => $install,
         ];
     }
 
@@ -1290,7 +1293,12 @@ class AVPVH_DB {
     public static function get_member_identities(int $member_id): array {
         global $wpdb;
         return $wpdb->get_results($wpdb->prepare(
-            "SELECT * FROM {$wpdb->prefix}avm_member_identities WHERE member_id = %d ORDER BY is_primary DESC, provider ASC, email ASC",
+            "SELECT i.*, p.email AS parent_email
+             FROM {$wpdb->prefix}avm_member_identities i
+             LEFT JOIN {$wpdb->prefix}avm_member_identities p ON i.alias_of = p.id AND i.member_id = p.member_id
+             WHERE i.member_id = %d
+             ORDER BY COALESCE(p.is_primary, i.is_primary) DESC, COALESCE(p.provider, i.provider),
+                      COALESCE(p.email, i.email), i.alias_of, i.email",
             $member_id
         )) ?: [];
     }
@@ -1298,7 +1306,7 @@ class AVPVH_DB {
     public static function get_member_identity_count(int $member_id): int {
         global $wpdb;
         return (int) $wpdb->get_var($wpdb->prepare(
-            "SELECT COUNT(*) FROM {$wpdb->prefix}avm_member_identities WHERE member_id = %d",
+            "SELECT COUNT(*) FROM {$wpdb->prefix}avm_member_identities WHERE member_id = %d AND alias_of IS NULL",
             $member_id
         ));
     }
@@ -1314,13 +1322,10 @@ class AVPVH_DB {
         // If another member already holds it, leave everything as it is —
         // inserting would fail, and clearing this member's primary flag
         // first (as this used to) left them with no primary at all.
-        $owner = $wpdb->get_var($wpdb->prepare(
-            "SELECT member_id FROM {$wpdb->prefix}avm_member_identities WHERE email = %s LIMIT 1",
-            $email
-        ));
-        if ($owner !== null && (int) $owner !== $member_id) {
+        $owner = self::get_identity_by_email($email);
+        if ($owner && ((int) $owner->member_id !== $member_id || !empty($owner->alias_of))) {
             // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- operational log of a failed directory action, for the server log; not debug output
-            error_log("AVPVH_DB: primary e-mail of member {$member_id} is already an identity of member {$owner}; left unchanged");
+            error_log("AVPVH_DB: primary e-mail of member {$member_id} is reserved; left unchanged");
             return;
         }
 
@@ -1329,10 +1334,14 @@ class AVPVH_DB {
         // address should follow the OpenLDAP one; only insert when neither exists.
         $existing = $wpdb->get_row($wpdb->prepare(
             "SELECT id FROM {$wpdb->prefix}avm_member_identities
-             WHERE member_id = %d AND (email = %s OR (provider = 'email' AND is_primary = 1))
+             WHERE member_id = %d AND alias_of IS NULL AND (email = %s OR (provider = 'email' AND is_primary = 1))
              ORDER BY (email = %s) DESC LIMIT 1",
             $member_id, $email, $email
         ));
+
+        if (!$existing && self::get_member_identity_count($member_id) >= 3) {
+            return;
+        }
 
         $wpdb->query($wpdb->prepare(
             "UPDATE {$wpdb->prefix}avm_member_identities SET is_primary = 0 WHERE member_id = %d",
@@ -1382,7 +1391,7 @@ class AVPVH_DB {
 
     /**
      * Adds (or re-verifies) an identity for a member. Members may have up to
-     * 3 identities in total regardless of provider — e.g. two Google-verified
+     * 3 non-alias addresses regardless of provider — e.g. two Google-verified
      * addresses is fine — so the limit is a total count, not one per
      * provider. An address that's already on file for this exact member just
      * gets its provider/primary flag updated (e.g. a plain "email" entry
@@ -1395,18 +1404,32 @@ class AVPVH_DB {
      * which is why it defaults to false and that call site doesn't pass it.
      */
     public static function ensure_identity(int $member_id, string $provider, string $email, bool $primary = false, bool $verified = false): bool {
-        global $wpdb;
         $provider = sanitize_key($provider);
         $email    = self::normalize_identity_email($email);
         if (!in_array($provider, ['email', 'google', 'microsoft'], true) || !$email) {
             return false;
         }
 
+        if (class_exists('AVPVH_Login_Aliases')) {
+            return AVPVH_Login_Aliases::with_address_lock($email, static function () use ($member_id, $provider, $email, $primary, $verified) {
+                $member = self::get_member($member_id);
+                if (!AVPVH_Login_Aliases::directory_available($email, (string) ($member->lldap_user_id ?? ''))
+                    || !self::save_identity($member_id, $provider, $email, $primary, $verified)) {
+                    return new \WP_Error('avpvh_identity_save', 'Dit adres kon niet worden gekoppeld.');
+                }
+                return true;
+            }) === true;
+        }
+        return self::save_identity($member_id, $provider, $email, $primary, $verified);
+    }
+
+    private static function save_identity(int $member_id, string $provider, string $email, bool $primary, bool $verified): bool {
+        global $wpdb;
         $existing = $wpdb->get_row($wpdb->prepare(
-            "SELECT id, member_id, verified_at FROM {$wpdb->prefix}avm_member_identities WHERE email = %s",
+            "SELECT id, member_id, verified_at, alias_of, is_primary FROM {$wpdb->prefix}avm_member_identities WHERE email = %s",
             $email
         ));
-        if ($existing && (int) $existing->member_id !== $member_id) {
+        if ($existing && ((int) $existing->member_id !== $member_id || !empty($existing->alias_of))) {
             return false;
         }
 
@@ -1422,7 +1445,7 @@ class AVPVH_DB {
         }
 
         if ($existing) {
-            $data   = ['provider' => $provider, 'is_primary' => $primary ? 1 : 0];
+            $data   = ['provider' => $provider, 'is_primary' => (int) ($primary || !empty($existing->is_primary))];
             $format = ['%s', '%d'];
             // Upgrade unverified → verified when proof shows up later; never downgrade.
             if ($verified && !$existing->verified_at) {
@@ -1460,15 +1483,20 @@ class AVPVH_DB {
      * deletes a member down to zero working logins.
      */
     public static function can_delete_identity(array $identities, int $identity_id): bool {
-        $verified = array_filter($identities, fn($i) => !empty($i->verified_at));
+        foreach ($identities as $row) {
+            if ((int) ($row->alias_of ?? 0) === $identity_id) {
+                return false; // Remove children explicitly before their parent.
+            }
+        }
+        $verified = array_filter($identities, fn($i) => empty($i->alias_of) && !empty($i->verified_at));
         $target = current(array_filter($identities, fn($i) => (int) $i->id === $identity_id));
-        return $target !== false && (empty($target->verified_at) || count($verified) > 1);
+        return $target !== false && (!empty($target->alias_of) || empty($target->verified_at) || count($verified) > 1);
     }
 
     public static function delete_identity_by_id(int $member_id, int $identity_id): bool {
         global $wpdb;
 
-        if (class_exists('AVPVH_Login_Aliases') && AVPVH_Login_Aliases::enabled()) {
+        if (class_exists('AVPVH_Login_Aliases')) {
             return AVPVH_Login_Aliases::delete_identity($member_id, $identity_id);
         }
         return false !== $wpdb->delete(
@@ -1480,6 +1508,12 @@ class AVPVH_DB {
 
     public static function set_primary_identity(int $member_id, int $identity_id): bool {
         global $wpdb;
+        if (!$wpdb->get_var($wpdb->prepare(
+            "SELECT id FROM {$wpdb->prefix}avm_member_identities WHERE member_id = %d AND id = %d AND alias_of IS NULL",
+            $member_id, $identity_id
+        ))) {
+            return false;
+        }
 
         $updated = $wpdb->update(
             "{$wpdb->prefix}avm_member_identities",

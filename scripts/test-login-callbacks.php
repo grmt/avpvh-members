@@ -55,7 +55,18 @@ function delete_transient(string $key): bool { $found = isset($GLOBALS['transien
 function wp_json_encode(mixed $value): string { return json_encode($value); }
 function wp_get_session_token(): string { return 'prior-browser-token'; }
 function wp_hash(string $value): string { return hash('sha256', $value); }
-function wp_mail(string $address, string $title, string $body): bool { $GLOBALS['mail'] = [$address, $body]; return true; }
+function wp_mail(string $address, string $title, string $body): bool { $GLOBALS['mail'] = [$address, $body]; return $GLOBALS['mail_ok'] ?? true; }
+function wp_schedule_single_event(int $when, string $hook, array $args): bool {
+    $GLOBALS['jobs'][] = [$hook, $args];
+    return true;
+}
+function deliver_code(): string {
+    [$hook, $args] = array_shift($GLOBALS['jobs']);
+    check('queue contains only a single opaque identifier', $hook === AVPVH_OAuth_Verification::DELIVERY_HOOK
+        && count($args) === 1 && preg_match('/^[a-f0-9]{64}$/', $args[0]));
+    AVPVH_OAuth_Verification::deliver($args[0]);
+    return $args[0];
+}
 function esc_html__(string $text, string $domain): string { return esc_html($text); }
 function esc_html_e(string $text, string $domain): void { echo esc_html($text); }
 function esc_url(string $text): string { return esc_html($text); }
@@ -104,7 +115,7 @@ class AVPVH_Member_Profile_Form {
 class AVPVH_DB {
     public static function get_member(int $id): object { return (object) ['id' => $id, 'email' => 'contact@example.invalid']; }
     public static function get_member_by_wp_user(int $id): object { return self::get_member($id); }
-    public static function get_identity_by_email(string $email): ?object { return $GLOBALS['row']->email === $email ? $GLOBALS['row'] : null; }
+    public static function get_identity_by_email(string $email): ?object { $GLOBALS['lookups'][] = $email; return $GLOBALS['row']->email === $email ? $GLOBALS['row'] : null; }
     public static function identity_table(): string { return 'wp_avm_directory_users'; }
     public static function get_or_create_wp_user(string $email, object $member): WP_User { $GLOBALS['provision'] = $email; return $GLOBALS['user']; }
     public static function log_attempt(string ...$args): void { $GLOBALS['attempts'][] = $args; }
@@ -256,8 +267,14 @@ $_COOKIE = [];
 check('wrong browser cannot request a code', str_contains(submit_step($pick, ['email' => $row->email])->url, 'oauth_link_failed') && empty($mail));
 $_COOKIE = $real_cookie;
 check('wrong CSRF token cannot request a code', str_contains(submit_step($pick, ['flow' => 'other', 'email' => $row->email])->url, 'oauth_link_failed') && empty($mail));
-submit_step($pick, ['email' => $row->email]);
+$lookups = [];
+$known = submit_step($pick, ['email' => $row->email]);
+check('registered address has no lookup or mail on the request path', !$lookups && empty($mail) && count($jobs) === 1);
+$sent_job = deliver_code();
+AVPVH_OAuth_Verification::deliver($sent_job);
+check('job is single use', $lookups === [$row->email]);
 $confirm = browser_step();
+$known_form = str_replace($confirm['csrf'], 'csrf', AVPVH_OAuth_Verification::form());
 check('send only to the independently selected registration', $mail[0] === $row->email && str_contains(AVPVH_OAuth_Verification::form(), 'one-time-code'));
 preg_match('/[0-9]{8}/', $mail[1], $match);
 check('no clear code stored', $match && !str_contains(json_encode($confirm), $match[0]));
@@ -265,6 +282,7 @@ check('wrong code grants no session or link', str_contains(submit_step($confirm,
 check('wrong code consumes the challenge', str_contains(submit_step($confirm, ['code' => $match[0]])->url, 'oauth_link_failed') && !$events);
 callback_case('main', provider: 'microsoft');
 submit_step(browser_step(), ['email' => $row->email]);
+deliver_code();
 $confirm = browser_step();
 preg_match('/[0-9]{8}/', $mail[1], $match);
 $exit = submit_step($confirm, ['code' => $match[0]]);
@@ -277,17 +295,38 @@ $claims['sub'] = 'msa-1';
 callback_case('main', provider: 'microsoft');
 check('subject remains case sensitive', !$events && get_current_user_id() === 0);
 $mail = [];
-submit_step(browser_step(), ['email' => 'unknown@example.invalid']);
-check('unknown address shows same code form but sends no mail', !isset(browser_step()['member_id']) && !$mail && str_contains(AVPVH_OAuth_Verification::form(), 'one-time-code'));
-
-callback_case('main', provider: 'microsoft');
-$pick = browser_step();
-$transients['avpvh_oauth_limit_' . hash('sha256', 'address:' . $row->email)] = 5;
-check('mailbox rate limit stops further codes', str_contains(submit_step($pick, ['email' => $row->email])->url, 'oauth_link_failed') && !$mail);
+foreach (['unknown', 'rate_limited', 'mail_failure'] as $case) {
+    callback_case('main', provider: 'microsoft');
+    $pick = browser_step();
+    $lookups = $mail = [];
+    $mail_ok = $case !== 'mail_failure';
+    if ($case === 'rate_limited') {
+        $transients['avpvh_oauth_limit_' . hash('sha256', 'address:' . $row->email)] = 5;
+    }
+    $exit = submit_step($pick, ['email' => $case === 'unknown' ? 'unknown@example.invalid' : $row->email]);
+    check($case . ': same redirect without lookup or mail', $exit->url === $known->url && !$mail && !$lookups);
+    deliver_code();
+    $confirm = browser_step();
+    check($case . ': identical browser state and visible form',
+        !isset($confirm['member_id']) && str_replace($confirm['csrf'], 'csrf', AVPVH_OAuth_Verification::form()) === $known_form);
+    $code = '00000000';
+    if ($case === 'mail_failure') {
+        preg_match('/[0-9]{8}/', $mail[1], $match);
+        $code = $match[0];
+        check('mail failure leaves no usable proof', !array_filter(array_keys($transients), fn($k) => str_starts_with($k, 'avpvh_oauth_state_proof_')));
+    } else {
+        check($case . ': no delivery', !$mail);
+    }
+    $lookups = [];
+    check($case . ': failed proof has no member lookup', str_contains(submit_step($confirm, ['code' => $code])->url, 'oauth_link_failed') && !$events && !$lookups);
+}
+$mail_ok = true;
 callback_case('main', provider: 'microsoft');
 submit_step(browser_step(), ['email' => $row->email]);
 $confirm = browser_step();
-$transients = [];
+$transients = $lookups = $mail = [];
+deliver_code();
+check('expired job skips lookup and delivery', !$mail && !$lookups);
 check('expired verification cannot issue a session', str_contains(submit_step($confirm, ['code' => '12345678'])->url, 'oauth_link_failed') && !$events);
 $claims = ['sub' => 'second-google', 'email' => null];
 $browser_id = 42;

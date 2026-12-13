@@ -388,7 +388,9 @@ class AVPVH_Member_Profile_Form {
                 wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_error' => 'unverified'], self::back_url()));
                 exit;
             }
-            AVPVH_DB::set_primary_identity($member_id, $identity_id);
+            if (!empty($target->alias_of) || !AVPVH_DB::set_primary_identity($member_id, $identity_id)) {
+                wp_die(esc_html__('Dit adres kan niet als primair adres worden ingesteld.', 'avpvh-members'), '', ['response' => 400]);
+            }
             $result = AVPVH_Directory::update_user($member->lldap_user_id, ['mail' => $target->email]);
             if (is_wp_error($result)) {
                 error_log("AVPVH_Member_Profile_Form: failed to sync primary identity to OpenLDAP for member {$member_id}: " . $result->get_error_message()); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- operational failure log
@@ -600,7 +602,9 @@ class AVPVH_Member_Profile_Form {
                 esc_html($actor_user->display_name ?: $actor_user->user_login)
             );
             foreach (AVPVH_DB::get_member_identities((int) $member->id) as $identity) {
-                wp_mail($identity->email, $subject, $body_member);
+                if (empty($identity->alias_of)) {
+                    wp_mail($identity->email, $subject, $body_member);
+                }
             }
         }
 

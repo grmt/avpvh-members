@@ -97,7 +97,7 @@ $status_labels = AVPVH_Roles::STATUS_LABELS;
                             <td><?php echo esc_html($status_labels[$member->status] ?? $member->status); ?></td>
                             <td><?php echo esc_html(implode(', ', array_column($identities, 'email')) ?: '—'); ?></td>
                             <td>
-                                <?php if (count($identities) >= 3) : ?>
+                                <?php if (count(array_filter($identities, static fn($i) => empty($i->alias_of))) >= 3) : ?>
                                     <span class="description"><?php esc_html_e('Al 3 e-mailadressen', 'avpvh-members'); ?></span>
                                 <?php else : ?>
                                     <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">

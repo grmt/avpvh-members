@@ -106,7 +106,7 @@ $status_labels = [
                             foreach ($identities as $identity) :
                                 $is_placeholder = str_ends_with(strtolower($identity->email), '@avpvh.local'); ?>
                                 <div<?php echo $is_placeholder ? ' style="color:#d63638"' : ''; ?>>
-                                    <?php echo esc_html($identity->email); ?>
+                                    <?php echo esc_html(AVPVH_Member_Profile_Sections::identity_label($identity)); ?>
                                     <?php if (empty($identity->verified_at)) : ?>
                                         <span style="color:#b32d2e;font-size:.85em;font-weight:600" title="<?php esc_attr_e('Toegevoegd door een beheerder, niet zelf geverifieerd', 'avpvh-members'); ?>">(<?php esc_html_e('niet geverifieerd', 'avpvh-members'); ?>)</span>
                                     <?php endif; ?>

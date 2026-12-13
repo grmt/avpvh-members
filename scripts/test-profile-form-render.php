@@ -100,6 +100,9 @@ class AVPVH_DB {
         for ($i = 1; $i <= $n; $i++) {
             $out[] = (object) ['id' => $id * 10 + $i, 'email' => "lid$id-$i@example.test", 'provider' => $i === 1 ? 'google' : 'email', 'google_subject' => $i === 3 ? 'opaque-fixture' : null, 'verified_at' => $i === 2 ? null : '2026-01-01', 'is_primary' => $i === 1 ? 1 : 0];
         }
+        if ($id === 1) {
+            $out[] = (object) ['id' => 14, 'email' => 'alias@example.test', 'alias_of' => 11, 'parent_email' => $out[0]->email, 'verified_at' => '2026-01-01', 'is_primary' => 0];
+        }
         return $out;
     }
     public static function can_delete_identity($ids, $id) { return count($ids) > 1 && $id % 10 !== 1; }
@@ -186,6 +189,8 @@ $h = render(['user' => 900, 'admin' => true], ['member_id' => '77']);
 check('admin, unknown member: not found', $has($h, 'Ledenprofiel niet gevonden.'));
 
 $h = render([]);
+check('alias under verified address leaves a third slot', $has($h, 'alias van lid1-1@example.test', 'name="alias_of" value="11"', 'avpvh-new-identity-email')
+    && $lacks($h, 'name="alias_of" value="14"', 'name="alias_of" value="12"'));
 check('own profile: link a verified address only, even when its historical provider was Google',
     $has($h, 'Google koppelen', '/oauth/google/1/11') && $lacks($h, '/oauth/google/1/12'));
 check('own profile: summary card with badges, groups, roles, household', $has($h, 'avpvh-summary-card', 'Penningmeester', 'Actief lid', 'pvh-boek', 'Rollen:', 'Huisgenoten:', 'Familie (elders wonend):', 'Ook verbonden'));
@@ -227,6 +232,7 @@ check('admin edit: birth year when no date', $has($h, 'value="1980"', 'alfa@exam
 check('admin edit: birthplace field', $has($h, 'name="birth_place"', 'value="Fictiefdorp"') && $lacks($h, 'Geboortedatum en -plaats'));
 
 $h = render(['user' => 105]);
+check('alias actions at address limit', $has($h, 'name="alias_of" value="51"', 'name="alias_of" value="53"'));
 check('provider actions at address limit, without revealing the subject',
     $has($h, 'Google loskoppelen', 'Google koppelen', 'avpvh_unlink_oauth_google_53') && $lacks($h, 'opaque-fixture'));
 check('visitor: membership request, Bezoeker badge, three identities so no add', $has($h, 'Lidmaatschap aanvragen', 'Bezoeker', 'Gebruiker') && $lacks($h, 'Voeg een e-mailadres toe en verifieer het'));

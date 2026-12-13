@@ -32,7 +32,7 @@ class AVPVH_Member_Profile_Sections {
 
     /**
      * Self-service e-mail/identity management: shows the member's login
-     * identities (up to 3 in total, any mix of providers — e.g. two
+     * identities (up to 3 plus confirmed aliases, any mix of providers — e.g. two
      * Google accounts are fine), lets them link a provider to a verified
      * address or add a new address (via a one-time
      * confirmation link — see class-email-identity.php), and remove one
@@ -57,9 +57,14 @@ class AVPVH_Member_Profile_Sections {
         <fieldset class="avpvh-identities">
             <legend><?php esc_html_e('Inlog-e-mailadressen', 'avpvh-members'); ?></legend>
             <p>
-                <?php esc_html_e('Je kunt maximaal drie inlogadressen bevestigen. Koppel Google of Microsoft aan een bevestigd adres. Alle aliassen van hetzelfde account werken dan met die ene koppeling.', 'avpvh-members'); ?>
+                <?php esc_html_e('Je kunt maximaal drie inlogadressen toevoegen. Bij elk bevestigd adres kun je extra aliassen bevestigen. Een alias verandert je contactadres niet. Je kunt Google of Microsoft koppelen aan elk bevestigd adres of elke bevestigde alias.', 'avpvh-members'); ?>
             </p>
 
+            <?php if (class_exists('AVPVH_Login_Aliases') && AVPVH_Login_Aliases::enabled()) : ?>
+                <p><?php esc_html_e('Na synchronisatie kun je met een bevestigde alias ook met je wachtwoord inloggen.', 'avpvh-members'); ?></p>
+            <?php else : ?>
+                <p><?php esc_html_e('Gebruik voor inloggen met een wachtwoord je gebruikersnaam of je primaire adres.', 'avpvh-members'); ?></p>
+            <?php endif; ?>
             <?php self::render_identity_notice($member); ?>
 
             <table class="avpvh-identities-table">
@@ -75,14 +80,26 @@ class AVPVH_Member_Profile_Sections {
             </table>
 
             <?php
-            if (count($identities) < 3 && $is_household_edit) {
+            if (self::has_address_slot($identities) && $is_household_edit) {
                 self::render_identity_request_form($member);
-            } elseif (count($identities) < 3) {
+            } elseif (self::has_address_slot($identities)) {
                 self::render_identity_add_options($member);
             }
             ?>
         </fieldset>
         <?php
+    }
+
+    private static function has_address_slot(array $identities): bool {
+        return count(array_filter($identities, static fn($i) => empty($i->alias_of))) < 3;
+    }
+
+    public static function identity_label(object $identity): string {
+        if (empty($identity->alias_of)) {
+            return $identity->email;
+        }
+        /* translators: 1: login alias, 2: corresponding login address */
+        return sprintf(__('%1$s (alias van %2$s)', 'avpvh-members'), $identity->email, $identity->parent_email ?? '');
     }
 
     public static function login_methods(object $identity): string {
@@ -115,13 +132,38 @@ class AVPVH_Member_Profile_Sections {
         }
     }
 
+    private static function render_alias_form(object $member, object $identity): void {
+        ?>
+        <details>
+            <summary><?php esc_html_e('Alias toevoegen', 'avpvh-members'); ?></summary>
+            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+                <?php wp_nonce_field('avpvh_start_email_identity'); ?>
+                <input type="hidden" name="action" value="avpvh_start_email_identity">
+                <input type="hidden" name="member_id" value="<?php echo esc_attr($member->id); ?>">
+                <input type="hidden" name="alias_of" value="<?php echo esc_attr($identity->id); ?>">
+                <label><?php esc_html_e('E-mailadres van de alias', 'avpvh-members'); ?>
+                    <input type="email" name="email" required>
+                </label>
+                <button type="submit" class="button"><?php esc_html_e('Stuur bevestigingslink', 'avpvh-members'); ?></button>
+            </form>
+        </details>
+        <?php
+    }
+
     private static function render_identity_row(object $member, object $identity, array $identities, bool $is_current_login, bool $self): void {
         ?>
                     <tr>
-                        <td><?php echo esc_html($identity->email); ?></td>
+                        <td><?php echo esc_html(self::identity_label($identity)); ?></td>
                         <td>
                             <?php echo esc_html(self::login_methods($identity)); ?>
-                            <?php if ($self && !empty($identity->verified_at)) { self::render_provider_actions($member, $identity); } ?>
+                            <?php
+                            if ($self && !empty($identity->verified_at)) {
+                                self::render_provider_actions($member, $identity);
+                                if (empty($identity->alias_of) && !str_ends_with(strtolower($identity->email), '@avpvh.local')) {
+                                    self::render_alias_form($member, $identity);
+                                }
+                            }
+                            ?>
                         </td>
                         <td>
                             <?php if (empty($identity->verified_at)) : ?>
@@ -130,7 +172,7 @@ class AVPVH_Member_Profile_Sections {
                         </td>
                         <td><?php echo $identity->is_primary ? esc_html__('Primair', 'avpvh-members') : ''; ?></td>
                         <td>
-                            <?php if (!$identity->is_primary) : ?>
+                            <?php if (!$identity->is_primary && empty($identity->alias_of)) : ?>
                             <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block"
                                 title="<?php esc_attr_e('Wordt ook het contactadres van je account, los van waarmee je inlogt.', 'avpvh-members'); ?>">
                                 <?php wp_nonce_field('avpvh_make_primary_identity'); ?>
@@ -154,7 +196,7 @@ class AVPVH_Member_Profile_Sections {
                                 <button type="submit" class="button"><?php esc_html_e('Verwijderen', 'avpvh-members'); ?></button>
                             </form>
                             <?php else : ?>
-                            <span title="<?php esc_attr_e('Je hebt maar één geverifieerd adres — voeg eerst een tweede toe om te kunnen verwijderen', 'avpvh-members'); ?>">—</span>
+                            <span title="<?php esc_attr_e('Verwijder eerst eventuele aliassen en zorg dat er een ander bevestigd adres overblijft.', 'avpvh-members'); ?>">—</span>
                             <?php endif; ?>
                         </td>
                     </tr>
@@ -216,7 +258,7 @@ class AVPVH_Member_Profile_Sections {
                 <p class="avpvh-identity-notice"><?php printf(/* translators: %s: first name */ esc_html__('Verzoek verstuurd — %s heeft een e-mail gekregen met instructies.', 'avpvh-members'), esc_html($member->first_name)); ?></p>
             <?php endif; ?>
 
-            <?php if (count($identities) < 3) : ?>
+            <?php if (self::has_address_slot($identities)) : ?>
                 <?php self::render_identity_request_form($member); ?>
             <?php else : ?>
                 <p><em><?php printf(/* translators: %s: first name */ esc_html__('%s heeft al het maximum van drie inlog-e-mailadressen.', 'avpvh-members'), esc_html($member->first_name)); ?></em></p>
@@ -396,12 +438,12 @@ class AVPVH_Member_Profile_Sections {
                     <?php
                     $errors = [
                         'oauth_conflict' => __('Koppelen of loskoppelen is niet gelukt. Controleer de bestaande koppelingen of neem contact op met het secretariaat.', 'avpvh-members'),
-                        'in_use'        => __('Dat e-mailadres is al aan een ander lid gekoppeld.', 'avpvh-members'),
+                        'in_use'        => __('Dit e-mailadres kon niet worden gekoppeld. Controleer je inlogadressen en aliassen.', 'avpvh-members'),
                         'not_you'       => __('Er ging iets mis met de verificatie — probeer het opnieuw.', 'avpvh-members'),
                         'limit'         => __('Dit adres kon niet worden toegevoegd (maximaal drie).', 'avpvh-members'),
                         'invalid_email' => __('Dat is geen geldig e-mailadres.', 'avpvh-members'),
                         'too_many_mails' => __('Er zijn het afgelopen uur al te veel bevestigingsmails verstuurd. Probeer het later opnieuw.', 'avpvh-members'),
-                        'last_identity' => __('Dit is je enige geverifieerde inlogadres en kan niet weg. Voeg eerst een ander adres toe en log daar één keer mee in.', 'avpvh-members'),
+                        'last_identity' => __('Verwijder eerst eventuele aliassen en zorg dat er een ander bevestigd adres overblijft.', 'avpvh-members'),
                     ];
                     echo esc_html($errors[sanitize_key(wp_unslash($_GET['identity_error']))] ?? __('Er ging iets mis.', 'avpvh-members'));
                     ?>
@@ -413,7 +455,7 @@ class AVPVH_Member_Profile_Sections {
             <?php elseif (!empty($_GET['identity_requested'])) : ?>
                 <p class="avpvh-identity-notice"><?php printf(/* translators: %s: first name */ esc_html__('Verzoek verstuurd — %s heeft een e-mail gekregen met instructies.', 'avpvh-members'), esc_html($member->first_name)); ?></p>
             <?php elseif (!empty($_GET['identity_email_sent'])) : ?>
-                <p class="avpvh-identity-notice"><?php esc_html_e('Bevestigingslink verstuurd — check je inbox om het adres te koppelen.', 'avpvh-members'); ?></p>
+                <p class="avpvh-identity-notice"><?php esc_html_e('Als je dit adres kunt koppelen, ontvang je een bevestigingslink. Controleer je inbox.', 'avpvh-members'); ?></p>
             <?php elseif (!empty($_GET['email_updated'])) : ?>
                 <p class="avpvh-identity-notice"><?php esc_html_e('Contactadres gewijzigd.', 'avpvh-members'); ?></p>
             <?php elseif (!empty($_GET['email_error'])) : ?>
@@ -439,6 +481,11 @@ class AVPVH_Member_Profile_Sections {
         ?>
         <fieldset class="avpvh-identities" id="avpvh-admin-emails">
             <legend><?php esc_html_e('E-mailadressen', 'avpvh-members'); ?></legend>
+            <?php if (class_exists('AVPVH_Login_Aliases') && AVPVH_Login_Aliases::enabled()) : ?>
+                <p><?php esc_html_e('Na synchronisatie kun je met een bevestigde alias ook met je wachtwoord inloggen.', 'avpvh-members'); ?></p>
+            <?php else : ?>
+                <p><?php esc_html_e('Gebruik voor inloggen met een wachtwoord je gebruikersnaam of je primaire adres.', 'avpvh-members'); ?></p>
+            <?php endif; ?>
             <?php self::render_identity_notice($member); ?>
 
             <p><strong><?php esc_html_e('Contactadres', 'avpvh-members'); ?></strong></p>
@@ -459,12 +506,12 @@ class AVPVH_Member_Profile_Sections {
                 <thead class="screen-reader-text"><tr><th scope="col"><?php esc_html_e('E-mailadres', 'avpvh-members'); ?></th><th scope="col"><?php esc_html_e('Inlogmethode', 'avpvh-members'); ?></th><th scope="col"><?php esc_html_e('Verificatie', 'avpvh-members'); ?></th><th scope="col"><?php esc_html_e('Primair', 'avpvh-members'); ?></th><th scope="col"><?php esc_html_e('Acties', 'avpvh-members'); ?></th></tr></thead>
                 <?php foreach ($identities as $identity) : ?>
                     <tr>
-                        <td><?php echo esc_html($identity->email); ?></td>
+                        <td><?php echo esc_html(self::identity_label($identity)); ?></td>
                         <td><?php echo esc_html(self::login_methods($identity)); ?></td>
                         <td><?php echo empty($identity->verified_at) ? '<span class="avpvh-identity-unverified">' . esc_html__('Niet geverifieerd', 'avpvh-members') . '</span>' : ''; ?></td>
                         <td><?php echo $identity->is_primary ? esc_html__('Primair', 'avpvh-members') : ''; ?></td>
                         <td>
-                            <?php if (!$identity->is_primary) : ?>
+                            <?php if (!$identity->is_primary && empty($identity->alias_of)) : ?>
                             <form method="post" action="<?php echo esc_url($post_url); ?>" style="display:inline-block">
                                 <?php wp_nonce_field('avpvh_make_primary_identity'); ?>
                                 <input type="hidden" name="action" value="avpvh_make_primary_identity">
@@ -483,7 +530,7 @@ class AVPVH_Member_Profile_Sections {
                                 <button type="submit" class="button button-small"><?php esc_html_e('Verwijderen', 'avpvh-members'); ?></button>
                             </form>
                             <?php else : ?>
-                            <span title="<?php esc_attr_e('Het enige geverifieerde inlogadres kan niet weg.', 'avpvh-members'); ?>">—</span>
+                            <span title="<?php esc_attr_e('Verwijder eerst eventuele aliassen en zorg dat er een ander bevestigd adres overblijft.', 'avpvh-members'); ?>">—</span>
                             <?php endif; ?>
                         </td>
                     </tr>
@@ -493,7 +540,7 @@ class AVPVH_Member_Profile_Sections {
                 <?php endif; ?>
             </table>
 
-            <?php if (count($identities) < 3) : ?>
+            <?php if (self::has_address_slot($identities)) : ?>
             <form method="post" action="<?php echo esc_url($post_url); ?>" class="avpvh-identities-add">
                 <?php wp_nonce_field('avpvh_add_identity'); ?>
                 <input type="hidden" name="action" value="avpvh_add_identity">

@@ -29,6 +29,7 @@ class AVPVH_OAuth {
     ];
 
     public function __construct() {
+        add_action(AVPVH_OAuth_Verification::DELIVERY_HOOK, [AVPVH_OAuth_Verification::class, 'deliver']);
         add_action('admin_post_avpvh_unlink_oauth', [$this, 'unlink']);
         add_action('rest_api_init', [$this, 'register_routes']);
         add_filter('allowed_redirect_hosts', [$this, 'allow_provider_hosts']);

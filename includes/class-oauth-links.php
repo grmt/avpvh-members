@@ -82,7 +82,7 @@ final class AVPVH_OAuth_Links {
         }
         if ($identity_id === 0) {
             $existing = AVPVH_DB::get_member_identities($member_id);
-            if (count($existing) >= 3) {
+            if (count(array_filter($existing, static fn($i) => empty($i->alias_of))) >= 3) {
                 return false;
             }
             $saved = $wpdb->insert($table, $data + [

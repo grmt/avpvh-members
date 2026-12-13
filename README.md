@@ -59,7 +59,20 @@ email-based linking takes place.
   transfer it. A member must remove an old link before replacing it. Removing
   an address removes its links. A member merge transfers its identity rows.
 
-Each of the three login addresses can carry one Google and one Microsoft
+The address lookup, per-address throttle and delivery run after the browser
+response on PHP-FPM. Other PHP environments need a working WP-Cron runner
+for the single-use delivery event. The ten-minute deadline starts when the
+code is requested. The code form never checks the delivery status.
+
+Members can add separately confirmed aliases to each of their three login
+addresses. An alias and its parent share the same member. A one-time email
+link and a confirmation button are required before the alias is reserved.
+The unique email index covers both kinds of address. Directory contact
+addresses are checked as well. Remove aliases before removing their parent.
+Aliases cannot become primary addresses. Profile requests use the same
+deferred mail delivery as account linking, with an hour to confirm.
+
+Each address or confirmed alias can carry one Google and one Microsoft
 account. The nullable unique columns `google_subject` and `microsoft_subject`
 store SHA-256 digests of the canonical issuer, a zero byte and the exact
 case-sensitive subject. Google issuer variants share a canonical spelling.

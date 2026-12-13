@@ -314,7 +314,7 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
         ?>
             <tr>
                 <td><?php echo esc_html(AVPVH_Member_Profile_Sections::login_methods($identity)); ?></td>
-                <td><?php echo esc_html($identity->email); ?></td>
+                <td><?php echo esc_html(AVPVH_Member_Profile_Sections::identity_label($identity)); ?></td>
                 <td>
                     <?php if ($identity->verified_at) : ?>
                         <?php esc_html_e('Ja', 'avpvh-members'); ?>
@@ -326,7 +326,7 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
                 <td><?php echo $login_stats->last_login ? esc_html(wp_date('d-m-Y H:i', strtotime($login_stats->last_login))) : '—'; ?></td>
                 <td><?php echo $identity->is_primary ? esc_html__('Ja', 'avpvh-members') : esc_html__('Nee', 'avpvh-members'); ?></td>
                 <td>
-                    <?php if (!$identity->is_primary) : ?>
+                    <?php if (!$identity->is_primary && empty($identity->alias_of)) : ?>
                     <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block;margin-right:.5rem"
                         title="<?php echo esc_attr__('Wordt ook het contactadres van het account hierboven, los van waarmee wordt ingelogd.', 'avpvh-members'); ?>">
                         <?php wp_nonce_field('avpvh_primary_identity'); ?>
@@ -337,7 +337,7 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
                     </form>
                     <?php endif; ?>
                     <?php if (!AVPVH_DB::can_delete_identity($identities, (int) $identity->id)) : ?>
-                    <span class="description" title="<?php esc_attr_e('Het enige geverifieerde inlogadres kan niet weg: koppel hieronder een ander adres en laat het lid daarmee één keer inloggen.', 'avpvh-members'); ?>"><?php esc_html_e('Enige geverifieerde', 'avpvh-members'); ?></span>
+                    <span class="description" title="<?php esc_attr_e('Verwijder eerst eventuele aliassen en zorg dat er een ander bevestigd adres overblijft.', 'avpvh-members'); ?>"><?php esc_html_e('Niet verwijderbaar', 'avpvh-members'); ?></span>
                     <?php else : ?>
                     <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block"
                         data-avpvh-confirm="<?php echo esc_attr(__('Dit e-mailadres verwijderen?', 'avpvh-members')); ?>">
