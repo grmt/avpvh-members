@@ -345,10 +345,13 @@ class AVPVH_Member_Profile_Page {
                 value="<?php echo esc_attr($member->birth_place ?? ''); ?>">
         </div>
         <div class="form-group">
-            <label for="is_student">
-                <input type="checkbox" id="is_student" name="is_student" value="1" <?php checked(!empty($member->is_student)); ?>>
-                <?php esc_html_e('Scholier/student', 'avpvh-members'); ?>
-            </label>
+            <?php $student_status = !empty($member->is_student) ? '1' : (!empty($member->non_student_confirmed) ? 'no' : '0'); ?>
+            <label for="is_student"><?php esc_html_e('Scholier/student', 'avpvh-members'); ?></label>
+            <select id="is_student" name="is_student">
+                <option value="0" <?php selected($student_status, '0'); ?>><?php esc_html_e('Nog niet gecontroleerd', 'avpvh-members'); ?></option>
+                <option value="1" <?php selected($student_status, '1'); ?>><?php esc_html_e('Ja', 'avpvh-members'); ?></option>
+                <option value="no" <?php selected($student_status, 'no'); ?>><?php esc_html_e('Nee, bevestigd', 'avpvh-members'); ?></option>
+            </select>
         </div>
         <?php
     }

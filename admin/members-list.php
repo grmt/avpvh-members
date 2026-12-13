@@ -41,6 +41,7 @@ $status_labels = [
     <?php endif; ?>
     <p>
         <a href="<?php echo esc_url(add_query_arg(['page' => 'avpvh-add-member'], admin_url('admin.php'))); ?>" class="button"><?php esc_html_e('Nieuwe persoon', 'avpvh-members'); ?></a>
+        <a href="<?php echo esc_url(add_query_arg(['page' => 'avpvh-members', 'student_review' => 1], admin_url('admin.php'))); ?>" class="button"><?php esc_html_e('Studentstatus controleren', 'avpvh-members'); ?></a>
     </p>
     <?php AVPVH_Fees_Admin::render_year_panel($current_year); ?>
 

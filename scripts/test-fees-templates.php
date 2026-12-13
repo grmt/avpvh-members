@@ -152,4 +152,62 @@ $GLOBALS['returns']['AVPVH_Member_Merge::preview'] = [
 $html = render('merge-members.php');
 check('merge preview labels the fee status', str_contains($html, 'Contributie 2026 (Openstaand)'));
 
+// Student review uses the configured tariff date and skips explicit yearly decisions.
+require __DIR__ . '/../includes/class-student-review.php';
+class AVBK_DB {
+    public static array $rates = [41 => 16];
+    public static array $years = [];
+    public static function get_student_activity_rate(int $id): ?object {
+        return isset(self::$rates[$id]) ? (object) ['min_age' => self::$rates[$id]] : null;
+    }
+    public static function get_member_student_years(int $id): array { return self::$years[$id] ?? []; }
+}
+function check_admin_referer($action) { $GLOBALS['nonce'] = $action; }
+function wp_safe_redirect($url) { throw new RuntimeException($url); }
+$GLOBALS['returns']['AVPVH_DB::get_activities'] = [
+    (object) ['id' => 41, 'year' => 2026, 'type_name' => 'Contributie'],
+    (object) ['id' => 42, 'year' => 2026, 'type_name' => 'Kamp', 'start_date' => '2026-07-14'],
+];
+$today = current_time('Y-m-d');
+$rules = AVPVH_Student_Review::rules($today);
+$review = static fn($m) => AVPVH_Student_Review::needs_review($m, $rules, $today);
+$person = member(21, 'Testlid');
+$person->birth_date = '2010-01-02';
+check('turning 16 after January 1 is outside the contribution bracket', !$review($person));
+AVBK_DB::$rates[42] = 16;
+check('a later camp with a student rate can independently qualify', AVPVH_Student_Review::needs_review($person, AVPVH_Student_Review::rules($today), $today));
+unset(AVBK_DB::$rates[42]);
+$person->birth_date = '2010-01-01';
+check('lower rate boundary is inclusive', $review($person));
+$person->birth_date = '2000-06-01';
+check('26th birthday is excluded', !$review($person));
+$person->birth_date = '2000-06-02';
+check('still included the day before turning 26', $review($person));
+$person->birth_date = null;
+check('no age on record is not guessed', !$review($person));
+$person->birth_year = 2006;
+foreach (['is_student' => 1, 'non_student_confirmed' => 1, 'death_date' => '2025-01-01', 'status' => 'inactive'] as $field => $value) {
+    $copy = clone $person;
+    $copy->$field = $value;
+    check('excluded by ' . $field, !$review($copy));
+}
+AVBK_DB::$years[21] = [(object) ['year' => 2026, 'is_student' => 0]];
+check('year-specific decision is respected', !$review($person));
+AVBK_DB::$years[21][0]->year = 2025;
+check('historical decision leaves this year open', $review($person));
+$GLOBALS['returns']['AVPVH_DB::get_members'] = [$person];
+$GLOBALS['returns']['AVPVH_DB::get_member'] = $person;
+$html = render('student-review.php');
+check('review shows estimate and a confirmation button', str_contains($html, '(geschat)') && str_contains($html, 'avpvh_confirm_non_student'));
+$_POST = ['member_id' => 21];
+$GLOBALS['returns']['AVPVH_DB::update_member_with_audit'] = static function () use ($person) { $person->non_student_confirmed = 1; };
+$GLOBALS['returns']['AVPVH_Roles::can_manage_members'] = false;
+try { AVPVH_Student_Review::confirm(); } catch (RuntimeException $e) { check('admin permission required', $e->getMessage() === 'Geen toegang.' && $review($person)); }
+$GLOBALS['returns']['AVPVH_Roles::can_manage_members'] = true;
+try { AVPVH_Student_Review::confirm(); } catch (RuntimeException $e) {
+    check('confirmation returns to list and hides member', str_contains($e->getMessage(), 'confirmed=1')
+        && $GLOBALS['nonce'] === 'avpvh_confirm_non_student_21' && !str_contains(render('student-review.php'), 'Testlid'));
+}
+try { AVPVH_Student_Review::confirm(); } catch (RuntimeException $e) { check('stale confirmation refused', str_contains($e->getMessage(), 'niet meer nodig')); }
+
 echo PHP_EOL . 'Done.' . PHP_EOL;

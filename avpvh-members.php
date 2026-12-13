@@ -98,6 +98,7 @@ require_once AVPVH_PLUGIN_DIR . 'includes/class-filelist-send.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-admin.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-member-status.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-fees-admin.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-student-review.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-media-protection.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-media-token.php';
 

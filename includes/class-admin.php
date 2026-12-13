@@ -8,6 +8,7 @@ class AVPVH_Admin {
         add_filter('set_screen_option_avpvh_login_attempts_per_page', static function ($status, $option, $value) {
             return max(1, min(500, (int) $value));
         }, 10, 3);
+        add_action('admin_post_avpvh_confirm_non_student', [AVPVH_Student_Review::class, 'confirm']);
         add_action('admin_post_avpvh_save_settings', [$this, 'handle_save_settings']);
         add_action('admin_post_avpvh_test_oauth',    [$this, 'handle_test_oauth']);
         add_action('admin_post_avpvh_add_identity',   [$this, 'handle_add_identity']);
@@ -254,6 +255,10 @@ class AVPVH_Admin {
     }
 
     public function render_members_list(): void {
+        if (!empty($_GET['student_review'])) {
+            require AVPVH_PLUGIN_DIR . 'admin/student-review.php';
+            return;
+        }
         require_once AVPVH_PLUGIN_DIR . 'admin/members-list.php';
     }
 

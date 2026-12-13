@@ -148,6 +148,16 @@ try {
     check('2FA member administrator saves the birthplace, cleaned', $GLOBALS['writes'][0]['data']['birth_place'] === 'Fictiefdorp');
     check('target locale and confirmed address are written to the target only', $GLOBALS['meta'][121]['locale'] === 'en_GB' && $GLOBALS['remembered_locale'] === null && !$GLOBALS['addresses'][0]['member_entered']);
 
+    foreach (['no' => 1, '0' => 0] as $choice => $confirmed) {
+        reset_profile();
+        $GLOBALS['officer'] = true;
+        $_POST['member_id'] = 30;
+        $_POST['is_student'] = (string) $choice;
+        profile_action([$form, 'handle_save_profile']);
+        check('administrator can set or reset non-student confirmation', $GLOBALS['writes'][0]['data']['non_student_confirmed'] === $confirmed
+            && $GLOBALS['writes'][0]['data']['is_student'] === 0);
+    }
+
     foreach ([false, true] as $two_factor) {
         reset_profile();
         $GLOBALS['officer'] = true;

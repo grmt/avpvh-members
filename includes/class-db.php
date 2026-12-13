@@ -8,7 +8,7 @@ class AVPVH_Login_Attempt_Import_Exception extends \RuntimeException {}
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.49';
+    const SCHEMA_VERSION = '2.50';
 
     /** Activity types shown on the website agenda/archive by default when created. */
     const SITE_ACTIVITY_TYPES = ['Kamp', 'Weekend', 'Uitje', 'Wandeling', 'Feest', 'Congres', 'Anders'];
@@ -42,6 +42,7 @@ class AVPVH_DB {
             birth_place VARCHAR(100) NOT NULL DEFAULT '',
             death_date DATE NULL,
             is_student TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
+            non_student_confirmed TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
             phone VARCHAR(30) NOT NULL DEFAULT '',
             mobile VARCHAR(30) NOT NULL DEFAULT '',
             emergency_contact VARCHAR(200) NOT NULL DEFAULT '',
@@ -809,6 +810,7 @@ class AVPVH_DB {
             // Existing addresses remain unbound until their owners opt in.
             '2.48' => $install,
             '2.49' => $install,
+            '2.50' => $install,
         ];
     }
 
@@ -1183,7 +1185,7 @@ class AVPVH_DB {
         $identity = self::identity_table();
         return "SELECT u.user_id, u.email, u.display_name,
                        m.id, m.lldap_user_id, m.wp_user_id,
-                       m.first_name, m.suffix, m.last_name, m.passport_name, m.initials, m.birth_date, m.birth_year, m.birth_place, m.death_date, m.is_student,
+                       m.first_name, m.suffix, m.last_name, m.passport_name, m.initials, m.birth_date, m.birth_year, m.birth_place, m.death_date, m.is_student, m.non_student_confirmed,
                        m.phone, m.mobile, m.emergency_contact, m.emergency_member_id, m.emergency_relation, m.emergency_phone, m.emergency_address, m.diet,
                        m.status, m.joined_year, m.left_year, m.archive_access,
                        m.directory_consent, m.directory_consent_at,
