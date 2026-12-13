@@ -111,6 +111,7 @@ function update_user_meta(int $id, string $key, mixed $value): void { $GLOBALS['
 function get_users(array $args): array { return $GLOBALS['linked_users']; }
 class AVPVH_Member_Profile_Form {
     public static function notify_identity_change(...$args): void { $GLOBALS['notified'] = true; }
+    public static function notify_login_linked_by_code(object $member, string $provider, string $email): void { $GLOBALS['code_link_notices'][] = [(int) $member->id, $provider, $email]; }
 }
 class AVPVH_DB {
     public static function get_member(int $id): object { return (object) ['id' => $id, 'email' => 'contact@example.invalid']; }
@@ -288,7 +289,8 @@ $known_form = str_replace($confirm['csrf'], 'csrf', AVPVH_OAuth_Verification::fo
 check('send only to the independently selected registration', $mail[0] === $row->email && str_contains(AVPVH_OAuth_Verification::form(), 'one-time-code'));
 preg_match('/[0-9]{8}/', $mail[1], $match);
 check('no clear code stored', $match && !str_contains(json_encode($confirm), $match[0]));
-check('wrong code grants no session or link', str_contains(submit_step($confirm, ['code' => '00000000'])->url, 'oauth_link_failed') && !$events && empty($row->microsoft_subject));
+$code_link_notices = [];
+check('wrong code grants no session or link', str_contains(submit_step($confirm, ['code' => '00000000'])->url, 'oauth_link_failed') && !$events && empty($row->microsoft_subject) && !$code_link_notices);
 check('wrong code consumes the challenge', str_contains(submit_step($confirm, ['code' => $match[0]])->url, 'oauth_link_failed') && !$events);
 callback_case('main', provider: 'microsoft');
 submit_step(browser_step(), ['email' => $row->email]);
@@ -298,6 +300,8 @@ preg_match('/[0-9]{8}/', $mail[1], $match);
 $exit = submit_step($confirm, ['code' => $match[0]]);
 check('code links Microsoft alongside Google and resumes the login', $exit->url === home_url('/members/') && get_current_user_id() === 42 && $row->microsoft_subject && $row->google_subject);
 check('login logged against registered address', end($attempts) === [$row->email, 'microsoft', 'success']);
+check('linking by e-mail code tells the member once, naming the address the code went to',
+    $code_link_notices === [[(int) $row->member_id, 'microsoft', $row->email]]);
 $claims['email'] = 'another-alias@example.invalid';
 $exit = callback_case('main', provider: 'microsoft');
 check('a new alias on the linked Microsoft account needs no new verification', get_current_user_id() === 42 && !$transients && $provision === 'contact@example.invalid');

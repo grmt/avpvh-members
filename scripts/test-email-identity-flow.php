@@ -14,7 +14,7 @@ class WP_REST_Request {
     public function get_param(string $key): mixed { return $this->params[$key] ?? null; }
 }
 class WP_User { public function __construct(public int $ID) {} }
-function __(string $text, string $domain = ''): string { return $text; }
+function __(string $text, string $domain = ''): string { return ($GLOBALS['test_translation'] ?? '') . $text; }
 function esc_html__(string $text, string $domain = ''): string { return esc_html($text); }
 function esc_html(string $text): string { return htmlspecialchars($text, ENT_QUOTES, 'UTF-8'); }
 function esc_attr(string $text): string { return esc_html($text); }
@@ -102,7 +102,9 @@ function token_from_mail(): string {
 }
 
 function request_address(AVPVH_Email_Identity $flow): Email_Flow_Exit {
+    $GLOBALS['test_translation'] = 'visitor-language ';
     $exit = run_flow([$flow, 'handle_start_add']);
+    unset($GLOBALS['test_translation']);
     if ($GLOBALS['jobs']) {
         $job = array_shift($GLOBALS['jobs']);
         check('redirect precedes all delivery work', !$GLOBALS['mail'] && strlen($job) === 64);
@@ -120,6 +122,9 @@ $generic = $exit->body;
 $token = token_from_mail();
 $key = AVPVH_Email_Identity::token_key($token);
 check('request mails the normalized address and returns to the profile', $GLOBALS['mail'][0]['to'] === 'new@example.invalid' && str_contains($exit->body, 'identity_email_sent=1'));
+check('deferred confirmation mail keeps the requesting visitor language',
+    str_starts_with($GLOBALS['mail'][0]['subject'], 'visitor-language ') && str_starts_with($GLOBALS['mail'][0]['body'], 'visitor-language '));
+check('stored confirmation token holds no mail text', !str_contains($GLOBALS['transients'][$key] ?? '', 'visitor-language'));
 check('only a hash of the confirmation token is stored', strlen($token) === 64 && isset($GLOBALS['transients'][$key]) && !isset($GLOBALS['transients']['avpvh_email_identity_' . $token]));
 check('confirmation expires after one hour', $GLOBALS['ttls'][$key] === HOUR_IN_SECONDS);
 $payload = json_decode($GLOBALS['transients'][$key], true);

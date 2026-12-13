@@ -3497,3 +3497,116 @@ msgstr "Log in mit ’n e-mailadres det beej de vereiniging bekindj is."
 #: includes/class-access.php:937
 msgid "Log in met Google, Microsoft of je gebruikersnaam en wachtwoord. Als je Google- of Microsoft-account nog niet gekoppeld is, vraagt de website je eenmalig om een code per e-mail. Voor beheerpagina’s, bijvoorbeeld om te bloggen, is ook tweestapsverificatie (2FA) nodig."
 msgstr "Log in mit Google, Microsoft of dien gebroekersnaam en wachtwoeërd. Es dien Google- of Microsoft-account nog neet gekoppeldj is, vraogt de website dich óm ’ne einmaolige code dae se per e-mail kriegs. Veur beheerspagina’s, beejveurbeeld óm te blogge, is ouch twieëstapsverificatie (2FA) nuuedig."
+
+#: admin/class-login-attempts-list-table.php:28
+msgid "✓ Aangemeld bij aanbieder, koppeling nog te bevestigen"
+msgstr "✓ Aangemeld beej aanbeejer, koppeling mót nog bevestig waere"
+
+#: admin/class-login-attempts-list-table.php:135
+msgid "Account koppelen"
+msgstr "Account koppele"
+
+#: admin/class-login-attempts-list-table.php:291
+#, php-format
+msgid "✓ Aangemeld bij %s"
+msgstr "✓ Aangemeld beej %s"
+
+#: admin/class-login-attempts-list-table.php:293
+msgid "✗ Geen website-login. Doorgegeven e-mailadres niet gekoppeld."
+msgstr "✗ Gein website-login. Doorgegaeve e-mailadres neet gekoppeld."
+
+#: admin/member-detail.php:340 includes/class-member-profile-sections.php:199
+#: includes/class-member-profile-sections.php:446
+#: includes/class-member-profile-sections.php:533
+msgid "Verwijder eerst eventuele aliassen en zorg dat er een ander bevestigd adres overblijft."
+msgstr "Haol iers eventueel aliasse eweg en zórg tot d'r nog e ander bevestig adres euverblijf."
+
+#: includes/class-access.php:432
+msgid "Je bent aangemeld bij Microsoft. Het e-mailadres dat Microsoft doorgaf, is niet gekoppeld aan een lid. Dit kan een ander adres zijn dan het adres dat je hebt ingevuld."
+msgstr "Doe bis aangemeld beej Microsoft. 't E-mailadres wat Microsoft doorgaof, is neet aan e lid gekoppeld. Dit kan e ander adres zien as 't adres wats se höbs ingevöld."
+
+#: includes/class-access.php:433
+msgid "Je bent aangemeld bij Google. Het e-mailadres dat Google doorgaf, is niet gekoppeld aan een lid."
+msgstr "Doe bis aangemeld beej Google. 't E-mailadres wat Google doorgaof, is neet aan e lid gekoppeld."
+
+#: includes/class-admin.php:719 includes/class-member-profile-form.php:392
+msgid "Dit adres kan niet als primair adres worden ingesteld."
+msgstr "Dit adres kan neet as primair adres ingesteld waere."
+
+#: includes/class-email-identity.php:165
+msgid "Deze link is verlopen."
+msgstr "Deze link is verloeëpe."
+
+#: includes/class-member-profile-form.php:593
+#, php-format
+msgid "Er is zojuist een %1$s gekoppeld aan jouw profiel, met een code die naar %2$s is gestuurd. Je kunt nu met dat account inloggen.\n\nWas jij dit niet? Neem dan contact op met het bestuur."
+msgstr "D'r is zjus e %1$s aan dien profiel gekoppeld, mit 'ne code dae nao %2$s gesjik is. Doe kins noe mit dae account inlogge.\n\nWaors doe dit neet? Nöm daan contak op mit 't besjteur."
+
+#: includes/class-member-profile-sections.php:60
+msgid "Je kunt maximaal drie inlogadressen toevoegen. Bij elk bevestigd adres kun je extra aliassen bevestigen. Een alias verandert je contactadres niet. Je kunt Google of Microsoft koppelen aan elk bevestigd adres of elke bevestigde alias."
+msgstr "Doe kins hoeagstens drei inlogadresse toevoege. Beej edder bevestig adres kins se extra aliasse bevestige. 'n Alias verangert dien contakadres neet. Doe kins Google of Microsoft koppele aan edder bevestig adres of edder bevestigde alias."
+
+#: includes/class-member-profile-sections.php:64
+#: includes/class-member-profile-sections.php:485
+msgid "Na synchronisatie kun je met een bevestigde alias ook met je wachtwoord inloggen."
+msgstr "Nao synchronisatie kins se mit 'n bevestigde alias ouch mit dien wachtwoeërd inlogge."
+
+#: includes/class-member-profile-sections.php:66
+#: includes/class-member-profile-sections.php:487
+msgid "Gebruik voor inloggen met een wachtwoord je gebruikersnaam of je primaire adres."
+msgstr "Gebroek veur inlogge mit e wachtwoeërd diene gebroekersnaam of dien primair adres."
+
+#: includes/class-member-profile-sections.php:102
+#, php-format
+msgid "%1$s (alias van %2$s)"
+msgstr "%1$s (alias van %2$s)"
+
+#: includes/class-member-profile-sections.php:120
+#, php-format
+msgid "%s koppelen"
+msgstr "%s koppele"
+
+#: includes/class-member-profile-sections.php:124
+msgid "Deze koppeling verwijderen? Je inlogadres blijft behouden."
+msgstr "Dees koppeling eweghaole? Dien inlogadres blijf bewaard."
+
+#: includes/class-member-profile-sections.php:129
+#, php-format
+msgid "%s loskoppelen"
+msgstr "%s loskoppele"
+
+#: includes/class-member-profile-sections.php:138
+msgid "Alias toevoegen"
+msgstr "Alias toevoege"
+
+#: includes/class-member-profile-sections.php:144
+msgid "E-mailadres van de alias"
+msgstr "E-mailadres van de alias"
+
+#: includes/class-member-profile-sections.php:147
+msgid "Stuur bevestigingslink"
+msgstr "Sjik bevestigingslink"
+
+#: includes/class-member-profile-sections.php:238
+msgid "Je krijgt een bevestigingslink per e-mail. Daarna kun je Google of Microsoft koppelen."
+msgstr "Doe kriegs 'ne bevestigingslink per e-mail. Daonao kins se Google of Microsoft koppele."
+
+#: includes/class-member-profile-sections.php:431
+msgid "Account gekoppeld. Je kunt er nu mee inloggen."
+msgstr "Account gekoppeld. Doe kins d'r noe mit inlogge."
+
+#: includes/class-member-profile-sections.php:433
+msgid "Account losgekoppeld. Je inlogadres is behouden."
+msgstr "Account losgekoppeld. Dien inlogadres is bewaard."
+
+#: includes/class-member-profile-sections.php:440
+msgid "Koppelen of loskoppelen is niet gelukt. Controleer de bestaande koppelingen of neem contact op met het secretariaat."
+msgstr "Koppele of loskoppele is neet gelök. Controleer de bestaonde koppelinge of nöm contak op mit 't secretariaat."
+
+#: includes/class-member-profile-sections.php:441
+msgid "Dit e-mailadres kon niet worden gekoppeld. Controleer je inlogadressen en aliassen."
+msgstr "Dit e-mailadres kós neet gekoppeld waere. Controleer dien inlogadresse en aliasse."
+
+#: includes/class-member-profile-sections.php:458
+msgid "Als je dit adres kunt koppelen, ontvang je een bevestigingslink. Controleer je inbox."
+msgstr "Es dit adres gekoppeld kan waere, kriegs se 'ne bevestigingslink. Kiek in dien inbox."

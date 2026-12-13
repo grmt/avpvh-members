@@ -3497,3 +3497,116 @@ msgstr "Connecte-toi avec une adresse e-mail enregistrée auprès de l’associa
 #: includes/class-access.php:937
 msgid "Log in met Google, Microsoft of je gebruikersnaam en wachtwoord. Als je Google- of Microsoft-account nog niet gekoppeld is, vraagt de website je eenmalig om een code per e-mail. Voor beheerpagina’s, bijvoorbeeld om te bloggen, is ook tweestapsverificatie (2FA) nodig."
 msgstr "Connecte-toi avec Google, Microsoft ou ton nom d’utilisateur et ton mot de passe. Si ton compte Google ou Microsoft n’est pas encore associé, le site te demandera un code à usage unique envoyé par e-mail. Les pages d’administration, par exemple pour écrire un article de blog, nécessitent aussi une authentification à deux facteurs (2FA)."
+
+#: admin/class-login-attempts-list-table.php:28
+msgid "✓ Aangemeld bij aanbieder, koppeling nog te bevestigen"
+msgstr "✓ Connecté chez le fournisseur, association encore à confirmer"
+
+#: admin/class-login-attempts-list-table.php:135
+msgid "Account koppelen"
+msgstr "Association de compte"
+
+#: admin/class-login-attempts-list-table.php:291
+#, php-format
+msgid "✓ Aangemeld bij %s"
+msgstr "✓ Connecté chez %s"
+
+#: admin/class-login-attempts-list-table.php:293
+msgid "✗ Geen website-login. Doorgegeven e-mailadres niet gekoppeld."
+msgstr "✗ Pas de connexion au site. L'adresse e-mail transmise n'est pas associée."
+
+#: admin/member-detail.php:340 includes/class-member-profile-sections.php:199
+#: includes/class-member-profile-sections.php:446
+#: includes/class-member-profile-sections.php:533
+msgid "Verwijder eerst eventuele aliassen en zorg dat er een ander bevestigd adres overblijft."
+msgstr "Supprime d'abord les éventuels alias et assure-toi qu'une autre adresse confirmée reste."
+
+#: includes/class-access.php:432
+msgid "Je bent aangemeld bij Microsoft. Het e-mailadres dat Microsoft doorgaf, is niet gekoppeld aan een lid. Dit kan een ander adres zijn dan het adres dat je hebt ingevuld."
+msgstr "Tu es connecté chez Microsoft. L'adresse e-mail transmise par Microsoft n'est associée à aucun membre. Il peut s'agir d'une autre adresse que celle que tu as saisie."
+
+#: includes/class-access.php:433
+msgid "Je bent aangemeld bij Google. Het e-mailadres dat Google doorgaf, is niet gekoppeld aan een lid."
+msgstr "Tu es connecté chez Google. L'adresse e-mail transmise par Google n'est associée à aucun membre."
+
+#: includes/class-admin.php:719 includes/class-member-profile-form.php:392
+msgid "Dit adres kan niet als primair adres worden ingesteld."
+msgstr "Cette adresse ne peut pas être définie comme adresse principale."
+
+#: includes/class-email-identity.php:165
+msgid "Deze link is verlopen."
+msgstr "Ce lien a expiré."
+
+#: includes/class-member-profile-form.php:593
+#, php-format
+msgid "Er is zojuist een %1$s gekoppeld aan jouw profiel, met een code die naar %2$s is gestuurd. Je kunt nu met dat account inloggen.\n\nWas jij dit niet? Neem dan contact op met het bestuur."
+msgstr "Un %1$s vient d'être associé à ton profil, avec un code envoyé à %2$s. Tu peux maintenant te connecter avec ce compte.\n\nCe n'était pas toi ? Contacte alors le comité."
+
+#: includes/class-member-profile-sections.php:60
+msgid "Je kunt maximaal drie inlogadressen toevoegen. Bij elk bevestigd adres kun je extra aliassen bevestigen. Een alias verandert je contactadres niet. Je kunt Google of Microsoft koppelen aan elk bevestigd adres of elke bevestigde alias."
+msgstr "Tu peux ajouter jusqu'à trois adresses de connexion. Pour chaque adresse confirmée, tu peux confirmer des alias supplémentaires. Un alias ne change pas ton adresse de contact. Tu peux associer Google ou Microsoft à chaque adresse ou alias confirmé."
+
+#: includes/class-member-profile-sections.php:64
+#: includes/class-member-profile-sections.php:485
+msgid "Na synchronisatie kun je met een bevestigde alias ook met je wachtwoord inloggen."
+msgstr "Après synchronisation, tu peux aussi te connecter avec ton mot de passe en utilisant un alias confirmé."
+
+#: includes/class-member-profile-sections.php:66
+#: includes/class-member-profile-sections.php:487
+msgid "Gebruik voor inloggen met een wachtwoord je gebruikersnaam of je primaire adres."
+msgstr "Pour te connecter avec un mot de passe, utilise ton nom d'utilisateur ou ton adresse principale."
+
+#: includes/class-member-profile-sections.php:102
+#, php-format
+msgid "%1$s (alias van %2$s)"
+msgstr "%1$s (alias de %2$s)"
+
+#: includes/class-member-profile-sections.php:120
+#, php-format
+msgid "%s koppelen"
+msgstr "Associer %s"
+
+#: includes/class-member-profile-sections.php:124
+msgid "Deze koppeling verwijderen? Je inlogadres blijft behouden."
+msgstr "Supprimer cette association ? Ton adresse de connexion est conservée."
+
+#: includes/class-member-profile-sections.php:129
+#, php-format
+msgid "%s loskoppelen"
+msgstr "Dissocier %s"
+
+#: includes/class-member-profile-sections.php:138
+msgid "Alias toevoegen"
+msgstr "Ajouter un alias"
+
+#: includes/class-member-profile-sections.php:144
+msgid "E-mailadres van de alias"
+msgstr "Adresse e-mail de l'alias"
+
+#: includes/class-member-profile-sections.php:147
+msgid "Stuur bevestigingslink"
+msgstr "Envoyer le lien de confirmation"
+
+#: includes/class-member-profile-sections.php:238
+msgid "Je krijgt een bevestigingslink per e-mail. Daarna kun je Google of Microsoft koppelen."
+msgstr "Tu recevras un lien de confirmation par e-mail. Ensuite, tu pourras associer Google ou Microsoft."
+
+#: includes/class-member-profile-sections.php:431
+msgid "Account gekoppeld. Je kunt er nu mee inloggen."
+msgstr "Compte associé. Tu peux maintenant te connecter avec."
+
+#: includes/class-member-profile-sections.php:433
+msgid "Account losgekoppeld. Je inlogadres is behouden."
+msgstr "Compte dissocié. Ton adresse de connexion est conservée."
+
+#: includes/class-member-profile-sections.php:440
+msgid "Koppelen of loskoppelen is niet gelukt. Controleer de bestaande koppelingen of neem contact op met het secretariaat."
+msgstr "L'association ou la dissociation a échoué. Vérifie les associations existantes ou contacte le secrétariat."
+
+#: includes/class-member-profile-sections.php:441
+msgid "Dit e-mailadres kon niet worden gekoppeld. Controleer je inlogadressen en aliassen."
+msgstr "Cette adresse e-mail n'a pas pu être associée. Vérifie tes adresses de connexion et tes alias."
+
+#: includes/class-member-profile-sections.php:458
+msgid "Als je dit adres kunt koppelen, ontvang je een bevestigingslink. Controleer je inbox."
+msgstr "Si cette adresse peut être associée, tu recevras un lien de confirmation. Vérifie ta boîte de réception."

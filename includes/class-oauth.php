@@ -210,6 +210,12 @@ class AVPVH_OAuth {
             wp_safe_redirect(home_url('/avpvh-login/?login_error=oauth_link_failed'));
             exit;
         }
+        // Linking from the profile notifies; so must this sign-in route,
+        // which only needed a code sent to one (possibly alias) address.
+        $member = AVPVH_DB::get_member((int) $payload['member_id']);
+        if ($member) {
+            AVPVH_Member_Profile_Form::notify_login_linked_by_code($member, $payload['provider'], (string) $payload['email']);
+        }
         $this->login($payload['provider'], $identity, $payload['redirect_to']);
     }
 

@@ -571,13 +571,38 @@ class AVPVH_Member_Profile_Form {
      * window) — adding is self-only (see class-oauth.php), so that's the
      * only way a requester learns it actually happened.
      */
-    public static function notify_identity_change(object $member, ?object $actor_member, string $action, string $provider, string $email, ?\WP_User $actor_user = null): void {
+    private static function provider_label(string $provider): string {
         $provider_labels = [
             'email'     => __('e-mailadres', 'avpvh-members'),
             'google'    => __('Google-account', 'avpvh-members'),
             'microsoft' => __('Microsoft-account', 'avpvh-members'),
         ];
-        $provider_label = $provider_labels[$provider] ?? $provider;
+        return $provider_labels[$provider] ?? $provider;
+    }
+
+    /**
+     * A Google or Microsoft account was linked while signing in, proven only
+     * by a code sent to $email (which may be an alias). Nobody is logged in
+     * yet, so there is no actor: tell every own (non-alias) address of the
+     * member, so a link made through a borrowed mailbox does not go unseen.
+     */
+    public static function notify_login_linked_by_code(object $member, string $provider, string $email): void {
+        $subject = __('AV Philips van Horne — inloggegevens gewijzigd', 'avpvh-members');
+        $body = sprintf(
+            /* translators: 1: login method (Google-account/Microsoft-account), 2: e-mail address the code was sent to */
+            __("Er is zojuist een %1\$s gekoppeld aan jouw profiel, met een code die naar %2\$s is gestuurd. Je kunt nu met dat account inloggen.\n\nWas jij dit niet? Neem dan contact op met het bestuur.", 'avpvh-members'),
+            self::provider_label($provider),
+            $email
+        );
+        foreach (AVPVH_DB::get_member_identities((int) $member->id) as $identity) {
+            if (empty($identity->alias_of)) {
+                wp_mail($identity->email, $subject, $body);
+            }
+        }
+    }
+
+    public static function notify_identity_change(object $member, ?object $actor_member, string $action, string $provider, string $email, ?\WP_User $actor_user = null): void {
+        $provider_label = self::provider_label($provider);
         $member_name = avpvh_format_name($member);
 
         $actor_user = $actor_user ?: wp_get_current_user();

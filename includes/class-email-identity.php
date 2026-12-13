@@ -77,7 +77,14 @@ class AVPVH_Email_Identity {
         }
         set_transient($sent_key, $sent + 1, HOUR_IN_SECONDS);
 
-        $payload = ['mode' => 'add', 'member_id' => $member_id, 'email' => $email];
+        // Translate now, in the visitor's language: deliver() may run later
+        // from WP-Cron, where no visitor language cookie is available.
+        $payload = [
+            'mode' => 'add', 'member_id' => $member_id, 'email' => $email,
+            'subject' => __('AV Philips van Horne — bevestig je e-mailadres', 'avpvh-members'),
+            /* translators: 1: e-mail address, 2: confirmation link */
+            'message' => __("Klik op deze link om %1\$s te koppelen als inlog-e-mailadres bij AV Philips van Horne:\n\n%2\$s\n\nDeze link is een uur geldig. Was jij dit niet? Dan hoef je niets te doen.", 'avpvh-members'),
+        ];
         if ($parent_id) {
             $payload['alias_of'] = $parent_id;
         }
@@ -107,14 +114,14 @@ class AVPVH_Email_Identity {
         } elseif (!empty($existing->alias_of) || (!$existing && AVPVH_DB::get_member_identity_count($member_id) >= 3)) {
             return;
         }
+        $subject = (string) ($payload['subject'] ?? '');
+        $message = (string) ($payload['message'] ?? '');
+        unset($payload['subject'], $payload['message']);
+        if ($subject === '' || $message === '') {
+            return;
+        }
         $token = $this->store_token($payload, self::TOKEN_TTL_ADD);
-
-        $subject = __('AV Philips van Horne — bevestig je e-mailadres', 'avpvh-members');
-        $body = sprintf(
-            /* translators: 1: e-mail address, 2: confirmation link */ __("Klik op deze link om %1\$s te koppelen als inlog-e-mailadres bij AV Philips van Horne:\n\n%2\$s\n\nDeze link is een uur geldig. Was jij dit niet? Dan hoef je niets te doen.", 'avpvh-members'),
-            $email,
-            $this->confirm_url($token)
-        );
+        $body = sprintf($message, $email, $this->confirm_url($token));
         if (!wp_mail($email, $subject, $body)) {
             delete_transient(self::token_key($token));
         }
