@@ -37,8 +37,17 @@ final class AVPVH_Login_Aliases {
      * a successful removal. The lock is scoped to this site's member.
      */
     private static function with_lock(int $member_id, callable $work): true|\WP_Error {
+        return self::locked('member:' . $member_id, $work);
+    }
+
+    /** Serialize a directory mail change with a competing login address claim. */
+    public static function with_address_lock(string $email, callable $work): true|\WP_Error {
+        return self::locked('address:' . strtolower(trim($email)), $work);
+    }
+
+    private static function locked(string $scope, callable $work): true|\WP_Error {
         global $wpdb;
-        $key = hash('sha256', 'avpvh_alias:' . $wpdb->prefix . ':' . $member_id);
+        $key = hash('sha256', 'avpvh_alias:' . $wpdb->prefix . ':' . $scope);
         if ((string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 10)', $key)) !== '1') {
             return new \WP_Error('avpvh_alias_lock', 'Inlogadressen zijn in gebruik. Probeer het opnieuw.');
         }
@@ -47,6 +56,54 @@ final class AVPVH_Login_Aliases {
         } finally {
             $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $key));
         }
+    }
+
+    public static function valid_parent(int $member_id, int $parent_id): bool {
+        foreach (AVPVH_DB::get_member_identities($member_id) as $row) {
+            if ((int) $row->id === $parent_id) {
+                return empty($row->alias_of) && !empty($row->verified_at)
+                    && is_email($row->email) && !str_ends_with(strtolower($row->email), '@avpvh.local');
+            }
+        }
+        return false;
+    }
+
+    /** Only called after a one-time mailbox confirmation. No pending reservations. */
+    public static function add_confirmed_alias(int $member_id, int $parent_id, string $email): bool {
+        global $wpdb;
+        $email = AVPVH_DB::normalize_identity_email($email);
+        if (!is_email($email) || str_ends_with($email, '@avpvh.local')) {
+            return false;
+        }
+        $insert = static function () use ($member_id, $parent_id, $email, $wpdb) {
+            if (!self::valid_parent($member_id, $parent_id)
+                || AVPVH_DB::get_identity_by_email($email)
+                || !self::directory_available($email)) {
+                return new \WP_Error('avpvh_alias_conflict', 'Dit adres kan niet worden gekoppeld.');
+            }
+            $saved = $wpdb->insert($wpdb->prefix . 'avm_member_identities', [
+                'member_id' => $member_id, 'alias_of' => $parent_id, 'provider' => 'email',
+                'email' => $email, 'verified_at' => current_time('mysql'), 'is_primary' => 0,
+            ]);
+            return $saved === 1 ? true : new \WP_Error('avpvh_alias_save', 'Opslaan is niet gelukt.');
+        };
+        $result = self::with_address_lock($email, static fn() => self::with_lock($member_id, $insert));
+        if ($result !== true) {
+            return false;
+        }
+        self::sync_after_change($member_id);
+        return true;
+    }
+
+    /** Includes directory accounts that have no corresponding login row yet. */
+    public static function directory_available(string $email, string $except_uid = ''): bool {
+        global $wpdb;
+        $table = AVPVH_DB::identity_table();
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- directory cache table
+        $count = $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$table} WHERE lowercase_email = %s AND user_id <> %s",
+            strtolower(trim($email)), $except_uid
+        ));
+        return $count !== null && (int) $count === 0;
     }
 
     /** Caller holds the member lock; identities are read inside that lock. */
@@ -96,13 +153,16 @@ final class AVPVH_Login_Aliases {
     public static function delete_identity(int $member_id, int $identity_id): bool {
         global $wpdb;
         $result = self::with_lock($member_id, static function () use ($member_id, $identity_id, $wpdb) {
-            $result = self::write_aliases($member_id, $identity_id);
+            if (!AVPVH_DB::can_delete_identity(AVPVH_DB::get_member_identities($member_id), $identity_id)) {
+                return new \WP_Error('avpvh_alias_parent', 'Controleer de resterende inlogadressen en aliassen.');
+            }
+            $result = self::enabled() ? self::write_aliases($member_id, $identity_id) : true;
             if (is_wp_error($result)) {
                 return $result;
             }
             return $wpdb->delete(
                 "{$wpdb->prefix}avm_member_identities", ['id' => $identity_id, 'member_id' => $member_id], ['%d', '%d']
-            ) !== false ? true : new \WP_Error('avpvh_alias_delete', 'Verwijderen is niet gelukt. Probeer het opnieuw.');
+            ) === 1 ? true : new \WP_Error('avpvh_alias_delete', 'Verwijderen is niet gelukt. Probeer het opnieuw.');
         });
         if (is_wp_error($result)) {
             // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- operational directory failure, no address or credentials

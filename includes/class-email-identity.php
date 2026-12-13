@@ -1,5 +1,6 @@
 <?php
 defined('ABSPATH') || exit;
+require_once __DIR__ . '/class-deferred-mail.php';
 
 /**
  * Self-service e-mail-link verification: lets a member add a plain e-mail
@@ -13,11 +14,14 @@ defined('ABSPATH') || exit;
  */
 class AVPVH_Email_Identity {
 
+    private const DELIVERY_HOOK = 'avpvh_email_identity_deliver';
+    private const JOB_PREFIX = 'avpvh_email_identity_job_';
     const TOKEN_TTL_ADD = HOUR_IN_SECONDS;
     /** Confirmation mails a member can have sent per hour (handle_start_add()). */
     const MAILS_PER_HOUR = 5;
 
     public function __construct() {
+        add_action(self::DELIVERY_HOOK, [$this, 'deliver']);
         add_action('rest_api_init', [$this, 'register_routes']);
         add_action('admin_post_avpvh_start_email_identity', [$this, 'handle_start_add']);
     }
@@ -56,7 +60,9 @@ class AVPVH_Email_Identity {
             wp_die(esc_html__('Geen toegang.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 403]);
         }
 
-        if (!is_email($email)) {
+        $parent_id = absint(wp_unslash($_POST['alias_of'] ?? 0));
+        if (!is_email($email) || str_ends_with($email, '@avpvh.local')
+            || ($parent_id && !AVPVH_Login_Aliases::valid_parent($member_id, $parent_id))) {
             wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_error' => 'invalid_email'], $profile_url));
             exit;
         }
@@ -71,32 +77,59 @@ class AVPVH_Email_Identity {
         }
         set_transient($sent_key, $sent + 1, HOUR_IN_SECONDS);
 
+        // Translate now, in the visitor's language: deliver() may run later
+        // from WP-Cron, where no visitor language cookie is available.
+        $payload = [
+            'mode' => 'add', 'member_id' => $member_id, 'email' => $email,
+            'subject' => __('AV Philips van Horne — bevestig je e-mailadres', 'avpvh-members'),
+            /* translators: 1: e-mail address, 2: confirmation link */
+            'message' => __("Klik op deze link om %1\$s te koppelen als inlog-e-mailadres bij AV Philips van Horne:\n\n%2\$s\n\nDeze link is een uur geldig. Was jij dit niet? Dan hoef je niets te doen.", 'avpvh-members'),
+        ];
+        if ($parent_id) {
+            $payload['alias_of'] = $parent_id;
+        }
+        $job = bin2hex(random_bytes(32));
+        set_transient(self::JOB_PREFIX . $job, wp_json_encode($payload), self::TOKEN_TTL_ADD);
+        $url = add_query_arg(['member_id' => $member_id, 'identity_email_sent' => '1'], $profile_url);
+        AVPVH_Deferred_Mail::redirect($url, self::DELIVERY_HOOK, $job, [$this, 'deliver']);
+    }
+
+    public function deliver(string $job): void {
+        $key = self::JOB_PREFIX . $job;
+        $payload = json_decode((string) get_transient($key), true);
+        if (!$payload || !delete_transient($key)) {
+            return;
+        }
+        $email = $payload['email'];
+        if (!$this->may_send($payload)) {
+            return;
+        }
+        $subject = (string) ($payload['subject'] ?? '');
+        $message = (string) ($payload['message'] ?? '');
+        unset($payload['subject'], $payload['message']);
+        if ($subject === '' || $message === '') {
+            return;
+        }
+        $token = $this->store_token($payload, self::TOKEN_TTL_ADD);
+        $body = sprintf($message, $email, $this->confirm_url($token));
+        if (!wp_mail($email, $subject, $body)) {
+            delete_transient(self::token_key($token));
+        }
+    }
+
+    /** Whether the address may still be offered to this member, as an address or alias. */
+    private function may_send(array $payload): bool {
+        $email = $payload['email'];
+        $member_id = $payload['member_id'];
         if ($this->email_claimed_by_someone_else($email, $member_id)) {
-            wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_error' => 'in_use'], $profile_url));
-            exit;
+            return false;
         }
-
-        if (AVPVH_DB::get_member_identity_count($member_id) >= 3 && !AVPVH_DB::get_identity_by_email($email)) {
-            wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_error' => 'limit'], $profile_url));
-            exit;
+        $existing = AVPVH_DB::get_identity_by_email($email);
+        if (!empty($payload['alias_of'])) {
+            return !$existing && AVPVH_Login_Aliases::directory_available($email)
+                && AVPVH_Login_Aliases::valid_parent($member_id, $payload['alias_of']);
         }
-
-        $token = $this->store_token([
-            'mode'      => 'add',
-            'member_id' => $member_id,
-            'email'     => $email,
-        ], self::TOKEN_TTL_ADD);
-
-        $subject = __('AV Philips van Horne — bevestig je e-mailadres', 'avpvh-members');
-        $body = sprintf(
-            /* translators: 1: e-mail address, 2: confirmation link */ __("Klik op deze link om %1\$s te koppelen als inlog-e-mailadres bij AV Philips van Horne:\n\n%2\$s\n\nDeze link is een uur geldig. Was jij dit niet? Dan hoef je niets te doen.", 'avpvh-members'),
-            $email,
-            $this->confirm_url($token)
-        );
-        wp_mail($email, $subject, $body);
-
-        wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_email_sent' => '1'], $profile_url));
-        exit;
+        return empty($existing->alias_of) && ($existing || AVPVH_DB::get_member_identity_count($member_id) < 3);
     }
 
     // -------------------------------------------------------------------
@@ -133,7 +166,9 @@ class AVPVH_Email_Identity {
             );
         }
 
-        delete_transient($key); // single-use
+        if (!delete_transient($key)) {
+            wp_die(esc_html__('Deze link is verlopen.', 'avpvh-members'), '', ['response' => 400]);
+        }
         $this->confirm_add($payload);
     }
 
@@ -149,8 +184,11 @@ class AVPVH_Email_Identity {
 
         // Re-check at click time too — the address could have been claimed
         // by someone else in the window between request and click.
-        if ($this->email_claimed_by_someone_else($email, $member_id)
-            || !AVPVH_DB::ensure_identity($member_id, 'email', $email, false, true)) {
+        $saved = !$this->email_claimed_by_someone_else($email, $member_id)
+            && (!empty($payload['alias_of'])
+                ? AVPVH_Login_Aliases::add_confirmed_alias($member_id, $payload['alias_of'], $email)
+                : AVPVH_DB::ensure_identity($member_id, 'email', $email, false, true));
+        if (!$saved) {
             wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_error' => 'in_use'], $profile_url));
             exit;
         }

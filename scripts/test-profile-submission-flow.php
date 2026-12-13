@@ -88,7 +88,7 @@ class AVPVH_DB {
         $GLOBALS['deleted'][] = compact('member', 'identity');
         return true;
     }
-    public static function set_primary_identity(int $member, int $identity): void { $GLOBALS['primary'][] = compact('member', 'identity'); }
+    public static function set_primary_identity(int $member, int $identity): bool { $GLOBALS['primary'][] = compact('member', 'identity'); return true; }
     public static function get_activity(int $id): ?object { return $id === 70 ? (object) ['start_date' => '2026-07-10', 'end_date' => '2026-07-12'] : null; }
     public static function get_relationship_labels(): array { return [(object) ['id' => 1]]; }
     public static function get_relationship(int $id): ?object { return $id === 8 ? (object) ['member_id' => 20, 'related_member_id' => 10] : null; }
@@ -147,6 +147,16 @@ try {
     check('2FA member administrator saves birth year and student status for the target', $exit->kind === 'success' && $GLOBALS['writes'][0]['id'] === 30 && $GLOBALS['writes'][0]['data']['birth_year'] === 2010 && $GLOBALS['writes'][0]['data']['birth_date'] === null && $GLOBALS['writes'][0]['data']['is_student'] === 1);
     check('2FA member administrator saves the birthplace, cleaned', $GLOBALS['writes'][0]['data']['birth_place'] === 'Fictiefdorp');
     check('target locale and confirmed address are written to the target only', $GLOBALS['meta'][121]['locale'] === 'en_GB' && $GLOBALS['remembered_locale'] === null && !$GLOBALS['addresses'][0]['member_entered']);
+
+    foreach (['no' => 1, '0' => 0] as $choice => $confirmed) {
+        reset_profile();
+        $GLOBALS['officer'] = true;
+        $_POST['member_id'] = 30;
+        $_POST['is_student'] = (string) $choice;
+        profile_action([$form, 'handle_save_profile']);
+        check('administrator can set or reset non-student confirmation', $GLOBALS['writes'][0]['data']['non_student_confirmed'] === $confirmed
+            && $GLOBALS['writes'][0]['data']['is_student'] === 0);
+    }
 
     foreach ([false, true] as $two_factor) {
         reset_profile();
@@ -261,6 +271,12 @@ try {
     unset($GLOBALS['authelia_url']);
     AVPVH_Member_Profile_Form::notify_identity_change($GLOBALS['members'][50], $GLOBALS['members'][50], 'toegevoegd', 'email', 'new@example.invalid', $GLOBALS['users'][141]);
     check('completing verification consumes the request and notifies its requester', !isset($GLOBALS['transients']['avpvh_identity_request_50']) && count($GLOBALS['mail']) === 3 && $GLOBALS['mail'][2]['to'] === 'lid10@example.invalid');
+    reset_profile();
+    $GLOBALS['identities'][50][] = (object) ['id' => 3, 'provider' => 'email', 'email' => 'alias50@example.invalid', 'alias_of' => 1, 'verified_at' => '2026-01-01', 'is_primary' => 0];
+    AVPVH_Member_Profile_Form::notify_login_linked_by_code($GLOBALS['members'][50], 'microsoft', 'alias50@example.invalid');
+    check('a link made by e-mail code tells every own address, not the alias the code went to',
+        array_column($GLOBALS['mail'], 'to') === ['first50@example.invalid', 'second50@example.invalid']
+        && str_contains($GLOBALS['mail'][0]['body'], 'Microsoft-account') && str_contains($GLOBALS['mail'][0]['body'], 'alias50@example.invalid'));
     reset_profile();
     $_POST = ['member_id' => 10];
     check('requesting verification from yourself is rejected', profile_action([$form, 'handle_request_identity'])->status === 400 && !$GLOBALS['mail']);

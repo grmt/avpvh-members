@@ -261,7 +261,11 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
                 <p class="description"><?php esc_html_e('Met een datum krijgt het lid het kenmerk Overleden (en wordt ex-lid), en eindigen alle adressen op die dag. Leeg maken haalt alleen de datum weg.', 'avpvh-members'); ?></p>
             </td>
         </tr>
-        <tr><th><?php esc_html_e('Scholier/student', 'avpvh-members'); ?></th><td><?php echo !empty($member->is_student) ? esc_html__('Ja', 'avpvh-members') : esc_html__('Nee', 'avpvh-members'); ?></td></tr>
+        <tr><th><?php esc_html_e('Scholier/student', 'avpvh-members'); ?></th><td><?php echo match (true) {
+            !empty($member->is_student) => esc_html__('Ja', 'avpvh-members'),
+            !empty($member->non_student_confirmed) => esc_html__('Nee, bevestigd', 'avpvh-members'),
+            default => esc_html__('Nog niet gecontroleerd', 'avpvh-members'),
+        }; ?></td></tr>
         <tr><th><?php esc_html_e('Lid sinds', 'avpvh-members'); ?></th><td><?php echo esc_html($member->joined_year ?: '—'); ?></td></tr>
         <tr><th><?php esc_html_e('Vertrokken', 'avpvh-members'); ?></th><td><?php echo esc_html($member->left_year ?: '—'); ?></td></tr>
         <?php if ($member->status === 'inactive' || !empty($member->archive_access)) :
@@ -313,8 +317,8 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
             $login_stats = AVPVH_DB::get_login_stats_for_email($identity->email);
         ?>
             <tr>
-                <td><?php echo esc_html(ucfirst($identity->provider)); ?></td>
-                <td><?php echo esc_html($identity->email); ?></td>
+                <td><?php echo esc_html(AVPVH_Member_Profile_Sections::login_methods($identity)); ?></td>
+                <td><?php echo esc_html(AVPVH_Member_Profile_Sections::identity_label($identity)); ?></td>
                 <td>
                     <?php if ($identity->verified_at) : ?>
                         <?php esc_html_e('Ja', 'avpvh-members'); ?>
@@ -326,7 +330,7 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
                 <td><?php echo $login_stats->last_login ? esc_html(wp_date('d-m-Y H:i', strtotime($login_stats->last_login))) : '—'; ?></td>
                 <td><?php echo $identity->is_primary ? esc_html__('Ja', 'avpvh-members') : esc_html__('Nee', 'avpvh-members'); ?></td>
                 <td>
-                    <?php if (!$identity->is_primary) : ?>
+                    <?php if (!$identity->is_primary && empty($identity->alias_of)) : ?>
                     <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block;margin-right:.5rem"
                         title="<?php echo esc_attr__('Wordt ook het contactadres van het account hierboven, los van waarmee wordt ingelogd.', 'avpvh-members'); ?>">
                         <?php wp_nonce_field('avpvh_primary_identity'); ?>
@@ -337,7 +341,7 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
                     </form>
                     <?php endif; ?>
                     <?php if (!AVPVH_DB::can_delete_identity($identities, (int) $identity->id)) : ?>
-                    <span class="description" title="<?php esc_attr_e('Het enige geverifieerde inlogadres kan niet weg: koppel hieronder een ander adres en laat het lid daarmee één keer inloggen.', 'avpvh-members'); ?>"><?php esc_html_e('Enige geverifieerde', 'avpvh-members'); ?></span>
+                    <span class="description" title="<?php esc_attr_e('Verwijder eerst eventuele aliassen en zorg dat er een ander bevestigd adres overblijft.', 'avpvh-members'); ?>"><?php esc_html_e('Niet verwijderbaar', 'avpvh-members'); ?></span>
                     <?php else : ?>
                     <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block"
                         data-avpvh-confirm="<?php echo esc_attr(__('Dit e-mailadres verwijderen?', 'avpvh-members')); ?>">

@@ -14,7 +14,7 @@ class WP_REST_Request {
     public function get_param(string $key): mixed { return $this->params[$key] ?? null; }
 }
 class WP_User { public function __construct(public int $ID) {} }
-function __(string $text, string $domain = ''): string { return $text; }
+function __(string $text, string $domain = ''): string { return ($GLOBALS['test_translation'] ?? '') . $text; }
 function esc_html__(string $text, string $domain = ''): string { return esc_html($text); }
 function esc_html(string $text): string { return htmlspecialchars($text, ENT_QUOTES, 'UTF-8'); }
 function esc_attr(string $text): string { return esc_html($text); }
@@ -46,6 +46,18 @@ function wp_mail(string $to, string $subject, string $body): bool { $GLOBALS['ma
 function wp_safe_redirect(string $url): void { throw new Email_Flow_Exit('redirect', 302, $url); }
 function wp_die(string $message, string $title = '', array $args = []): void { throw new Email_Flow_Exit('die', $args['response'] ?? 500, $message); }
 
+function wp_schedule_single_event(int $time, string $hook, array $args): bool {
+    $GLOBALS['jobs'][] = $args[0];
+    return true;
+}
+class AVPVH_Login_Aliases {
+    public static function valid_parent(int $id, int $parent): bool { return $id === 10 && $parent === 7; }
+    public static function directory_available(string $email): bool { return true; }
+    public static function add_confirmed_alias(int $id, int $parent, string $email): bool {
+        $GLOBALS['saved'][] = compact('id', 'parent', 'email');
+        return self::valid_parent($id, $parent);
+    }
+}
 class AVPVH_DB {
     public static function get_member_by_wp_user(int $id): ?object {
         foreach ($GLOBALS['members'] as $member) {
@@ -73,7 +85,7 @@ function check(string $label, bool $ok): void { $GLOBALS['results'][] = [$label,
 function reset_flow(): void {
     $GLOBALS['actor'] = 101;
     $GLOBALS['members'] = [10 => (object) ['id' => 10, 'wp_user_id' => 101]];
-    foreach (['transients', 'ttls', 'mail', 'saved', 'notifications', 'nonces'] as $key) { $GLOBALS[$key] = []; }
+    foreach (['jobs', 'transients', 'ttls', 'mail', 'saved', 'notifications', 'nonces'] as $key) { $GLOBALS[$key] = []; }
     $GLOBALS['identity_count'] = 0;
     $GLOBALS['identity_owner'] = $GLOBALS['directory_owner'] = null;
     $GLOBALS['ensure_result'] = true;
@@ -89,14 +101,30 @@ function token_from_mail(): string {
     return $matches[1] ?? '';
 }
 
+function request_address(AVPVH_Email_Identity $flow): Email_Flow_Exit {
+    $GLOBALS['test_translation'] = 'visitor-language ';
+    $exit = run_flow([$flow, 'handle_start_add']);
+    unset($GLOBALS['test_translation']);
+    if ($GLOBALS['jobs']) {
+        $job = array_shift($GLOBALS['jobs']);
+        check('redirect precedes all delivery work', !$GLOBALS['mail'] && strlen($job) === 64);
+        $flow->deliver($job);
+        $flow->deliver($job);
+    }
+    return $exit;
+}
 $flow = new AVPVH_Email_Identity();
 $flow->register_routes();
 check('confirmation route supports GET and POST', $GLOBALS['route'][2]['methods'] === ['GET', 'POST']);
 reset_flow();
-$exit = run_flow([$flow, 'handle_start_add']);
+$exit = request_address($flow);
+$generic = $exit->body;
 $token = token_from_mail();
 $key = AVPVH_Email_Identity::token_key($token);
 check('request mails the normalized address and returns to the profile', $GLOBALS['mail'][0]['to'] === 'new@example.invalid' && str_contains($exit->body, 'identity_email_sent=1'));
+check('deferred confirmation mail keeps the requesting visitor language',
+    str_starts_with($GLOBALS['mail'][0]['subject'], 'visitor-language ') && str_starts_with($GLOBALS['mail'][0]['body'], 'visitor-language '));
+check('stored confirmation token holds no mail text', !str_contains($GLOBALS['transients'][$key] ?? '', 'visitor-language'));
 check('only a hash of the confirmation token is stored', strlen($token) === 64 && isset($GLOBALS['transients'][$key]) && !isset($GLOBALS['transients']['avpvh_email_identity_' . $token]));
 check('confirmation expires after one hour', $GLOBALS['ttls'][$key] === HOUR_IN_SECONDS);
 $payload = json_decode($GLOBALS['transients'][$key], true);
@@ -120,22 +148,34 @@ foreach (['anonymous', 'different_member', 'invalid_email', 'identity_claimed', 
         case 'limit': $GLOBALS['identity_count'] = 3; break;
         case 'rate': $GLOBALS['transients']['avpvh_email_identity_sent_10'] = 5; break;
     }
-    $exit = run_flow([$flow, 'handle_start_add']);
-    $errors = ['invalid_email' => 'invalid_email', 'identity_claimed' => 'in_use', 'directory_claimed' => 'in_use', 'limit' => 'limit', 'rate' => 'too_many_mails'];
-    check($case . ' request is rejected without sending mail', !$GLOBALS['mail'] && !$GLOBALS['saved'] && (isset($errors[$case]) ? str_contains($exit->body, 'identity_error=' . $errors[$case]) : $exit->status === 403));
-    if ($case === 'identity_claimed') {
-        check('rejected address probes count against the hourly limit', $GLOBALS['transients']['avpvh_email_identity_sent_10'] === 1);
+    $exit = request_address($flow);
+    if (in_array($case, ['identity_claimed', 'directory_claimed', 'limit'], true)) {
+        check($case . ' gets the same response without delivery', $exit->body === $generic && !$GLOBALS['mail'] && !$GLOBALS['saved']
+            && $GLOBALS['transients']['avpvh_email_identity_sent_10'] === 1);
+        continue;
     }
+    $errors = ['invalid_email' => 'invalid_email', 'rate' => 'too_many_mails'];
+    check($case . ' request is rejected without sending mail', !$GLOBALS['mail'] && !$GLOBALS['saved'] && (isset($errors[$case]) ? str_contains($exit->body, 'identity_error=' . $errors[$case]) : $exit->status === 403));
 }
+reset_flow();
+$_POST['alias_of'] = 7;
+$GLOBALS['identity_count'] = 3;
+check('alias confirmation is available with three addresses', request_address($flow)->body === $generic && count($GLOBALS['mail']) === 1 && !$GLOBALS['saved']);
+$token = token_from_mail();
+run_flow(fn() => $flow->handle_confirm(new WP_REST_Request('POST', ['token' => $token, 'alias_of' => 999])));
+check('only the confirmed alias is stored under the original parent', $GLOBALS['saved'] === [['id' => 10, 'parent' => 7, 'email' => 'new@example.invalid']]);
+reset_flow();
+$_POST['alias_of'] = 99;
+check('invalid parent rejected', request_address($flow)->status === 302 && !$GLOBALS['mail']);
 reset_flow();
 $GLOBALS['identity_count'] = 3;
 $GLOBALS['identity_owner'] = (object) ['member_id' => 10];
-run_flow([$flow, 'handle_start_add']);
+request_address($flow);
 check('an existing identity of the same member can be reverified at the limit', count($GLOBALS['mail']) === 1);
 
 foreach (['claimed_later', 'save_refused', 'member_deleted', 'no_wp_account'] as $case) {
     reset_flow();
-    run_flow([$flow, 'handle_start_add']);
+    request_address($flow);
     $token = token_from_mail();
     switch ($case) {
         case 'claimed_later': $GLOBALS['identity_owner'] = (object) ['member_id' => 20]; break;

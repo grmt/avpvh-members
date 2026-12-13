@@ -41,6 +41,7 @@ $status_labels = [
     <?php endif; ?>
     <p>
         <a href="<?php echo esc_url(add_query_arg(['page' => 'avpvh-add-member'], admin_url('admin.php'))); ?>" class="button"><?php esc_html_e('Nieuwe persoon', 'avpvh-members'); ?></a>
+        <a href="<?php echo esc_url(add_query_arg(['page' => 'avpvh-members', 'student_review' => 1], admin_url('admin.php'))); ?>" class="button"><?php esc_html_e('Studentstatus controleren', 'avpvh-members'); ?></a>
     </p>
     <?php AVPVH_Fees_Admin::render_year_panel($current_year); ?>
 
@@ -106,7 +107,7 @@ $status_labels = [
                             foreach ($identities as $identity) :
                                 $is_placeholder = str_ends_with(strtolower($identity->email), '@avpvh.local'); ?>
                                 <div<?php echo $is_placeholder ? ' style="color:#d63638"' : ''; ?>>
-                                    <?php echo esc_html($identity->email); ?>
+                                    <?php echo esc_html(AVPVH_Member_Profile_Sections::identity_label($identity)); ?>
                                     <?php if (empty($identity->verified_at)) : ?>
                                         <span style="color:#b32d2e;font-size:.85em;font-weight:600" title="<?php esc_attr_e('Toegevoegd door een beheerder, niet zelf geverifieerd', 'avpvh-members'); ?>">(<?php esc_html_e('niet geverifieerd', 'avpvh-members'); ?>)</span>
                                     <?php endif; ?>

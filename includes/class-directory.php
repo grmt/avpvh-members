@@ -56,11 +56,27 @@ final class AVPVH_Directory {
     }
 
     public static function create_user(string $uid, string $mail, string $display_name): true|\WP_Error {
-        $result = self::backend()->create_user($uid, $mail, $display_name);
-        if ($result === true) {
-            AVPVH_Directory_Cache::upsert(['uid' => $uid, 'mail' => $mail, 'display_name' => $display_name]);
+        return self::with_available_mail($uid, $mail, static function () use ($uid, $mail, $display_name) {
+            $result = self::backend()->create_user($uid, $mail, $display_name);
+            if ($result === true) {
+                AVPVH_Directory_Cache::upsert(['uid' => $uid, 'mail' => $mail, 'display_name' => $display_name]);
+            }
+            return $result;
+        });
+    }
+
+    private static function with_available_mail(string $uid, string $mail, callable $write): true|\WP_Error {
+        if ($mail === '' || !class_exists('AVPVH_Login_Aliases')) {
+            return $write();
         }
-        return $result;
+        return AVPVH_Login_Aliases::with_address_lock($mail, static function () use ($uid, $mail, $write) {
+            $owner = AVPVH_DB::get_identity_by_email($mail);
+            if (($owner && (!empty($owner->alias_of) || strcasecmp((string) $owner->lldap_user_id, $uid) !== 0))
+                || !AVPVH_Login_Aliases::directory_available($mail, $uid)) {
+                return new \WP_Error('avpvh_mail_conflict', 'Dit e-mailadres kan niet als contactadres worden gebruikt.');
+            }
+            return $write();
+        });
     }
 
     /** @param array{mail?: string, display_name?: string, login_aliases?: string[]} $fields */
@@ -69,14 +85,18 @@ final class AVPVH_Directory {
         if (!$fields) {
             return true;
         }
-        $result = self::backend()->update_user($uid, $fields);
-        if ($result === true) {
-            AVPVH_Directory_Cache::refresh_user($uid);
-            if (array_key_exists('mail', $fields) && class_exists('AVPVH_Login_Aliases') && AVPVH_Login_Aliases::enabled()) {
-                $member = AVPVH_DB::get_member_by_lldap_uid($uid);
-                if ($member) {
-                    AVPVH_Login_Aliases::sync_after_change((int) $member->id);
-                }
+        $result = self::with_available_mail($uid, $fields['mail'] ?? '', static function () use ($uid, $fields) {
+            $result = self::backend()->update_user($uid, $fields);
+            if ($result === true) {
+                AVPVH_Directory_Cache::refresh_user($uid);
+            }
+            return $result;
+        });
+        if ($result === true && array_key_exists('mail', $fields)
+            && class_exists('AVPVH_Login_Aliases') && AVPVH_Login_Aliases::enabled()) {
+            $member = AVPVH_DB::get_member_by_lldap_uid($uid);
+            if ($member) {
+                AVPVH_Login_Aliases::sync_after_change((int) $member->id);
             }
         }
         return $result;

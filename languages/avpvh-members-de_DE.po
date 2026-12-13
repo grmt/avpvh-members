@@ -3409,3 +3409,204 @@ msgstr "Status gespeichert. Dieses Mitglied wurde dadurch aus dem Vorstand, den 
 #: includes/class-member-status.php
 msgid "Status opgeslagen."
 msgstr "Status gespeichert."
+
+#: includes/class-oauth-verification.php:39
+msgid "Je eenmalige inlogcode voor AV Philips van Horne"
+msgstr "Dein einmaliger Anmeldecode für AV Philips van Horne"
+
+#. translators: 1: provider, 2: one-time code
+#: includes/class-oauth-verification.php:41
+#, php-format
+msgid "Je code om je %1$s-account aan je profiel bij AV Philips van Horne te koppelen is %2$s.\n\nVul de code binnen 10 minuten in op de website waar je de koppeling zelf hebt gestart. Deel de code met niemand. Heb je dit niet aangevraagd? Negeer deze e-mail."
+msgstr "Dein Code, um dein %1$s-Konto mit deinem Profil bei AV Philips van Horne zu verknüpfen, lautet %2$s.\n\nGib den Code innerhalb von 10 Minuten auf der Website ein, auf der du die Verknüpfung gestartet hast. Gib den Code an niemanden weiter. Falls du ihn nicht angefordert hast, ignoriere diese E-Mail."
+
+#: includes/class-oauth-verification.php:67
+msgid "Deze verificatie is verlopen."
+msgstr "Diese Bestätigung ist abgelaufen."
+
+#: includes/class-oauth-verification.php:68
+msgid "Opnieuw inloggen"
+msgstr "Erneut anmelden"
+
+#. translators: %s: login provider
+#: includes/class-oauth-verification.php:74
+#, php-format
+msgid "Koppel je %s-account"
+msgstr "Verknüpfe dein %s-Konto"
+
+#: includes/class-oauth-verification.php:76
+msgid "Je bent op de website nog ingelogd met je eerdere account. Na bevestiging log je in met het account dat je nu koppelt."
+msgstr "Du bist auf der Website noch mit deinem bisherigen Konto angemeldet. Nach der Bestätigung bist du mit dem neu verknüpften Konto angemeldet."
+
+#: includes/class-oauth-verification.php:81
+msgid "Als je adres bij AV Philips van Horne bekend is, stuurt de vereniging je een code. Vul die hier binnen 10 minuten in. Deel de code met niemand."
+msgstr "Wenn deine E-Mail-Adresse bei AV Philips van Horne hinterlegt ist, schickt dir der Verein einen Code. Gib ihn hier innerhalb von 10 Minuten ein. Gib den Code an niemanden weiter."
+
+#: includes/class-oauth-verification.php:82
+msgid "Eenmalige code"
+msgstr "Einmalcode"
+
+#: includes/class-oauth-verification.php:84
+msgid "Koppelen en inloggen"
+msgstr "Konto verknüpfen und anmelden"
+
+#. translators: %s: login provider
+#: includes/class-oauth-verification.php:86
+#, php-format
+msgid "Je bent aangemeld bij %s. De website van AV Philips van Horne vraagt je eenmalig om je e-mailadres te bevestigen, ook als je hier al eerder met dit account hebt ingelogd."
+msgstr "Du bist bei %s angemeldet. Die Website von AV Philips van Horne bittet dich, deine E-Mail-Adresse einmal zu bestätigen, auch wenn du dich hier schon mit diesem Konto angemeldet hast."
+
+#. translators: %s: login provider
+#: includes/class-oauth-verification.php:87
+#, php-format
+msgid "Na de koppeling herkent de website je account ook als %s een ander e-mailadres doorgeeft."
+msgstr "Nach der Verknüpfung erkennt die Website dein Konto auch dann, wenn %s eine andere E-Mail-Adresse übermittelt."
+
+#: includes/class-oauth-verification.php:88
+msgid "Vul een e-mailadres in waarmee je bij de vereniging geregistreerd staat. Pas het voorgestelde adres zo nodig aan."
+msgstr "Gib eine E-Mail-Adresse ein, die du beim Verein hinterlegt hast. Ändere bei Bedarf die vorgeschlagene Adresse."
+
+#: includes/class-oauth-verification.php:89
+msgid "E-mailadres bij de vereniging"
+msgstr "Beim Verein hinterlegte E-Mail-Adresse"
+
+#: includes/class-oauth-verification.php:91
+msgid "Het e-mailadres waarop je berichten van de vereniging ontvangt, blijft hetzelfde."
+msgstr "Du erhältst die Nachrichten des Vereins weiterhin an dieselbe E-Mail-Adresse."
+
+#: includes/class-oauth-verification.php:92
+msgid "Stuur mij een code"
+msgstr "Code anfordern"
+
+#: includes/class-oauth-verification.php:94
+msgid "Annuleren"
+msgstr "Abbrechen"
+
+#: includes/class-access.php:431
+msgid "Koppelen is niet gelukt. Controleer het inlogadres en de code of kijk in je profiel of het account al gekoppeld is. Start de aanmelding opnieuw."
+msgstr "Das Konto konnte nicht verknüpft werden. Prüfe die E-Mail-Adresse und den Code oder sieh in deinem Profil nach, ob das Konto bereits verknüpft ist. Melde dich erneut an."
+
+#: includes/class-access.php:860
+msgid "Je bent op de website nog ingelogd met je eerdere account. Controleer je inlog-e-mailadressen in je profiel."
+msgstr "Du bist auf der Website noch mit deinem bisherigen Konto angemeldet. Prüfe in deinem Profil die E-Mail-Adressen für die Anmeldung."
+
+#: includes/class-access.php:933
+msgid "Log in met een adres dat bij de vereniging bekend is."
+msgstr "Melde dich mit einer beim Verein hinterlegten E-Mail-Adresse an."
+
+#: includes/class-access.php:937
+msgid "Log in met Google, Microsoft of je gebruikersnaam en wachtwoord. Als je Google- of Microsoft-account nog niet gekoppeld is, vraagt de website je eenmalig om een code per e-mail. Voor beheerpagina’s, bijvoorbeeld om te bloggen, is ook tweestapsverificatie (2FA) nodig."
+msgstr "Melde dich mit Google, Microsoft oder deinem Benutzernamen und Passwort an. Wenn dein Google- oder Microsoft-Konto noch nicht verknüpft ist, fragt die Website nach einem Einmalcode, den du per E-Mail erhältst. Für Verwaltungsseiten, etwa zum Bloggen, ist zusätzlich eine Zwei-Faktor-Authentifizierung (2FA) nötig."
+
+#: admin/class-login-attempts-list-table.php:28
+msgid "✓ Aangemeld bij aanbieder, koppeling nog te bevestigen"
+msgstr "✓ Beim Anbieter angemeldet, Verknüpfung noch zu bestätigen"
+
+#: admin/class-login-attempts-list-table.php:135
+msgid "Account koppelen"
+msgstr "Konto verknüpfen"
+
+#: admin/class-login-attempts-list-table.php:291
+#, php-format
+msgid "✓ Aangemeld bij %s"
+msgstr "✓ Bei %s angemeldet"
+
+#: admin/class-login-attempts-list-table.php:293
+msgid "✗ Geen website-login. Doorgegeven e-mailadres niet gekoppeld."
+msgstr "✗ Keine Website-Anmeldung. Übermittelte E-Mail-Adresse nicht verknüpft."
+
+#: admin/member-detail.php:340 includes/class-member-profile-sections.php:199
+#: includes/class-member-profile-sections.php:446
+#: includes/class-member-profile-sections.php:533
+msgid "Verwijder eerst eventuele aliassen en zorg dat er een ander bevestigd adres overblijft."
+msgstr "Entferne zuerst eventuelle Aliasse und sorge dafür, dass eine andere bestätigte Adresse bleibt."
+
+#: includes/class-access.php:432
+msgid "Je bent aangemeld bij Microsoft. Het e-mailadres dat Microsoft doorgaf, is niet gekoppeld aan een lid. Dit kan een ander adres zijn dan het adres dat je hebt ingevuld."
+msgstr "Du bist bei Microsoft angemeldet. Die E-Mail-Adresse, die Microsoft übermittelt hat, ist mit keinem Mitglied verknüpft. Das kann eine andere Adresse sein als die, die du eingegeben hast."
+
+#: includes/class-access.php:433
+msgid "Je bent aangemeld bij Google. Het e-mailadres dat Google doorgaf, is niet gekoppeld aan een lid."
+msgstr "Du bist bei Google angemeldet. Die E-Mail-Adresse, die Google übermittelt hat, ist mit keinem Mitglied verknüpft."
+
+#: includes/class-admin.php:719 includes/class-member-profile-form.php:392
+msgid "Dit adres kan niet als primair adres worden ingesteld."
+msgstr "Diese Adresse kann nicht als primäre Adresse festgelegt werden."
+
+#: includes/class-email-identity.php:165
+msgid "Deze link is verlopen."
+msgstr "Dieser Link ist abgelaufen."
+
+#: includes/class-member-profile-form.php:593
+#, php-format
+msgid "Er is zojuist een %1$s gekoppeld aan jouw profiel, met een code die naar %2$s is gestuurd. Je kunt nu met dat account inloggen.\n\nWas jij dit niet? Neem dan contact op met het bestuur."
+msgstr "Soeben wurde ein %1$s mit deinem Profil verknüpft, mit einem Code, der an %2$s gesendet wurde. Du kannst dich jetzt mit diesem Konto anmelden.\n\nWarst du das nicht? Dann wende dich bitte an den Vorstand."
+
+#: includes/class-member-profile-sections.php:60
+msgid "Je kunt maximaal drie inlogadressen toevoegen. Bij elk bevestigd adres kun je extra aliassen bevestigen. Een alias verandert je contactadres niet. Je kunt Google of Microsoft koppelen aan elk bevestigd adres of elke bevestigde alias."
+msgstr "Du kannst bis zu drei Login-Adressen hinzufügen. Zu jeder bestätigten Adresse kannst du weitere Aliasse bestätigen. Ein Alias ändert deine Kontaktadresse nicht. Du kannst Google oder Microsoft mit jeder bestätigten Adresse oder jedem bestätigten Alias verknüpfen."
+
+#: includes/class-member-profile-sections.php:64
+#: includes/class-member-profile-sections.php:485
+msgid "Na synchronisatie kun je met een bevestigde alias ook met je wachtwoord inloggen."
+msgstr "Nach der Synchronisierung kannst du dich mit einem bestätigten Alias auch mit deinem Passwort anmelden."
+
+#: includes/class-member-profile-sections.php:66
+#: includes/class-member-profile-sections.php:487
+msgid "Gebruik voor inloggen met een wachtwoord je gebruikersnaam of je primaire adres."
+msgstr "Verwende für die Anmeldung mit Passwort deinen Benutzernamen oder deine primäre Adresse."
+
+#: includes/class-member-profile-sections.php:102
+#, php-format
+msgid "%1$s (alias van %2$s)"
+msgstr "%1$s (Alias von %2$s)"
+
+#: includes/class-member-profile-sections.php:120
+#, php-format
+msgid "%s koppelen"
+msgstr "%s verknüpfen"
+
+#: includes/class-member-profile-sections.php:124
+msgid "Deze koppeling verwijderen? Je inlogadres blijft behouden."
+msgstr "Diese Verknüpfung entfernen? Deine Login-Adresse bleibt erhalten."
+
+#: includes/class-member-profile-sections.php:129
+#, php-format
+msgid "%s loskoppelen"
+msgstr "%s trennen"
+
+#: includes/class-member-profile-sections.php:138
+msgid "Alias toevoegen"
+msgstr "Alias hinzufügen"
+
+#: includes/class-member-profile-sections.php:144
+msgid "E-mailadres van de alias"
+msgstr "E-Mail-Adresse des Alias"
+
+#: includes/class-member-profile-sections.php:147
+msgid "Stuur bevestigingslink"
+msgstr "Bestätigungslink senden"
+
+#: includes/class-member-profile-sections.php:238
+msgid "Je krijgt een bevestigingslink per e-mail. Daarna kun je Google of Microsoft koppelen."
+msgstr "Du erhältst einen Bestätigungslink per E-Mail. Danach kannst du Google oder Microsoft verknüpfen."
+
+#: includes/class-member-profile-sections.php:431
+msgid "Account gekoppeld. Je kunt er nu mee inloggen."
+msgstr "Konto verknüpft. Du kannst dich jetzt damit anmelden."
+
+#: includes/class-member-profile-sections.php:433
+msgid "Account losgekoppeld. Je inlogadres is behouden."
+msgstr "Konto getrennt. Deine Login-Adresse bleibt erhalten."
+
+#: includes/class-member-profile-sections.php:440
+msgid "Koppelen of loskoppelen is niet gelukt. Controleer de bestaande koppelingen of neem contact op met het secretariaat."
+msgstr "Verknüpfen oder Trennen ist fehlgeschlagen. Prüfe die bestehenden Verknüpfungen oder wende dich an das Sekretariat."
+
+#: includes/class-member-profile-sections.php:441
+msgid "Dit e-mailadres kon niet worden gekoppeld. Controleer je inlogadressen en aliassen."
+msgstr "Diese E-Mail-Adresse konnte nicht verknüpft werden. Prüfe deine Login-Adressen und Aliasse."
+
+#: includes/class-member-profile-sections.php:458
+msgid "Als je dit adres kunt koppelen, ontvang je een bevestigingslink. Controleer je inbox."
+msgstr "Wenn diese Adresse verknüpft werden kann, erhältst du einen Bestätigungslink. Sieh in deinem Posteingang nach."

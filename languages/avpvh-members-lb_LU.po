@@ -3409,3 +3409,204 @@ msgstr "Status gespäichert. Dëse Member gouf doduerch aus dem Comité, de Comi
 #: includes/class-member-status.php
 msgid "Status opgeslagen."
 msgstr "Status gespäichert."
+
+#: includes/class-oauth-verification.php:39
+msgid "Je eenmalige inlogcode voor AV Philips van Horne"
+msgstr "Däin eemolegen Umeldungscode fir AV Philips van Horne"
+
+#. translators: 1: provider, 2: one-time code
+#: includes/class-oauth-verification.php:41
+#, php-format
+msgid "Je code om je %1$s-account aan je profiel bij AV Philips van Horne te koppelen is %2$s.\n\nVul de code binnen 10 minuten in op de website waar je de koppeling zelf hebt gestart. Deel de code met niemand. Heb je dit niet aangevraagd? Negeer deze e-mail."
+msgstr "Däi Code fir däi %1$s-Kont mat dengem Profil bei AV Philips van Horne ze verbannen ass %2$s.\n\nGëff de Code bannent 10 Minutten op där Websäit an, op där s du d’Ufro gemaach hues. Gëff de Code kengem weider. Hues du en net ugefrot? Da kanns du dës E-Mail ignoréieren."
+
+#: includes/class-oauth-verification.php:67
+msgid "Deze verificatie is verlopen."
+msgstr "Dës Bestätegung ass ofgelaf."
+
+#: includes/class-oauth-verification.php:68
+msgid "Opnieuw inloggen"
+msgstr "Nees aloggen"
+
+#. translators: %s: login provider
+#: includes/class-oauth-verification.php:74
+#, php-format
+msgid "Koppel je %s-account"
+msgstr "Verbann däi %s-Kont"
+
+#: includes/class-oauth-verification.php:76
+msgid "Je bent op de website nog ingelogd met je eerdere account. Na bevestiging log je in met het account dat je nu koppelt."
+msgstr "Du bass op der Websäit nach mat dengem virege Kont ageloggt. No der Bestätegung bass du mat deem Kont ageloggt, deen s du elo verbënns."
+
+#: includes/class-oauth-verification.php:81
+msgid "Als je adres bij AV Philips van Horne bekend is, stuurt de vereniging je een code. Vul die hier binnen 10 minuten in. Deel de code met niemand."
+msgstr "Wann deng E-Mail-Adress bei AV Philips van Horne registréiert ass, schéckt de Veräin dir e Code. Gëff en hei bannent 10 Minutten an. Gëff de Code kengem weider."
+
+#: includes/class-oauth-verification.php:82
+msgid "Eenmalige code"
+msgstr "Eemolege Code"
+
+#: includes/class-oauth-verification.php:84
+msgid "Koppelen en inloggen"
+msgstr "Kont verbannen an aloggen"
+
+#. translators: %s: login provider
+#: includes/class-oauth-verification.php:86
+#, php-format
+msgid "Je bent aangemeld bij %s. De website van AV Philips van Horne vraagt je eenmalig om je e-mailadres te bevestigen, ook als je hier al eerder met dit account hebt ingelogd."
+msgstr "Du bass bei %s ageloggt. D’Websäit vun AV Philips van Horne freet dech, deng E-Mail-Adress eng Kéier ze bestätegen, och wann s du dech hei scho mat dësem Kont ageloggt hues."
+
+#. translators: %s: login provider
+#: includes/class-oauth-verification.php:87
+#, php-format
+msgid "Na de koppeling herkent de website je account ook als %s een ander e-mailadres doorgeeft."
+msgstr "No der Verknëppung erkennt d’Websäit däi Kont och wann %s eng aner E-Mail-Adress weidergëtt."
+
+#: includes/class-oauth-verification.php:88
+msgid "Vul een e-mailadres in waarmee je bij de vereniging geregistreerd staat. Pas het voorgestelde adres zo nodig aan."
+msgstr "Gëff eng E-Mail-Adress an, mat där s du beim Veräin registréiert bass. Pass déi virgeschloen Adress un, wann néideg."
+
+#: includes/class-oauth-verification.php:89
+msgid "E-mailadres bij de vereniging"
+msgstr "E-Mail-Adress beim Veräin"
+
+#: includes/class-oauth-verification.php:91
+msgid "Het e-mailadres waarop je berichten van de vereniging ontvangt, blijft hetzelfde."
+msgstr "Du kriss d’Noriichte vum Veräin weiderhin op déi selwecht E-Mail-Adress."
+
+#: includes/class-oauth-verification.php:92
+msgid "Stuur mij een code"
+msgstr "Schéck mir e Code"
+
+#: includes/class-oauth-verification.php:94
+msgid "Annuleren"
+msgstr "Ofbriechen"
+
+#: includes/class-access.php:431
+msgid "Koppelen is niet gelukt. Controleer het inlogadres en de code of kijk in je profiel of het account al gekoppeld is. Start de aanmelding opnieuw."
+msgstr "De Kont konnt net verbonne ginn. Kontrolléier d’E-Mail-Adress an de Code oder kuck an dengem Profil, ob de Kont scho verbonnen ass. Logg dech nach eng Kéier an."
+
+#: includes/class-access.php:860
+msgid "Je bent op de website nog ingelogd met je eerdere account. Controleer je inlog-e-mailadressen in je profiel."
+msgstr "Du bass op der Websäit nach mat dengem virege Kont ageloggt. Kontrolléier d’E-Mail-Adresse fir d’Aloggen an dengem Profil."
+
+#: includes/class-access.php:933
+msgid "Log in met een adres dat bij de vereniging bekend is."
+msgstr "Logg dech mat enger E-Mail-Adress an, déi beim Veräin registréiert ass."
+
+#: includes/class-access.php:937
+msgid "Log in met Google, Microsoft of je gebruikersnaam en wachtwoord. Als je Google- of Microsoft-account nog niet gekoppeld is, vraagt de website je eenmalig om een code per e-mail. Voor beheerpagina’s, bijvoorbeeld om te bloggen, is ook tweestapsverificatie (2FA) nodig."
+msgstr "Logg dech mat Google, Microsoft oder dengem Benotzernumm a Passwuert an. Wann däi Google- oder Microsoft-Kont nach net verbonnen ass, freet d’Websäit no engem eemolege Code, deen s du per E-Mail kriss. Fir d’Verwaltungssäiten, zum Beispill fir ze bloggen, brauchs du och eng Zwee-Faktor-Authentifikatioun (2FA)."
+
+#: admin/class-login-attempts-list-table.php:28
+msgid "✓ Aangemeld bij aanbieder, koppeling nog te bevestigen"
+msgstr "✓ Beim Ubidder ageloggt, Verbindung nach ze bestätegen"
+
+#: admin/class-login-attempts-list-table.php:135
+msgid "Account koppelen"
+msgstr "Kont verbannen"
+
+#: admin/class-login-attempts-list-table.php:291
+#, php-format
+msgid "✓ Aangemeld bij %s"
+msgstr "✓ Bei %s ageloggt"
+
+#: admin/class-login-attempts-list-table.php:293
+msgid "✗ Geen website-login. Doorgegeven e-mailadres niet gekoppeld."
+msgstr "✗ Keen Website-Login. Iwwermëttelt E-Mail-Adress net verbonnen."
+
+#: admin/member-detail.php:340 includes/class-member-profile-sections.php:199
+#: includes/class-member-profile-sections.php:446
+#: includes/class-member-profile-sections.php:533
+msgid "Verwijder eerst eventuele aliassen en zorg dat er een ander bevestigd adres overblijft."
+msgstr "Läsch fir d'éischt eventuell Aliasen a suerg dofir, datt eng aner bestätegt Adress bleift."
+
+#: includes/class-access.php:432
+msgid "Je bent aangemeld bij Microsoft. Het e-mailadres dat Microsoft doorgaf, is niet gekoppeld aan een lid. Dit kan een ander adres zijn dan het adres dat je hebt ingevuld."
+msgstr "Du bass bei Microsoft ageloggt. D'E-Mail-Adress, déi Microsoft iwwermëttelt huet, ass mat kengem Member verbonnen. Dat ka eng aner Adress sinn wéi déi, déi s du aginn hues."
+
+#: includes/class-access.php:433
+msgid "Je bent aangemeld bij Google. Het e-mailadres dat Google doorgaf, is niet gekoppeld aan een lid."
+msgstr "Du bass bei Google ageloggt. D'E-Mail-Adress, déi Google iwwermëttelt huet, ass mat kengem Member verbonnen."
+
+#: includes/class-admin.php:719 includes/class-member-profile-form.php:392
+msgid "Dit adres kan niet als primair adres worden ingesteld."
+msgstr "Dës Adress kann net als primär Adress agestallt ginn."
+
+#: includes/class-email-identity.php:165
+msgid "Deze link is verlopen."
+msgstr "Dëse Link ass ofgelaf."
+
+#: includes/class-member-profile-form.php:593
+#, php-format
+msgid "Er is zojuist een %1$s gekoppeld aan jouw profiel, met een code die naar %2$s is gestuurd. Je kunt nu met dat account inloggen.\n\nWas jij dit niet? Neem dan contact op met het bestuur."
+msgstr "Grad gouf e(n) %1$s mat dengem Profil verbonnen, mat engem Code, deen un %2$s geschéckt gouf. Du kanns dech elo mat deem Kont aloggen.\n\nWars du dat net? Mell dech dann beim Comité."
+
+#: includes/class-member-profile-sections.php:60
+msgid "Je kunt maximaal drie inlogadressen toevoegen. Bij elk bevestigd adres kun je extra aliassen bevestigen. Een alias verandert je contactadres niet. Je kunt Google of Microsoft koppelen aan elk bevestigd adres of elke bevestigde alias."
+msgstr "Du kanns bis zu dräi Login-Adressen derbäisetzen. Bei all bestätegter Adress kanns du extra Aliase bestätegen. En Alias ännert deng Kontaktadress net. Du kanns Google oder Microsoft mat all bestätegter Adress oder all bestätegtem Alias verbannen."
+
+#: includes/class-member-profile-sections.php:64
+#: includes/class-member-profile-sections.php:485
+msgid "Na synchronisatie kun je met een bevestigde alias ook met je wachtwoord inloggen."
+msgstr "No der Synchronisatioun kanns du dech mat engem bestätegten Alias och mat dengem Passwuert aloggen."
+
+#: includes/class-member-profile-sections.php:66
+#: includes/class-member-profile-sections.php:487
+msgid "Gebruik voor inloggen met een wachtwoord je gebruikersnaam of je primaire adres."
+msgstr "Benotz fir mat engem Passwuert anzeloggen däi Benotzernumm oder deng primär Adress."
+
+#: includes/class-member-profile-sections.php:102
+#, php-format
+msgid "%1$s (alias van %2$s)"
+msgstr "%1$s (Alias vu(n) %2$s)"
+
+#: includes/class-member-profile-sections.php:120
+#, php-format
+msgid "%s koppelen"
+msgstr "%s verbannen"
+
+#: includes/class-member-profile-sections.php:124
+msgid "Deze koppeling verwijderen? Je inlogadres blijft behouden."
+msgstr "Dës Verbindung läschen? Deng Login-Adress bleift erhalen."
+
+#: includes/class-member-profile-sections.php:129
+#, php-format
+msgid "%s loskoppelen"
+msgstr "%s trennen"
+
+#: includes/class-member-profile-sections.php:138
+msgid "Alias toevoegen"
+msgstr "Alias derbäisetzen"
+
+#: includes/class-member-profile-sections.php:144
+msgid "E-mailadres van de alias"
+msgstr "E-Mail-Adress vum Alias"
+
+#: includes/class-member-profile-sections.php:147
+msgid "Stuur bevestigingslink"
+msgstr "Bestätegungslink schécken"
+
+#: includes/class-member-profile-sections.php:238
+msgid "Je krijgt een bevestigingslink per e-mail. Daarna kun je Google of Microsoft koppelen."
+msgstr "Du kriss e Bestätegungslink per E-Mail. Duerno kanns du Google oder Microsoft verbannen."
+
+#: includes/class-member-profile-sections.php:431
+msgid "Account gekoppeld. Je kunt er nu mee inloggen."
+msgstr "Kont verbonnen. Du kanns dech elo domat aloggen."
+
+#: includes/class-member-profile-sections.php:433
+msgid "Account losgekoppeld. Je inlogadres is behouden."
+msgstr "Kont getrennt. Deng Login-Adress bleift erhalen."
+
+#: includes/class-member-profile-sections.php:440
+msgid "Koppelen of loskoppelen is niet gelukt. Controleer de bestaande koppelingen of neem contact op met het secretariaat."
+msgstr "Verbannen oder Trennen huet net geklappt. Kontrolléier déi bestehend Verbindungen oder mell dech beim Sekretariat."
+
+#: includes/class-member-profile-sections.php:441
+msgid "Dit e-mailadres kon niet worden gekoppeld. Controleer je inlogadressen en aliassen."
+msgstr "Dës E-Mail-Adress konnt net verbonne ginn. Kontrolléier deng Login-Adressen an Aliasen."
+
+#: includes/class-member-profile-sections.php:458
+msgid "Als je dit adres kunt koppelen, ontvang je een bevestigingslink. Controleer je inbox."
+msgstr "Wann dës Adress verbonne ka ginn, kriss du e Bestätegungslink. Kuck an dengem Postkëscht no."

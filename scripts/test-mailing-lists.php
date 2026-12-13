@@ -125,6 +125,42 @@ check('book order: a record without an address gets the newest one from the orde
 check('book order: a real address on the record is kept', AVPVH_Mailing_List_Sources::book_order_emails('attend_presentation')[2] === 'bram@example.test'
     && AVPVH_DB::get_member(4)->email === 'dien.test@avpvh.local');
 check('book order: no addresses for an unknown column', AVPVH_Mailing_List_Sources::book_order_emails('member_id') === []);
+$relative = static fn($a, $b, $code) => (object) [
+    'member_id' => $a, 'related_member_id' => $b, 'code' => $code,
+    'category' => $code === 'partner' ? 'partner' : 'ouder_kind',
+];
+$family = make_list('Familie', 'practical', [], [], [], [['member', 4]]);
+$target = static fn() => AVPVH_Mailing_Lists::resolve(AVPVH_Mailing_Lists::get_list($family))['recipients'][0] ?? null;
+$GLOBALS['test']['relationships'] = [$relative(4, 1, 'ouder'), $relative(2, 4, 'partner')];
+check('partner precedes parent and preserves the intended member', $target()->id === 4 && $target()->mail_via === 'partner'
+    && $target()->email === TEST_PEOPLE[2][3] && AVPVH_DB::get_member(4)->email === TEST_PEOPLE[4][3]);
+check('specific order address still precedes relatives', empty(AVPVH_Mailing_Lists::resolve(AVPVH_Mailing_Lists::get_list($book))['recipients'][1]->mail_via));
+AVPVH_Mailing_Lists::exclude($family, 2, '');
+check('excluded partner is skipped in favour of the parent', $target()->mail_via === 'ouder' && $target()->email === TEST_PEOPLE[1][3]);
+$GLOBALS['test']['relationships'] = [$relative(4, 6, 'partner'), $relative(1, 4, 'kind')];
+check('deceased partner skipped and inverse parent link works', $target()->email === TEST_PEOPLE[1][3]);
+AVPVH_Mailing_Lists::add_source($family, 'member', '1');
+check('parent already on the list receives one copy', count(AVPVH_Mailings::recipients([AVPVH_Mailing_Lists::get_list($family)])['recipients']) === 1);
+$GLOBALS['test']['relationships'] = [$relative(4, 2, 'kind')];
+check('never route to a child or local placeholder', $target()->id === 1 && AVPVH_Mailing_Lists::real_email('test@avph.local') === '');
+$news_family = AVPVH_Mailing_Lists::get_list($family);
+$news_family->kind = 'newsletter';
+$GLOBALS['test']['relationships'] = [$relative(4, 3, 'ouder')];
+$GLOBALS['test']['newsletter'] = [4];
+check('newsletter fallback needs the parent to opt in too', !AVPVH_Mailing_Lists::resolve($news_family)['recipients']);
+$GLOBALS['test']['newsletter'] = [4, 3];
+check('newsletter can reach the opted-in parent', AVPVH_Mailing_Lists::resolve($news_family)['recipients'][0]->mail_via === 'ouder');
+$GLOBALS['test']['relationships'] = [$relative(4, 1, 'ouder'), $relative(2, 4, 'partner')];
+$via = avpvh_member_mail_recipient(4);
+check('other plugins get the partner address, owner and name for a member without one',
+    $via['email'] === TEST_PEOPLE[2][3] && $via['via'] === 'partner' && $via['member_id'] === 2
+    && $via['name'] === avpvh_format_name(AVPVH_DB::get_member(2)));
+check('a member with a real address is mailed directly', avpvh_member_mail_recipient(2) === [
+    'email' => TEST_PEOPLE[2][3], 'via' => 'self', 'member_id' => 2, 'name' => avpvh_format_name(AVPVH_DB::get_member(2))]);
+$GLOBALS['test']['relationships'] = [$relative(4, 6, 'partner'), $relative(4, 2, 'kind')];
+check('nobody reachable: no deceased partner, never a child', avpvh_member_mail_recipient(4) === null && avpvh_member_mail_recipient(999) === null);
+unset($GLOBALS['test']['newsletter'], $GLOBALS['test']['relationships']);
+AVPVH_Mailing_Lists::delete_list($family);
 AVPVH_Mailing_Lists::delete_list($book);
 
 // --- Rights ----------------------------------------------------------------

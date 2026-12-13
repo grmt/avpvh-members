@@ -42,7 +42,8 @@ class AVPVH_DB {
             (object) ['id' => 4, 'attempted_at' => '2026-12-12 01:14:00', 'email' => '', 'username' => 'test', 'method' => 'authelia', 'result' => 'unknown_user', 'ip' => '192.0.2.9'],
             (object) ['id' => 5, 'attempted_at' => '2026-12-12 01:15:00', 'email' => 'fixture@example.invalid', 'username' => 'fixture.member', 'method' => 'proxy', 'result' => 'success', 'ip' => '192.0.2.7'],
             (object) ['id' => 6, 'attempted_at' => '2026-12-12 01:16:00', 'email' => 'deleted@example.invalid', 'username' => '', 'method' => 'email', 'result' => 'link_sent', 'ip' => '192.0.2.6'],
-        ], 'total' => 6];
+            (object) ['id' => 7, 'attempted_at' => '2026-12-12 01:17:00', 'email' => 'other@example.invalid', 'username' => '', 'method' => 'microsoft', 'result' => 'oauth_pending', 'ip' => '192.0.2.5'],
+        ], 'total' => 7];
     }
     public static function get_member_ids_by_emails(array $emails): array {
         return ['fixture@example.invalid' => 10, 'other@example.invalid' => 20, 'deleted@example.invalid' => 30];
@@ -112,7 +113,18 @@ foreach (['password_ok' => 'Wachtwoord geaccepteerd', 'second_factor_ok' => '2FA
     check($result . ' is a blue accepted step with its own label', str_contains($html, $label)
         && str_contains($html, 'color:#2271b1') && !str_contains($html, 'Website-login gelukt'));
 }
+check('an unconfirmed provider hint does not identify a member or offer an admin link',
+    $cell(6, 'name') === '' && $cell(6, 'email') === 'other@example.invalid'
+    && $cell(6, 'stage') === 'Account koppelen' && str_contains($cell(6, 'result'), 'nog te bevestigen'));
 check('completed website login is explicitly labelled', str_contains($cell(4, 'result'), 'Website-login gelukt'));
+foreach (['Microsoft', 'Google'] as $provider) {
+    $html = $table->column_default((object) ['method' => strtolower($provider), 'result' => 'no_member'], 'result');
+    check($provider . ' accepted the sign-in but the website could not link the address',
+        str_contains($html, 'Aangemeld bij ' . $provider) && str_contains($html, 'Geen website-login')
+        && str_contains($html, 'e-mailadres niet gekoppeld') && !str_contains($html, 'Website-login gelukt'));
+}
+check('proxy failure does not imply OAuth success', !str_contains(
+    $table->column_default((object) ['method' => 'proxy', 'result' => 'no_member'], 'result'), 'Aangemeld bij'));
 check('each login name and member looked up once', array_count_values(AVPVH_DB::$lookups) === ['uid:fixture.member' => 1, 'id:20' => 1, 'uid:test' => 1, 'id:30' => 1]);
 check('failed result shown in red', str_contains($cell(2, 'result'), 'color:#c00'));
 check('known email links to the member without an unlinked warning', str_contains($cell(0, 'email'), 'id=10')

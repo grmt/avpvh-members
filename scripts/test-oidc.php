@@ -62,6 +62,18 @@ check('microsoft personal account: accepted', $verify('microsoft', $microsoft), 
 check('microsoft work/school tenant: refused', $verify('microsoft', ['tid' => '11111111-2222-3333-4444-555555555555'] + $microsoft), null);
 check('microsoft, no email claim: refused', $verify('microsoft', array_diff_key($microsoft, ['email' => 1])), null);
 
+$account = fn(array $claims) => AVPVH_OIDC::account('google', $claims + $google, 'client-1', 'n1');
+$key = $account(['sub' => 'Stable'])['subject'];
+check('Google issuer variants agree', $account(['iss' => 'accounts.google.com', 'sub' => 'Stable'])['subject'], $key);
+check('subject comparison is case sensitive', $account(['sub' => 'stable'])['subject'] !== $key, true);
+check('different issuers do not collide', AVPVH_OIDC::account('microsoft', ['sub' => 'Stable'] + $microsoft, 'client-1', 'n1')['subject'] !== $key, true);
+check('unverified Google email is never suggested', $account(['sub' => 'Stable', 'email_verified' => false]), ['subject' => $key, 'email' => '']);
+foreach (['', 123, ['a'], false, ' ', str_repeat('x', 256)] as $bad) {
+    check('invalid subject rejected', $account(['sub' => $bad]), null);
+}
+check('subject cannot bypass nonce', $account(['sub' => 'Stable', 'nonce' => 'other']), null);
+check('subject cannot bypass tenant', AVPVH_OIDC::account('microsoft', ['sub' => 'Stable', 'tid' => 'other'] + $microsoft, 'client-1', 'n1'), null);
+
 $jwt = 'h.' . AVPVH_OIDC::base64url((string) json_encode($google)) . '.s';
 check('claims read from a JWT payload', AVPVH_OIDC::claims($jwt)['email'] ?? null, 'Lid@Example.org');
 check('not a JWT: no claims', AVPVH_OIDC::claims('abc'), null);

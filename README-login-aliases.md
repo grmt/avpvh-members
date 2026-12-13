@@ -1,9 +1,12 @@
 # Password login with verified extra addresses
 
-Members can confirm up to three login addresses on their profile. With this
-feature enabled, every verified address (plain email, Google or Microsoft)
-also works with the existing Authelia password. A pending confirmation or
+Members can confirm up to three login addresses on their profile and add
+confirmed aliases under each. An alias can be used to link Google or Microsoft
+on the website independently of the password integration. With this
+feature enabled, every verified registered address also works with the existing Authelia password. A pending confirmation or
 an address merely entered by an administrator does not become an alias.
+Google and Microsoft account links are separate. A provider alias alone is
+never added to LDAP.
 
 The LDAP attributes have separate purposes:
 

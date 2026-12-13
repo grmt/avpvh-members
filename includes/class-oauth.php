@@ -1,10 +1,12 @@
 <?php
 defined('ABSPATH') || exit;
+require_once __DIR__ . '/class-oauth-links.php';
+require_once __DIR__ . '/class-oauth-verification.php';
 
 /**
  * "Inloggen met Google/Microsoft" on the main site, and "add this account
- * to my profile". State bound to the browser, PKCE and a verified address
- * from the ID token: see AVPVH_OIDC.
+ * to my profile". State bound to the browser, PKCE and an issuer-scoped
+ * subject from the ID token: see AVPVH_OIDC.
  */
 class AVPVH_OAuth {
 
@@ -27,6 +29,8 @@ class AVPVH_OAuth {
     ];
 
     public function __construct() {
+        add_action(AVPVH_OAuth_Verification::DELIVERY_HOOK, [AVPVH_OAuth_Verification::class, 'deliver']);
+        add_action('admin_post_avpvh_unlink_oauth', [$this, 'unlink']);
         add_action('rest_api_init', [$this, 'register_routes']);
         add_filter('allowed_redirect_hosts', [$this, 'allow_provider_hosts']);
     }
@@ -43,6 +47,11 @@ class AVPVH_OAuth {
     }
 
     public function register_routes(): void {
+        register_rest_route(self::REST_NAMESPACE, '/oauth/verify', [
+            'methods' => 'POST',
+            'callback' => [$this, 'verify'],
+            'permission_callback' => '__return_true', // Browser secret and one-time proof checked in submit().
+        ]);
         foreach (array_keys(self::PROVIDERS) as $provider) {
             register_rest_route(self::REST_NAMESPACE, '/oauth/' . $provider . '/start', [
                 'methods'             => 'GET',
@@ -78,6 +87,11 @@ class AVPVH_OAuth {
             if (!$own_member || (int) $own_member->id !== $add_member_id) {
                 wp_die('Geen toegang.', 'Fout', ['response' => 403]);
             }
+            $identity_id = (int) $request->get_param('identity_id');
+            $identity = self::own_identity($add_member_id, $identity_id);
+            if (!$identity || empty($identity->verified_at) || wp_get_session_token() === '') {
+                wp_die('Kies een bevestigd inlogadres op je eigen profiel.', 'Fout', ['response' => 403]);
+            }
             // JSON, not a serialized array: AVPVH_Visitor_Delete_Accounts::tokens()
             // finds a member's pending flows by decoding these.
             set_transient($state_key, wp_json_encode([
@@ -85,6 +99,9 @@ class AVPVH_OAuth {
                 'mode'               => 'add',
                 'member_id'          => $add_member_id,
                 'requesting_user_id' => get_current_user_id(),
+                'session'            => hash('sha256', wp_get_session_token()),
+                'identity_id'        => $identity_id,
+                'email'              => $identity->email,
                 'verifier'           => $flow['verifier'],
                 'nonce'              => $flow['nonce'],
             ]), AVPVH_OIDC::STATE_TTL);
@@ -161,54 +178,64 @@ class AVPVH_OAuth {
             wp_safe_redirect(home_url('/avpvh-login/?login_error=oauth_expired'));
             exit;
         }
-        delete_transient($key);
-
-        $add_request = ($stored['mode'] ?? '') === 'add' ? $stored : null;
-        $redirect_to = (string) ($stored['redirect_to'] ?? '');
-
-        $email = $this->fetch_email($provider, $code, (string) $stored['verifier'], (string) $stored['nonce']);
-        if (!$email) {
-            wp_die('Kon e-mailadres niet ophalen bij ' . esc_html(self::PROVIDERS[$provider]['label']) . '.', 'Fout', ['response' => 502]);
-        }
-
-        if ($add_request) {
-            $this->handle_add_identity_callback($provider, $email, $add_request);
-            return;
-        }
-
-        // An admin-added identity is stored under a placeholder provider (see
-        // handle_add_identity()), so an exact provider+email match can miss
-        // it — fall back to matching the email alone before giving up.
-        $member_identity = AVPVH_DB::get_member_identity($provider, $email)
-            ?? AVPVH_DB::get_identity_by_email($email);
-        $member = $member_identity
-            ? AVPVH_DB::get_member((int) $member_identity->member_id)
-            : AVPVH_DB::get_member_by_email($email);
-        if (!$member) {
-            $this->record_ip_failure();
-            AVPVH_DB::log_attempt($email, $provider, 'no_member');
-            wp_safe_redirect(home_url('/avpvh-login/?login_error=no_member'));
+        if (!delete_transient($key)) {
+            wp_safe_redirect(home_url('/avpvh-login/?login_error=oauth_expired'));
             exit;
         }
 
-        // Also runs when the matched row exists but under the wrong
-        // provider or still unverified — ensure_identity() upgrades it
-        // in place (by email) rather than adding a duplicate.
-        $needs_upgrade = !$member_identity || $member_identity->provider !== $provider || !$member_identity->verified_at;
-        if ($needs_upgrade && !AVPVH_DB::ensure_identity((int) $member->id, $provider, $email, false, true)) {
-            // Deliberate diagnostic logging, not leftover debug code — this
-            // is the only signal an admin gets that a login worked but the
-            // identity link failed (3-identity limit or invalid provider).
-            // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
-            error_log("AVPVH_OAuth: failed to link {$provider} identity ({$email}) for member {$member->id} — at 3-identity limit or invalid provider.");
+        $account = $this->fetch_account($provider, $code, (string) $stored['verifier'], (string) $stored['nonce']);
+        if (!$account) {
+            wp_safe_redirect(home_url('/avpvh-login/?login_error=oauth_failed'));
+            exit;
+        }
+        if (($stored['mode'] ?? '') === 'add') {
+            $this->handle_add_identity_callback($provider, $account['subject'], $stored);
         }
 
-        $user = AVPVH_DB::get_or_create_wp_user($email, $member);
+        $redirect_to = (string) ($stored['redirect_to'] ?? '');
+        $identity = AVPVH_OAuth_Links::find($provider, $account['subject']);
+        if (!$identity) {
+            if ($account['email'] !== '') {
+                AVPVH_DB::log_attempt($account['email'], $provider, 'oauth_pending');
+            }
+            AVPVH_OAuth_Verification::begin($provider, $account, $redirect_to);
+        }
+        $this->login($provider, $identity, $redirect_to);
+    }
+
+    public function verify(\WP_REST_Request $request): void {
+        $payload = AVPVH_OAuth_Verification::submit($request);
+        $identity = AVPVH_OAuth_Links::find($payload['provider'], $payload['subject']);
+        if (!$identity || (int) $identity->member_id !== $payload['member_id']) {
+            wp_safe_redirect(home_url('/avpvh-login/?login_error=oauth_link_failed'));
+            exit;
+        }
+        // Linking from the profile notifies; so must this sign-in route,
+        // which only needed a code sent to one (possibly alias) address.
+        $member = AVPVH_DB::get_member((int) $payload['member_id']);
+        if ($member) {
+            AVPVH_Member_Profile_Form::notify_login_linked_by_code($member, $payload['provider'], (string) $payload['email']);
+        }
+        $this->login($payload['provider'], $identity, $payload['redirect_to']);
+    }
+
+    private function login(string $provider, object $identity, string $redirect_to): never {
+        $member = AVPVH_DB::get_member((int) $identity->member_id);
+        $email = $identity->email;
+        if (!$member) {
+            $this->record_ip_failure();
+            AVPVH_DB::log_attempt($email, $provider, 'no_member');
+            wp_safe_redirect(home_url('/avpvh-login/?login_error=' . $provider . '_no_member'));
+            exit;
+        }
+
+        // Provision WordPress only from the registered directory account.
+        $user = AVPVH_DB::get_or_create_wp_user((string) $member->email, $member);
         if (!$user) {
+            AVPVH_DB::log_attempt($email, $provider, 'no_account');
             wp_die('Kon WordPress-gebruiker niet aanmaken.', 'Fout', ['response' => 500]);
         }
 
-        AVPVH_DB::log_attempt($email, $provider, 'success');
         // OAuth and Authelia keep separate browser sessions. End the old WP
         // session first; the Authelia session is ended below, so an Authelia
         // (2FA) session of another account can't outlive this login.
@@ -216,6 +243,7 @@ class AVPVH_OAuth {
         AVPVH_Access::mark_next_session_auth('oauth', false);
         wp_set_current_user($user->ID);
         wp_set_auth_cookie($user->ID, true);
+        AVPVH_DB::log_attempt($email, $provider, 'success');
         do_action('wp_login', $user->user_login, $user); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- deliberately firing WP core's own wp_login hook (not a custom hook) so other code listening for a normal login still runs on this OAuth bridge
 
         $target = AVPVH_Access::safe_same_site_redirect($redirect_to);
@@ -229,76 +257,61 @@ class AVPVH_OAuth {
         exit;
     }
 
-    /**
-     * Handles the callback for "verify and add this account to my profile"
-     * (started from the member profile page, not a login attempt). The
-     * OAuth round-trip itself is the proof that the requesting user
-     * actually controls this e-mail address.
-     */
-    private function handle_add_identity_callback(string $provider, string $email, array $add_request): void {
-        $member_id  = (int) $add_request['member_id'];
-        $user_id    = (int) $add_request['requesting_user_id'];
-        $profile_url = method_exists('AVPVH_Nav_Auth', 'profile_url') ? AVPVH_Nav_Auth::profile_url() : home_url('/member-profile/');
-        $redirect_args = ['member_id' => $member_id];
-
-        // Identify the requester from the state transient we issued at the
-        // start of the flow, not from the request's own cookies: REST
-        // requests reached via a plain browser redirect (as this callback
-        // is, from Google/Microsoft) don't carry the wp_rest nonce cookie
-        // auth needs, so is_user_logged_in() can't be trusted here. The
-        // transient - keyed by the random `state` value we generated, which
-        // must also match this browser's state cookie - is the CSRF
-        // protection for this flow.
-        $requesting_user = $user_id ? get_userdata($user_id) : false;
-        if (!$requesting_user) {
-            wp_safe_redirect(add_query_arg($redirect_args + ['identity_error' => 'not_you'], $profile_url));
-            exit;
+    private static function own_identity(int $member_id, int $identity_id): ?object {
+        foreach (AVPVH_DB::get_member_identities($member_id) as $identity) {
+            if ((int) $identity->id === $identity_id) {
+                return $identity;
+            }
         }
+        return null;
+    }
 
-        // Self only. The OAuth round-trip only proves who completed it, not
-        // that it's actually $member_id, so a household member (e.g. a
-        // spouse) must not be able to attach their own account as a login
-        // identity for someone else's profile.
-        $own_member = AVPVH_DB::get_member_by_wp_user($user_id);
-        if (!$own_member || (int) $own_member->id !== $member_id) {
-            wp_die('Geen toegang.', 'Fout', ['response' => 403]);
+    private function handle_add_identity_callback(string $provider, string $subject, array $stored): never {
+        $member_id = (int) $stored['member_id'];
+        $user_id = (int) $stored['requesting_user_id'];
+        $args = ['member_id' => $member_id];
+        // A REST redirect has no wp_rest nonce. Validate the incoming cookie
+        // directly, including the exact session that started this self-link.
+        if (!$user_id || wp_validate_auth_cookie('', 'logged_in') !== $user_id
+            || !hash_equals($stored['session'] ?? '', hash('sha256', wp_get_session_token()))
+            || !($member = AVPVH_DB::get_member_by_wp_user($user_id)) || (int) $member->id !== $member_id) {
+            $args['identity_error'] = 'not_you';
+        } elseif (!AVPVH_OAuth_Links::bind($provider, $subject, $member_id, (int) $stored['identity_id'], $stored['email'], false)) {
+            $args['identity_error'] = 'oauth_conflict';
+        } else {
+            AVPVH_Member_Profile_Form::notify_identity_change($member, $member, 'gekoppeld', $provider, $stored['email'], get_userdata($user_id));
+            $args['oauth_linked'] = '1';
         }
-
-        // Never let this e-mail be claimed if it's already linked to someone else.
-        $existing_identity = AVPVH_DB::get_identity_by_email($email);
-        if ($existing_identity && (int) $existing_identity->member_id !== $member_id) {
-            wp_safe_redirect(add_query_arg($redirect_args + ['identity_error' => 'in_use'], $profile_url));
-            exit;
-        }
-        $existing_owner = AVPVH_DB::get_member_by_email($email);
-        if ($existing_owner && (int) $existing_owner->id !== $member_id) {
-            wp_safe_redirect(add_query_arg($redirect_args + ['identity_error' => 'in_use'], $profile_url));
-            exit;
-        }
-
-        $member = AVPVH_DB::get_member($member_id);
-        if (!$member || !AVPVH_DB::ensure_identity($member_id, $provider, $email, false, true)) {
-            wp_safe_redirect(add_query_arg($redirect_args + ['identity_error' => 'limit'], $profile_url));
-            exit;
-        }
-
-        AVPVH_Member_Profile_Form::notify_identity_change($member, $own_member, 'toegevoegd', $provider, $email, $requesting_user);
-
-        wp_safe_redirect(add_query_arg($redirect_args + ['identity_added' => '1'], $profile_url));
+        wp_safe_redirect(add_query_arg($args, AVPVH_Nav_Auth::profile_url()));
         exit;
     }
 
-    /**
-     * The address from the ID token, only when the provider vouches for it
-     * (AVPVH_OIDC::verified_email()): an unverified Google address or a
-     * non-personal Microsoft account gives null.
-     */
-    private function fetch_email(string $provider, string $code, string $verifier, string $nonce): ?string {
+    public function unlink(): void {
+        $provider = sanitize_key(wp_unslash($_POST['provider'] ?? ''));
+        $identity_id = absint(wp_unslash($_POST['identity_id'] ?? 0));
+        check_admin_referer('avpvh_unlink_oauth_' . $provider . '_' . $identity_id);
+        $member = AVPVH_DB::get_member_by_wp_user(get_current_user_id());
+        if (!$member || !isset(self::PROVIDERS[$provider]) || !($row = self::own_identity((int) $member->id, $identity_id))) {
+            wp_die('Geen toegang.', 'Fout', ['response' => 403]);
+        }
+        $subject = $row->{$provider . '_subject'} ?? '';
+        if (AVPVH_OAuth_Links::unlink($provider, (int) $member->id, $identity_id, $subject)) {
+            AVPVH_Member_Profile_Form::notify_identity_change($member, $member, 'losgekoppeld', $provider, $row->email);
+            $args = ['oauth_unlinked' => '1'];
+        } else {
+            $args = ['identity_error' => 'oauth_conflict'];
+        }
+        wp_safe_redirect(add_query_arg($args, AVPVH_Nav_Auth::profile_url()));
+        exit;
+    }
+
+    private function fetch_account(string $provider, string $code, string $verifier, string $nonce): ?array {
         $config    = self::PROVIDERS[$provider];
         $client_id = (string) get_option('avpvh_oauth_' . $provider . '_client_id');
 
         $token = wp_remote_post($config['token_url'], [
             'timeout' => 10,
+            'redirection' => 0,
             'body'    => [
                 'client_id'     => $client_id,
                 'client_secret' => get_option('avpvh_oauth_' . $provider . '_client_secret'),
@@ -314,21 +327,20 @@ class AVPVH_OAuth {
         }
 
         $id_token = (string) (json_decode(wp_remote_retrieve_body($token), true)['id_token'] ?? '');
-        $email    = AVPVH_OIDC::verified_email($provider, AVPVH_OIDC::claims($id_token), $client_id, $nonce);
-        return $email ? sanitize_email($email) : null;
+        return AVPVH_OIDC::account($provider, AVPVH_OIDC::claims($id_token), $client_id, $nonce);
     }
 
     private function callback_url(string $provider): string {
         return self::route_url($provider, 'callback');
     }
 
-    public static function add_identity_url(string $provider, int $member_id): string {
+    public static function add_identity_url(string $provider, int $member_id, int $identity_id): string {
         // Cookie-authenticated REST requests need a valid wp_rest nonce or
         // WordPress ignores the logged-in cookie entirely (CSRF protection) —
         // without this, is_user_logged_in() would see a guest even though the
         // member is clearly logged in in their browser.
         return add_query_arg(
-            ['add_member_id' => $member_id, '_wpnonce' => wp_create_nonce('wp_rest')],
+            ['add_member_id' => $member_id, 'identity_id' => $identity_id, '_wpnonce' => wp_create_nonce('wp_rest')],
             self::route_url($provider, 'start')
         );
     }

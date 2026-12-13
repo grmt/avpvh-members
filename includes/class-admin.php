@@ -8,6 +8,7 @@ class AVPVH_Admin {
         add_filter('set_screen_option_avpvh_login_attempts_per_page', static function ($status, $option, $value) {
             return max(1, min(500, (int) $value));
         }, 10, 3);
+        add_action('admin_post_avpvh_confirm_non_student', [AVPVH_Student_Review::class, 'confirm']);
         add_action('admin_post_avpvh_save_settings', [$this, 'handle_save_settings']);
         add_action('admin_post_avpvh_test_oauth',    [$this, 'handle_test_oauth']);
         add_action('admin_post_avpvh_add_identity',   [$this, 'handle_add_identity']);
@@ -254,6 +255,10 @@ class AVPVH_Admin {
     }
 
     public function render_members_list(): void {
+        if (!empty($_GET['student_review'])) {
+            require_once AVPVH_PLUGIN_DIR . 'admin/student-review.php';
+            return;
+        }
         require_once AVPVH_PLUGIN_DIR . 'admin/members-list.php';
     }
 
@@ -710,7 +715,9 @@ class AVPVH_Admin {
         $member_id   = absint(wp_unslash($_POST['member_id'] ?? 0));
         $this->require_elevated_target_admin($member_id);
         $identity_id = absint(wp_unslash($_POST['identity_id'] ?? 0));
-        AVPVH_DB::set_primary_identity($member_id, $identity_id);
+        if (!AVPVH_DB::set_primary_identity($member_id, $identity_id)) {
+            wp_die(esc_html__('Dit adres kan niet als primair adres worden ingesteld.', 'avpvh-members'), '', ['response' => 400]);
+        }
 
         // The OpenLDAP contact e-mail (this page's "E-mail" field, used for
         // correspondence, separate from login) should follow whichever

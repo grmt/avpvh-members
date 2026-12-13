@@ -388,7 +388,9 @@ class AVPVH_Member_Profile_Form {
                 wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_error' => 'unverified'], self::back_url()));
                 exit;
             }
-            AVPVH_DB::set_primary_identity($member_id, $identity_id);
+            if (!empty($target->alias_of) || !AVPVH_DB::set_primary_identity($member_id, $identity_id)) {
+                wp_die(esc_html__('Dit adres kan niet als primair adres worden ingesteld.', 'avpvh-members'), '', ['response' => 400]);
+            }
             $result = AVPVH_Directory::update_user($member->lldap_user_id, ['mail' => $target->email]);
             if (is_wp_error($result)) {
                 error_log("AVPVH_Member_Profile_Form: failed to sync primary identity to OpenLDAP for member {$member_id}: " . $result->get_error_message()); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- operational failure log
@@ -569,13 +571,38 @@ class AVPVH_Member_Profile_Form {
      * window) — adding is self-only (see class-oauth.php), so that's the
      * only way a requester learns it actually happened.
      */
-    public static function notify_identity_change(object $member, ?object $actor_member, string $action, string $provider, string $email, ?\WP_User $actor_user = null): void {
+    private static function provider_label(string $provider): string {
         $provider_labels = [
             'email'     => __('e-mailadres', 'avpvh-members'),
             'google'    => __('Google-account', 'avpvh-members'),
             'microsoft' => __('Microsoft-account', 'avpvh-members'),
         ];
-        $provider_label = $provider_labels[$provider] ?? $provider;
+        return $provider_labels[$provider] ?? $provider;
+    }
+
+    /**
+     * A Google or Microsoft account was linked while signing in, proven only
+     * by a code sent to $email (which may be an alias). Nobody is logged in
+     * yet, so there is no actor: tell every own (non-alias) address of the
+     * member, so a link made through a borrowed mailbox does not go unseen.
+     */
+    public static function notify_login_linked_by_code(object $member, string $provider, string $email): void {
+        $subject = __('AV Philips van Horne — inloggegevens gewijzigd', 'avpvh-members');
+        $body = sprintf(
+            /* translators: 1: login method (Google-account/Microsoft-account), 2: e-mail address the code was sent to */
+            __("Er is zojuist een %1\$s gekoppeld aan jouw profiel, met een code die naar %2\$s is gestuurd. Je kunt nu met dat account inloggen.\n\nWas jij dit niet? Neem dan contact op met het bestuur.", 'avpvh-members'),
+            self::provider_label($provider),
+            $email
+        );
+        foreach (AVPVH_DB::get_member_identities((int) $member->id) as $identity) {
+            if (empty($identity->alias_of)) {
+                wp_mail($identity->email, $subject, $body);
+            }
+        }
+    }
+
+    public static function notify_identity_change(object $member, ?object $actor_member, string $action, string $provider, string $email, ?\WP_User $actor_user = null): void {
+        $provider_label = self::provider_label($provider);
         $member_name = avpvh_format_name($member);
 
         $actor_user = $actor_user ?: wp_get_current_user();
@@ -600,7 +627,9 @@ class AVPVH_Member_Profile_Form {
                 esc_html($actor_user->display_name ?: $actor_user->user_login)
             );
             foreach (AVPVH_DB::get_member_identities((int) $member->id) as $identity) {
-                wp_mail($identity->email, $subject, $body_member);
+                if (empty($identity->alias_of)) {
+                    wp_mail($identity->email, $subject, $body_member);
+                }
             }
         }
 
@@ -666,7 +695,10 @@ class AVPVH_Member_Profile_Form {
         if ($is_admin) {
             [$fields['birth_date'], $fields['birth_year']] = self::parse_birth_date(sanitize_text_field($data['birth_date'] ?? ''));
             $fields['birth_place'] = mb_substr(sanitize_text_field($data['birth_place'] ?? ''), 0, 100);
-            $fields['is_student'] = !empty($data['is_student']) ? 1 : 0;
+            if (isset($data['is_student'])) {
+                $fields['is_student'] = (int) ((string) $data['is_student'] === '1');
+                $fields['non_student_confirmed'] = (int) ($data['is_student'] === 'no');
+            }
         }
 
         return $fields;
