@@ -6,9 +6,9 @@
  * - state, also bound to the browser by an HttpOnly cookie, so a callback
  *   URL started in someone else's browser is refused (login CSRF);
  * - PKCE, so an intercepted code is useless without our verifier;
- * - the address from the ID token, only when the provider vouches for it:
- *   Google's email_verified, or a Microsoft personal account (the consumers
- *   tenant), with issuer, audience, expiry and nonce checked.
+ * - issuer, audience, expiry, nonce and personal Microsoft tenant.
+ * Main-site authentication uses the issuer and subject. A provider email
+ * is only a suggestion for the separate mailbox verification step.
  *
  * The ID token comes straight from the provider's token endpoint over TLS,
  * in exchange for our client secret and the PKCE verifier, so its signature
@@ -107,29 +107,48 @@ class AVPVH_OIDC {
         return is_array($claims) ? $claims : null;
     }
 
-    /**
-     * The lower-cased address in an ID token the provider vouches for, or
-     * null.
-     *
-     * @param array<string>|null $issuers default: self::ISSUERS[$provider]
-     */
-    public static function verified_email(string $provider, ?array $claims, string $client_id, string $nonce, ?array $issuers = null): ?string {
+    private static function valid_token(string $provider, ?array $claims, string $client_id, string $nonce, ?array $issuers = null): bool {
         $issuers ??= self::ISSUERS[$provider] ?? [];
-        if (!$claims
+        if (!$claims || $client_id === '' || !isset(self::ISSUERS[$provider])
             || !in_array($claims['iss'] ?? '', $issuers, true)
             || !in_array($client_id, (array) ($claims['aud'] ?? []), true)
             || (count((array) ($claims['aud'] ?? [])) > 1 && ($claims['azp'] ?? '') !== $client_id)
             || (isset($claims['azp']) && $claims['azp'] !== $client_id)
-            || (int) ($claims['exp'] ?? 0) < time()
-            || $nonce === ''
-            || !hash_equals($nonce, (string) ($claims['nonce'] ?? ''))) {
+            || !is_int($claims['exp'] ?? null) || $claims['exp'] <= time()
+            || $nonce === '' || !is_string($claims['nonce'] ?? null)
+            || !hash_equals($nonce, $claims['nonce'])) {
+            return false;
+        }
+        return $provider !== 'microsoft' || ($claims['tid'] ?? '') === self::MICROSOFT_CONSUMERS;
+    }
+
+    /** @return array{subject: string, email: string}|null */
+    public static function account(string $provider, ?array $claims, string $client_id, string $nonce): ?array {
+        $sub = $claims['sub'] ?? null;
+        if (!self::valid_token($provider, $claims, $client_id, $nonce)
+            || !is_string($sub) || !preg_match('/\A[\x21-\x7e]{1,255}\z/', $sub)) {
             return null;
         }
-        $verified = $provider === 'google'
-            ? ($claims['email_verified'] ?? false) === true
-            : ($claims['tid'] ?? '') === self::MICROSOFT_CONSUMERS;
-        $email = strtolower(trim((string) ($claims['email'] ?? '')));
-        return $verified && is_email($email) ? $email : null;
+        // Google emits two equivalent spellings. Keep sub case-sensitive
+        // even on sites with case-insensitive SQL collations.
+        return [
+            'subject' => hash('sha256', self::ISSUERS[$provider][0] . "\0" . $sub),
+            'email'   => self::email_hint($provider, $claims) ?? '',
+        ];
+    }
+
+    /** Existing tenant sites have their own directory and matching policy. */
+    public static function verified_email(string $provider, ?array $claims, string $client_id, string $nonce, ?array $issuers = null): ?string {
+        return self::valid_token($provider, $claims, $client_id, $nonce, $issuers)
+            ? self::email_hint($provider, $claims) : null;
+    }
+
+    private static function email_hint(string $provider, array $claims): ?string {
+        if (!is_string($claims['email'] ?? null) || ($provider === 'google' && ($claims['email_verified'] ?? false) !== true)) {
+            return null;
+        }
+        $email = strtolower(trim($claims['email']));
+        return is_email($email) ? $email : null;
     }
 
     private static function set_cookie(string $value, int $expires): void {

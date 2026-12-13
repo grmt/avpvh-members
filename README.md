@@ -4,7 +4,7 @@ WordPress plugin for AVP Philips van Horne to manage members, camp participation
 
 ## Features
 
-- **OAuth2 Login:** Members log in with Google or Microsoft. Login flow matches their registered email address to the member database.
+- **OAuth2 Login:** Members link a Google or personal Microsoft account once. The website recognises the account by its OpenID Connect issuer and subject, including when a different alias is used.
 - **SSO Password Login:** Authelia username+password login via "Inloggen met wachtwoord" using a 1FA SSO callback (`/avpvh-sso/`).
 - **Verified login aliases (opt-in):** Extra confirmed addresses also work with the same Authelia password; the primary address stays the destination for mailing lists and account messages. Setup and rollback: [README-login-aliases.md](README-login-aliases.md).
 - **Step-Up 2FA:** Normal member access requires only 1FA (OAuth or password). Stepping up to administrative areas (`/wp-admin/**`) triggers Authelia two-factor authentication (TOTP/WebAuthn).
@@ -33,10 +33,47 @@ Browser ──► nginx ──auth_request──► Authelia ──LDAP──►
 
 | Flow | When | Factor Level |
 |------|------|--------------|
-| Google / Microsoft OAuth2 | Member logs in via `/avpvh-login/` using their personal account | 1FA |
+| Google / Microsoft OAuth2 | Member logs in via `/avpvh-login/` using a linked personal account | 1FA |
 | Authelia (wachtwoord) | Member logs in via Authelia with username + password via `/avpvh-sso/` | 1FA |
 | Proxy header (auto-login) | Authelia session active; `HTTP_REMOTE_USER` passed by nginx to WordPress | 1FA or 2FA |
 | Step-Up 2FA | Member accesses `/wp-admin/**` or admin tools | 2FA (TOTP/WebAuthn) |
+
+### Connecting Google and Microsoft accounts
+
+On the main members site, version 1.0.168 upgrades the schema to 2.48.
+Existing login addresses remain intact. Each account needs a one-time link,
+including accounts used before the upgrade. Existing records have no provider
+subject from which to reconstruct that link. No bulk mail or automatic
+email-based linking takes place.
+
+- Signed in, open **Mijn profiel → Inlog-e-mailadressen** and choose
+  **Google koppelen** or **Microsoft koppelen** next to a verified address.
+  Select your own provider account. You can unlink either provider separately.
+- Alternatively, sign in with Google or Microsoft. At first sign-in enter
+  the address registered with the association, correcting the suggested
+  address if necessary. Enter the eight-digit code sent to that mailbox in
+  the initiating browser within ten minutes. A wrong code consumes the
+  challenge. Start over to request another. Requests are limited to five per
+  IP, address and provider account in a 15-minute window.
+- If an account is already linked to another member, the website cannot
+  transfer it. A member must remove an old link before replacing it. Removing
+  an address removes its links. A member merge transfers its identity rows.
+
+Each of the three login addresses can carry one Google and one Microsoft
+account. The nullable unique columns `google_subject` and `microsoft_subject`
+store SHA-256 digests of the canonical issuer, a zero byte and the exact
+case-sensitive subject. Google issuer variants share a canonical spelling.
+The historical `provider` field does not confer access. A provider alias
+does not consume another email slot, become an LDAP alias or change the
+member's contact address. The optional LDAP alias feature continues to
+mirror independently verified registered addresses only.
+
+A provider sign-in awaiting verification appears as `oauth_pending` when
+the provider supplies an email hint. A completed login records the registered
+address. Unlinked addresses are never used as WordPress user selectors.
+Retain the Microsoft client ID when rotating secrets. A different app
+registration may issue different subjects and require relinking. No new
+provider scopes are needed. Tenant sites retain their own sign-in policy.
 
 ### Authelia access control
 

@@ -15,6 +15,7 @@ class Callback_Exit extends Error {
 }
 class WP_REST_Request {
     public function __construct(private array $params) {}
+    public function get_body_params(): array { return $this->params; }
     public function get_param(string $key): mixed { return $this->params[$key] ?? null; }
 }
 class WP_User {
@@ -34,6 +35,8 @@ function sanitize_text_field(string $text): string { return trim($text); }
 function sanitize_email(string $text): string { return filter_var($text, FILTER_VALIDATE_EMAIL) ? $text : ''; }
 function sanitize_key(string $text): string { return preg_replace('/[^a-z0-9_-]/', '', strtolower($text)); }
 function wp_unslash(mixed $value): mixed { return $value; }
+function is_page(string $slug): bool { return $slug === 'avpvh-login'; }
+function nocache_headers(): void { $GLOBALS['no_cache'] = true; }
 function is_ssl(): bool { return true; }
 function is_email(string $email): bool { return (bool) filter_var($email, FILTER_VALIDATE_EMAIL); }
 function is_wp_error(mixed $value): bool { return $value instanceof WP_Error; }
@@ -47,15 +50,23 @@ function add_query_arg(array|string $key, mixed $value, ?string $url = null): st
 }
 function get_option(string $name, mixed $default = false): mixed { return str_ends_with($name, '_client_id') ? 'fixture-client' : 'fixture-secret'; }
 function get_transient(string $key): mixed { return $GLOBALS['transients'][$key] ?? false; }
-function set_transient(string $key, mixed $value, int $ttl): void { $GLOBALS['transients'][$key] = $value; }
-function delete_transient(string $key): void { unset($GLOBALS['transients'][$key]); }
+function set_transient(string $key, mixed $value, int $ttl): bool { $GLOBALS['transients'][$key] = $value; return true; }
+function delete_transient(string $key): bool { $found = isset($GLOBALS['transients'][$key]); unset($GLOBALS['transients'][$key]); return $found; }
+function wp_json_encode(mixed $value): string { return json_encode($value); }
+function wp_get_session_token(): string { return 'prior-browser-token'; }
+function wp_hash(string $value): string { return hash('sha256', $value); }
+function wp_mail(string $address, string $title, string $body): bool { $GLOBALS['mail'] = [$address, $body]; return true; }
+function esc_html__(string $text, string $domain): string { return esc_html($text); }
+function esc_html_e(string $text, string $domain): void { echo esc_html($text); }
+function esc_url(string $text): string { return esc_html($text); }
+function esc_attr(string $text): string { return esc_html($text); }
 function get_current_user_id(): int { return $GLOBALS['current_user']; }
 function is_user_logged_in(): bool { return get_current_user_id() > 0; }
 function wp_set_current_user(int $id): void { $GLOBALS['current_user'] = $id; }
 function wp_logout(): void { $GLOBALS['current_user'] = 0; $GLOBALS['events'][] = 'logout'; }
 function wp_clear_auth_cookie(): void { $GLOBALS['events'][] = 'clear'; }
 function wp_parse_auth_cookie(string $cookie, string $scheme): array { return ['token' => 'prior-browser-token']; }
-function wp_validate_auth_cookie(string $cookie, string $scheme): int|false { return $GLOBALS['cookie_valid'] ? 7 : false; }
+function wp_validate_auth_cookie(string $cookie, string $scheme): int|false { return $GLOBALS['cookie_valid'] ? ($GLOBALS['browser_id'] ?? 7) : false; }
 class WP_Session_Tokens {
     public function __construct(private int $id) {}
     public static function get_instance(int $id): self { return new self($id); }
@@ -72,7 +83,12 @@ function wp_die(string $message, string $title = '', array $args = []): void { t
 function wp_remote_post(string $url, array $args): array {
     $GLOBALS['exchange'] = $args['body'];
     $claims = ['iss' => 'https://accounts.google.com', 'aud' => 'fixture-client', 'exp' => time() + 300,
-        'nonce' => 'fixture-nonce', 'email' => 'member@example.invalid', 'email_verified' => true];
+        'nonce' => 'fixture-nonce', 'email' => 'member@example.invalid', 'email_verified' => true, 'sub' => 'member-id'];
+    if (str_contains($url, 'microsoftonline')) {
+        $claims['iss'] = AVPVH_OIDC::ISSUERS['microsoft'][0];
+        $claims['tid'] = AVPVH_OIDC::MICROSOFT_CONSUMERS;
+    }
+    $claims = ($GLOBALS['claims'] ?? []) + $claims;
     return ['code' => 200, 'body' => json_encode(['id_token' => 'h.' . AVPVH_OIDC::base64url(json_encode($claims)) . '.s'])];
 }
 function wp_remote_retrieve_response_code(array $response): int { return $response['code']; }
@@ -82,12 +98,31 @@ function get_userdata(int $id): WP_User|false { return $id === 42 ? $GLOBALS['us
 function get_user_meta(int $id, string $key, bool $single): mixed { return $GLOBALS['meta'][$key] ?? ''; }
 function update_user_meta(int $id, string $key, mixed $value): void { $GLOBALS['meta'][$key] = $value; }
 function get_users(array $args): array { return $GLOBALS['linked_users']; }
+class AVPVH_Member_Profile_Form {
+    public static function notify_identity_change(...$args): void { $GLOBALS['notified'] = true; }
+}
 class AVPVH_DB {
-    public static function get_member_identity(string $provider, string $email): object { return (object) ['member_id' => 42, 'provider' => $provider, 'verified_at' => '2026-01-01']; }
-    public static function get_member(int $id): object { return (object) ['id' => $id]; }
-    public static function get_or_create_wp_user(string $email, object $member): WP_User { return $GLOBALS['user']; }
+    public static function get_member(int $id): object { return (object) ['id' => $id, 'email' => 'contact@example.invalid']; }
+    public static function get_member_by_wp_user(int $id): object { return self::get_member($id); }
+    public static function get_identity_by_email(string $email): ?object { return $GLOBALS['row']->email === $email ? $GLOBALS['row'] : null; }
+    public static function identity_table(): string { return 'wp_avm_directory_users'; }
+    public static function get_or_create_wp_user(string $email, object $member): WP_User { $GLOBALS['provision'] = $email; return $GLOBALS['user']; }
     public static function log_attempt(string ...$args): void { $GLOBALS['attempts'][] = $args; }
 }
+$wpdb = new class {
+    public string $prefix = 'wp_';
+    public function get_results(string $sql): array { return []; }
+    public function prepare(string $sql, string $subject): string { return str_replace('%s', $subject, $sql); }
+    public function get_row(string $sql): ?object {
+        $key = str_contains($sql, 'google_subject') ? 'google_subject' : 'microsoft_subject';
+        return !empty($GLOBALS['row']->$key) && str_contains($sql, $GLOBALS['row']->$key) ? $GLOBALS['row'] : null;
+    }
+    public function update(string $table, array $data, array $where): int {
+        foreach ($where as $k => $v) if (($GLOBALS['row']->$k ?? null) !== $v) return 0;
+        foreach ($data as $k => $v) $GLOBALS['row']->$k = $v;
+        return 1;
+    }
+};
 class AVPVH_Nav_Auth {
     const AUTHELIA_SESSION_COOKIE = 'avpvh_session';
     public static function has_authelia_session_cookie(): bool { return !empty($_COOKIE[self::AUTHELIA_SESSION_COOKIE]); }
@@ -116,7 +151,7 @@ require_once dirname(__DIR__) . '/includes/tenant/class-tenant-sso.php';
 require_once dirname(__DIR__) . '/includes/tenant/class-tenant-oauth.php';
 
 function check(string $label, bool $ok): void { echo ($ok ? '[OK] ' : '[FAIL] ') . $label . PHP_EOL; if (!$ok) { exit(1); } }
-function callback_case(string $mode, bool $authelia = false, bool $elevated = false, bool $duplicate = false): Callback_Exit {
+function callback_case(string $mode, bool $authelia = false, bool $elevated = false, bool $duplicate = false, string $provider = 'google'): Callback_Exit {
     $GLOBALS['mode'] = $mode;
     $GLOBALS['current_user'] = 0;
     $GLOBALS['cookie_valid'] = true;
@@ -129,18 +164,20 @@ function callback_case(string $mode, bool $authelia = false, bool $elevated = fa
     if ($authelia) {
         $_COOKIE[$mode === 'main' ? AVPVH_Nav_Auth::AUTHELIA_SESSION_COOKIE : 'fixture_authelia'] = 'fixture-cookie';
     }
-    $stored = ['provider' => 'google', 'verifier' => 'fixture-verifier', 'nonce' => 'fixture-nonce', 'redirect_to' => home_url('/members/')];
+    $stored = ['provider' => $provider, 'verifier' => 'fixture-verifier', 'nonce' => 'fixture-nonce', 'redirect_to' => home_url('/members/')];
     $prefix = $mode === 'main' ? 'avpvh_oauth_state_' : 'avpvh_toauth_';
     $GLOBALS['transients'] = [AVPVH_OIDC::state_key($prefix, 'fixture-state') => $mode === 'main' ? json_encode($stored) : $stored];
     $request = new WP_REST_Request(['state' => 'fixture-state', 'code' => 'fixture-code']);
     $config = new AVPVH_Tenant_Config();
     $GLOBALS['sso'] = new AVPVH_Tenant_SSO($config);
     try {
-        if ($mode === 'main') { (new AVPVH_OAuth())->handle_callback('google', $request); }
+        if ($mode === 'main') { (new AVPVH_OAuth())->handle_callback($provider, $request); }
         else { (new AVPVH_Tenant_OAuth($config, $GLOBALS['sso']))->callback('google', $request); }
     } catch (Callback_Exit $exit) { return $exit; }
     throw new RuntimeException('Callback did not redirect.');
 }
+$row = (object) ['id' => 17, 'member_id' => 42, 'verified_at' => '2026-01-01', 'email' => 'member@example.invalid',
+    'google_subject' => hash('sha256', AVPVH_OIDC::ISSUERS['google'][0] . chr(0) . 'member-id')];
 $exit = callback_case('main', false);
 check('main callback retires the incoming browser session', in_array(['retire', 7, 'prior-browser-token'], $GLOBALS['events'], true) && get_current_user_id() === 42);
 $login = array_values(array_filter($GLOBALS['events'], static fn($e): bool => is_array($e) && $e[0] === 'login'))[0];
@@ -171,4 +208,102 @@ try {
 } catch (Callback_Exit $exit) {
     check('add-identity callback redirects to AVPVH_Nav_Auth::profile_url()',
         $exit->url === home_url('/leden/beheer/member-profile/') . '?member_id=42&identity_error=not_you');
+}
+
+// Simulate the opaque Set-Cookie round trip (CLI PHP doesn't expose headers).
+function browser_step(): array {
+    $prefix = 'avpvh_oauth_state_verify_';
+    $keys = array_filter(array_keys($GLOBALS['transients']), fn($k) => str_starts_with($k, $prefix));
+    if (count($keys) !== 1) throw new RuntimeException('Expected exactly one pending verification');
+    $key = array_values($keys)[0];
+    $value = get_transient($key);
+    delete_transient($key);
+    $cookie = bin2hex(random_bytes(16));
+    $_COOKIE[AVPVH_OIDC::state_cookie_name()] = $cookie;
+    set_transient(AVPVH_OIDC::state_key($prefix, $cookie), $value, 600);
+    return json_decode($value, true);
+}
+function submit_step(array $payload, array $fields): Callback_Exit {
+    try {
+        (new AVPVH_OAuth())->verify(new WP_REST_Request($fields + ['flow' => $payload['csrf']]));
+    } catch (Callback_Exit $exit) { return $exit; }
+    throw new RuntimeException('No verification redirect');
+}
+
+$claims = ['sub' => 'different-account'];
+$exit = callback_case('main');
+check('matching provider email alone never grants access', str_contains($exit->url, 'oauth_link=1') && !$events && $attempts[0][2] === 'oauth_pending');
+$claims = ['sub' => 'member-id', 'email' => null];
+$exit = callback_case('main');
+check('linked account works without an email claim', get_current_user_id() === 42 && $provision === 'contact@example.invalid');
+$claims = ['sub' => null];
+$exit = callback_case('main');
+check('missing subject fails closed', str_contains($exit->url, 'oauth_failed') && !$events);
+$claims = ['sub' => 'Msa-1', 'email' => 'alias@example.invalid'];
+$exit = callback_case('main', provider: 'microsoft');
+$pick = browser_step();
+$access = new AVPVH_Access();
+$_GET = ['oauth_link' => '1'];
+$current_user = 7;
+$access->handle_login_bridge();
+check('prior session sees an uncached confirmation form without a silent redirect',
+    $no_cache && str_contains($access->inject_login_form(''), 'eerdere account'));
+$current_user = 0;
+$_GET = [];
+check('different alias needs one-time verification', !$events && str_contains(AVPVH_OAuth_Verification::form(), 'alias@example.invalid'));
+$real_cookie = $_COOKIE;
+$_COOKIE = [];
+check('wrong browser cannot request a code', str_contains(submit_step($pick, ['email' => $row->email])->url, 'oauth_link_failed') && empty($mail));
+$_COOKIE = $real_cookie;
+check('wrong CSRF token cannot request a code', str_contains(submit_step($pick, ['flow' => 'other', 'email' => $row->email])->url, 'oauth_link_failed') && empty($mail));
+submit_step($pick, ['email' => $row->email]);
+$confirm = browser_step();
+check('send only to the independently selected registration', $mail[0] === $row->email && str_contains(AVPVH_OAuth_Verification::form(), 'one-time-code'));
+preg_match('/[0-9]{8}/', $mail[1], $match);
+check('no clear code stored', $match && !str_contains(json_encode($confirm), $match[0]));
+check('wrong code grants no session or link', str_contains(submit_step($confirm, ['code' => '00000000'])->url, 'oauth_link_failed') && !$events && empty($row->microsoft_subject));
+check('wrong code consumes the challenge', str_contains(submit_step($confirm, ['code' => $match[0]])->url, 'oauth_link_failed') && !$events);
+callback_case('main', provider: 'microsoft');
+submit_step(browser_step(), ['email' => $row->email]);
+$confirm = browser_step();
+preg_match('/[0-9]{8}/', $mail[1], $match);
+$exit = submit_step($confirm, ['code' => $match[0]]);
+check('code links Microsoft alongside Google and resumes the login', $exit->url === home_url('/members/') && get_current_user_id() === 42 && $row->microsoft_subject && $row->google_subject);
+check('login logged against registered address', end($attempts) === [$row->email, 'microsoft', 'success']);
+$claims['email'] = 'another-alias@example.invalid';
+$exit = callback_case('main', provider: 'microsoft');
+check('a new alias on the linked Microsoft account needs no new verification', get_current_user_id() === 42 && !$transients && $provision === 'contact@example.invalid');
+$claims['sub'] = 'msa-1';
+callback_case('main', provider: 'microsoft');
+check('subject remains case sensitive', !$events && get_current_user_id() === 0);
+$mail = [];
+submit_step(browser_step(), ['email' => 'unknown@example.invalid']);
+check('unknown address shows same code form but sends no mail', !isset(browser_step()['member_id']) && !$mail && str_contains(AVPVH_OAuth_Verification::form(), 'one-time-code'));
+
+callback_case('main', provider: 'microsoft');
+$pick = browser_step();
+$transients['avpvh_oauth_limit_' . hash('sha256', 'address:' . $row->email)] = 5;
+check('mailbox rate limit stops further codes', str_contains(submit_step($pick, ['email' => $row->email])->url, 'oauth_link_failed') && !$mail);
+callback_case('main', provider: 'microsoft');
+submit_step(browser_step(), ['email' => $row->email]);
+$confirm = browser_step();
+$transients = [];
+check('expired verification cannot issue a session', str_contains(submit_step($confirm, ['code' => '12345678'])->url, 'oauth_link_failed') && !$events);
+$claims = ['sub' => 'second-google', 'email' => null];
+$browser_id = 42;
+$row->google_subject = null;
+foreach (['stale-session', 'prior-browser-token'] as $token) {
+    $stored = ['session' => hash('sha256', $token), 'identity_id' => 17, 'email' => $row->email, 'requesting_user_id' => 42] + $add_stored;
+    $_COOKIE = [AVPVH_OIDC::state_cookie_name() => 'fixture-add-state'];
+    $transients = [AVPVH_OIDC::state_key('avpvh_oauth_state_', 'fixture-add-state') => json_encode($stored)];
+    try {
+        (new AVPVH_OAuth())->handle_callback('google', new WP_REST_Request(['state' => 'fixture-add-state', 'code' => 'fixture-code']));
+        throw new RuntimeException('Missing profile redirect');
+    } catch (Callback_Exit $exit) {
+        if ($token === 'stale-session') {
+            check('profile link requires original session', str_contains($exit->url, 'not_you') && !$row->google_subject);
+        } else {
+            check('owner can link account without a returned address', str_contains($exit->url, 'oauth_linked') && $row->google_subject && $notified);
+        }
+    }
 }

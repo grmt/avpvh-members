@@ -98,7 +98,7 @@ class AVPVH_DB {
         $n = $id === 5 ? 3 : ($id === 1 ? 2 : 0);
         $out = [];
         for ($i = 1; $i <= $n; $i++) {
-            $out[] = (object) ['id' => $id * 10 + $i, 'email' => "lid$id-$i@example.test", 'provider' => $i === 1 ? 'google' : 'email', 'verified_at' => $i === 2 ? null : '2026-01-01', 'is_primary' => $i === 1 ? 1 : 0];
+            $out[] = (object) ['id' => $id * 10 + $i, 'email' => "lid$id-$i@example.test", 'provider' => $i === 1 ? 'google' : 'email', 'google_subject' => $i === 3 ? 'opaque-fixture' : null, 'verified_at' => $i === 2 ? null : '2026-01-01', 'is_primary' => $i === 1 ? 1 : 0];
         }
         return $out;
     }
@@ -130,7 +130,7 @@ class AVPVH_Member_Merge {
 }
 class AVPVH_OAuth {
     public static function configured_providers() { return ['google' => ['label' => 'Google']]; }
-    public static function add_identity_url($key, $id) { return "https://example.test/oauth/$key/$id"; }
+    public static function add_identity_url($key, $id, $row) { return "https://example.test/oauth/$key/$id/$row"; }
 }
 class AVPVH_I18n {
     public static function get_supported_locales() { return ['nl_NL' => 'Nederlands', 'en_GB' => 'English']; }
@@ -186,6 +186,8 @@ $h = render(['user' => 900, 'admin' => true], ['member_id' => '77']);
 check('admin, unknown member: not found', $has($h, 'Ledenprofiel niet gevonden.'));
 
 $h = render([]);
+check('own profile: link a verified address only, even when its historical provider was Google',
+    $has($h, 'Google koppelen', '/oauth/google/1/11') && $lacks($h, '/oauth/google/1/12'));
 check('own profile: summary card with badges, groups, roles, household', $has($h, 'avpvh-summary-card', 'Penningmeester', 'Actief lid', 'pvh-boek', 'Rollen:', 'Huisgenoten:', 'Familie (elders wonend):', 'Ook verbonden'));
 check('own profile: current address, not the old one', $has($h, 'Fictieve Laan') && $lacks($h, 'Oude Straat'));
 check('own profile: self-service identities, consent, newsletter, blogging, audit', $has($h, 'Inlog-e-mailadressen', 'Zichtbaarheid in ledenlijst', 'Nieuwsbrief', 'Bloggen', 'Wijzigingsgeschiedenis'));
@@ -220,10 +222,13 @@ check('admin edit: note, member e-mail "geen", birth date, admin e-mail block, r
 check('admin edit: no self-service sections', $lacks($h, 'Zichtbaarheid in ledenlijst', 'Nieuwsbrief', 'Bloggen', 'Lidmaatschap aanvragen'));
 
 $h = render(['user' => 900, 'admin' => true], ['member_id' => '1']);
+check('admin cannot link someone else’s Google account', $lacks($h, '/oauth/google/', 'avpvh_unlink_oauth'));
 check('admin edit: birth year when no date', $has($h, 'value="1980"', 'alfa@example.test'));
 check('admin edit: birthplace field', $has($h, 'name="birth_place"', 'value="Fictiefdorp"') && $lacks($h, 'Geboortedatum en -plaats'));
 
 $h = render(['user' => 105]);
+check('provider actions at address limit, without revealing the subject',
+    $has($h, 'Google loskoppelen', 'Google koppelen', 'avpvh_unlink_oauth_google_53') && $lacks($h, 'opaque-fixture'));
 check('visitor: membership request, Bezoeker badge, three identities so no add', $has($h, 'Lidmaatschap aanvragen', 'Bezoeker', 'Gebruiker') && $lacks($h, 'Voeg een e-mailadres toe en verifieer het'));
 
 echo "Profile form render tests: OK\n";

@@ -8,7 +8,7 @@ class AVPVH_Login_Attempt_Import_Exception extends \RuntimeException {}
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.47';
+    const SCHEMA_VERSION = '2.48';
 
     /** Activity types shown on the website agenda/archive by default when created. */
     const SITE_ACTIVITY_TYPES = ['Kamp', 'Weekend', 'Uitje', 'Wandeling', 'Feest', 'Congres', 'Anders'];
@@ -151,7 +151,7 @@ class AVPVH_DB {
             email VARCHAR(255) NOT NULL DEFAULT '',
             username VARCHAR(255) NOT NULL DEFAULT '',
             method ENUM('proxy','google','microsoft','password_reset','email','authelia') NOT NULL,
-            result ENUM('success','no_member','hibp_warned','link_sent','wrong_password','wrong_2fa','unknown_user','banned','no_account','password_ok','second_factor_ok','identity_mismatch') NOT NULL,
+            result ENUM('success','no_member','hibp_warned','link_sent','wrong_password','wrong_2fa','unknown_user','banned','no_account','password_ok','second_factor_ok','identity_mismatch','oauth_pending') NOT NULL,
             ip VARCHAR(45) NOT NULL DEFAULT '',
             external_id VARCHAR(64) NULL DEFAULT NULL,
             PRIMARY KEY (id),
@@ -178,12 +178,16 @@ class AVPVH_DB {
             member_id INT UNSIGNED NOT NULL,
             provider ENUM('email','google','microsoft') NOT NULL DEFAULT 'email',
             email VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+            google_subject CHAR(64) DEFAULT NULL,
+            microsoft_subject CHAR(64) DEFAULT NULL,
             is_primary TINYINT UNSIGNED NOT NULL DEFAULT 0,
             verified_at TIMESTAMP NULL DEFAULT NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
             UNIQUE KEY email (email(191)),
+            UNIQUE KEY google_subject (google_subject),
+            UNIQUE KEY microsoft_subject (microsoft_subject),
             KEY member_id (member_id)
         ) $charset;");
 
@@ -800,6 +804,8 @@ class AVPVH_DB {
             '2.46' => $install,
             // A WordPress session and LDAP login naming different accounts.
             '2.47' => $install,
+            // Existing addresses remain unbound until their owners opt in.
+            '2.48' => $install,
         ];
     }
 
@@ -1243,6 +1249,7 @@ class AVPVH_DB {
         return strtolower(sanitize_email($email));
     }
 
+    /** Historical address provenance only. OAuth login uses AVPVH_OAuth_Links::find(). */
     public static function get_member_identity(string $provider, string $email): ?object {
         global $wpdb;
         $provider = sanitize_key($provider);
@@ -1262,11 +1269,7 @@ class AVPVH_DB {
         )) ?: null;
     }
 
-    // Provider-agnostic lookup — an identity added by an admin (see
-    // handle_add_identity()) is stored with a placeholder provider ('email')
-    // since the admin has no way to know which one the member will actually
-    // verify with. get_member_identity() alone would then miss it once the
-    // member does verify via Google/Microsoft, wrongly reporting "no_member".
+    // Registration lookup for address management and independent email proof.
     public static function get_identity_by_email(string $email): ?object {
         global $wpdb;
         $email = self::normalize_identity_email($email);
@@ -1387,7 +1390,7 @@ class AVPVH_DB {
      * constraint prevents it ever being claimed by a different member.
      *
      * $verified must only be true when the caller actually proved ownership
-     * (a completed OAuth round-trip, or a clicked e-mail confirmation link)
+     * (for example, a clicked e-mail confirmation link)
      * — never for the admin's direct "Nieuw e-mailadres koppelen" form,
      * which is why it defaults to false and that call site doesn't pass it.
      */

@@ -33,8 +33,8 @@ class AVPVH_Member_Profile_Sections {
     /**
      * Self-service e-mail/identity management: shows the member's login
      * identities (up to 3 in total, any mix of providers — e.g. two
-     * Google-verified addresses is fine), lets them verify-and-add a
-     * Google/Microsoft account or a plain e-mail address (via a one-time
+     * Google accounts are fine), lets them link a provider to a verified
+     * address or add a new address (via a one-time
      * confirmation link — see class-email-identity.php), and remove one
      * (with a warning if it's the address they're currently logged in
      * with). Removing is only allowed while at least 2 *verified*
@@ -57,7 +57,7 @@ class AVPVH_Member_Profile_Sections {
         <fieldset class="avpvh-identities">
             <legend><?php esc_html_e('Inlog-e-mailadressen', 'avpvh-members'); ?></legend>
             <p>
-                <?php esc_html_e('Je kunt tot drie e-mailadressen koppelen om mee in te loggen, in elke combinatie van methodes. Om een adres toe te voegen moet je er daadwerkelijk mee inloggen, zodat we weten dat het echt van jou is.', 'avpvh-members'); ?>
+                <?php esc_html_e('Je kunt maximaal drie inlogadressen bevestigen. Koppel Google of Microsoft aan een bevestigd adres. Alle aliassen van hetzelfde account werken dan met die ene koppeling.', 'avpvh-members'); ?>
             </p>
 
             <?php self::render_identity_notice($member); ?>
@@ -66,7 +66,7 @@ class AVPVH_Member_Profile_Sections {
                 <thead class="screen-reader-text"><tr><th scope="col"><?php esc_html_e('E-mailadres', 'avpvh-members'); ?></th><th scope="col"><?php esc_html_e('Inlogmethode', 'avpvh-members'); ?></th><th scope="col"><?php esc_html_e('Verificatie', 'avpvh-members'); ?></th><th scope="col"><?php esc_html_e('Primair', 'avpvh-members'); ?></th><th scope="col"><?php esc_html_e('Acties', 'avpvh-members'); ?></th></tr></thead>
                 <?php
                 foreach ($identities as $identity) {
-                    self::render_identity_row($member, $identity, $identities, strcasecmp($identity->email, $current_email) === 0);
+                    self::render_identity_row($member, $identity, $identities, strcasecmp($identity->email, $current_email) === 0, !$is_household_edit);
                 }
                 ?>
                 <?php if (!$identities) : ?>
@@ -85,20 +85,44 @@ class AVPVH_Member_Profile_Sections {
         <?php
     }
 
-    private static function provider_label(string $provider): string {
-        $labels = [
-            'email'     => __('E-mail (link)', 'avpvh-members'),
-            'google'    => 'Google',
-            'microsoft' => 'Microsoft',
-        ];
-        return $labels[$provider] ?? $provider;
+    public static function login_methods(object $identity): string {
+        $methods = [];
+        if (!empty($identity->google_subject)) {
+            $methods[] = 'Google';
+        }
+        if (!empty($identity->microsoft_subject)) {
+            $methods[] = 'Microsoft';
+        }
+        return $methods ? implode(', ', $methods) : __('E-mail', 'avpvh-members');
     }
 
-    private static function render_identity_row(object $member, object $identity, array $identities, bool $is_current_login): void {
+    private static function render_provider_actions(object $member, object $identity): void {
+        foreach (AVPVH_OAuth::configured_providers() as $key => $provider) {
+            if (empty($identity->{$key . '_subject'})) : ?>
+                <div><a href="<?php echo esc_url(AVPVH_OAuth::add_identity_url($key, (int) $member->id, (int) $identity->id)); ?>">
+                    <?php printf(/* translators: %s: login provider */ esc_html__('%s koppelen', 'avpvh-members'), esc_html($provider['label'])); ?>
+                </a></div>
+            <?php else : ?>
+                <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>"
+                      data-avpvh-confirm="<?php esc_attr_e('Deze koppeling verwijderen? Je inlogadres blijft behouden.', 'avpvh-members'); ?>">
+                    <?php wp_nonce_field('avpvh_unlink_oauth_' . $key . '_' . $identity->id); ?>
+                    <input type="hidden" name="action" value="avpvh_unlink_oauth">
+                    <input type="hidden" name="provider" value="<?php echo esc_attr($key); ?>">
+                    <input type="hidden" name="identity_id" value="<?php echo esc_attr($identity->id); ?>">
+                    <button class="button button-small" type="submit"><?php printf(/* translators: %s: login provider */ esc_html__('%s loskoppelen', 'avpvh-members'), esc_html($provider['label'])); ?></button>
+                </form>
+            <?php endif;
+        }
+    }
+
+    private static function render_identity_row(object $member, object $identity, array $identities, bool $is_current_login, bool $self): void {
         ?>
                     <tr>
                         <td><?php echo esc_html($identity->email); ?></td>
-                        <td><?php echo esc_html(self::provider_label((string) $identity->provider)); ?></td>
+                        <td>
+                            <?php echo esc_html(self::login_methods($identity)); ?>
+                            <?php if ($self && !empty($identity->verified_at)) { self::render_provider_actions($member, $identity); } ?>
+                        </td>
                         <td>
                             <?php if (empty($identity->verified_at)) : ?>
                                 <span class="avpvh-identity-unverified" title="<?php esc_attr_e('Toegevoegd door een beheerder, niet zelf geverifieerd', 'avpvh-members'); ?>"><?php esc_html_e('Niet geverifieerd', 'avpvh-members'); ?></span>
@@ -154,20 +178,11 @@ class AVPVH_Member_Profile_Sections {
         <?php
     }
 
-    /** Verify-and-add a login address on one's own profile: OAuth providers or an e-mail link. */
+    /** Verify a new login address independently of any provider account. */
     private static function render_identity_add_options(object $member): void {
         ?>
                 <div class="avpvh-identities-add">
                     <p class="avpvh-identities-add-intro"><?php esc_html_e('Voeg een e-mailadres toe en verifieer het:', 'avpvh-members'); ?></p>
-
-                    <?php foreach (AVPVH_OAuth::configured_providers() as $key => $provider) : ?>
-                        <div class="avpvh-identities-add-option">
-                            <a class="button" href="<?php echo esc_url(AVPVH_OAuth::add_identity_url($key, (int) $member->id)); ?>">
-                                <?php printf(/* translators: %s: login provider, e.g. Google */ esc_html__('Met %s', 'avpvh-members'), esc_html($provider['label'])); ?>
-                            </a>
-                            <small class="avpvh-field-hint"><?php printf(/* translators: %s: login provider, e.g. Google */ esc_html__('Handig als je browser al bij %s is ingelogd — dan hoef je geen wachtwoord in te typen.', 'avpvh-members'), esc_html($provider['label'])); ?></small>
-                        </div>
-                    <?php endforeach; ?>
 
                     <div class="avpvh-identities-add-option">
                         <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
@@ -178,7 +193,7 @@ class AVPVH_Member_Profile_Sections {
                             <input type="email" id="avpvh-new-identity-email" name="email" placeholder="naam@voorbeeld.nl" required>
                             <button type="submit" class="button"><?php esc_html_e('Met een e-maillink', 'avpvh-members'); ?></button>
                         </form>
-                        <small class="avpvh-field-hint"><?php esc_html_e('Voor adressen zonder Google- of Microsoft-account — je krijgt een bevestigingslink toegestuurd om te verifiëren.', 'avpvh-members'); ?></small>
+                        <small class="avpvh-field-hint"><?php esc_html_e('Je krijgt een bevestigingslink per e-mail. Daarna kun je Google of Microsoft koppelen.', 'avpvh-members'); ?></small>
                     </div>
                 </div>
         <?php
@@ -370,12 +385,17 @@ class AVPVH_Member_Profile_Sections {
     /** The one-off notice after an e-mail/identity action, from the query string. */
     private static function render_identity_notice(object $member): void {
         ?>
-            <?php if (!empty($_GET['identity_added'])) : ?>
+            <?php if (!empty($_GET['oauth_linked'])) : ?>
+                <p class="avpvh-identity-notice"><?php esc_html_e('Account gekoppeld. Je kunt er nu mee inloggen.', 'avpvh-members'); ?></p>
+            <?php elseif (!empty($_GET['oauth_unlinked'])) : ?>
+                <p class="avpvh-identity-notice"><?php esc_html_e('Account losgekoppeld. Je inlogadres is behouden.', 'avpvh-members'); ?></p>
+            <?php elseif (!empty($_GET['identity_added'])) : ?>
                 <p class="avpvh-identity-notice"><?php esc_html_e('E-mailadres toegevoegd.', 'avpvh-members'); ?></p>
             <?php elseif (!empty($_GET['identity_error'])) : ?>
                 <p class="avpvh-identity-notice avpvh-identity-notice--error">
                     <?php
                     $errors = [
+                        'oauth_conflict' => __('Koppelen of loskoppelen is niet gelukt. Controleer de bestaande koppelingen of neem contact op met het secretariaat.', 'avpvh-members'),
                         'in_use'        => __('Dat e-mailadres is al aan een ander lid gekoppeld.', 'avpvh-members'),
                         'not_you'       => __('Er ging iets mis met de verificatie — probeer het opnieuw.', 'avpvh-members'),
                         'limit'         => __('Dit adres kon niet worden toegevoegd (maximaal drie).', 'avpvh-members'),
@@ -416,11 +436,6 @@ class AVPVH_Member_Profile_Sections {
         $identities = AVPVH_DB::get_member_identities((int) $member->id);
         $contact = AVPVH_Member_Merge::real_email((string) ($member->email ?? ''));
         $post_url = admin_url('admin-post.php');
-        $provider_labels = [
-            'email'     => __('E-mail (link)', 'avpvh-members'),
-            'google'    => 'Google',
-            'microsoft' => 'Microsoft',
-        ];
         ?>
         <fieldset class="avpvh-identities" id="avpvh-admin-emails">
             <legend><?php esc_html_e('E-mailadressen', 'avpvh-members'); ?></legend>
@@ -445,7 +460,7 @@ class AVPVH_Member_Profile_Sections {
                 <?php foreach ($identities as $identity) : ?>
                     <tr>
                         <td><?php echo esc_html($identity->email); ?></td>
-                        <td><?php echo esc_html($provider_labels[$identity->provider] ?? $identity->provider); ?></td>
+                        <td><?php echo esc_html(self::login_methods($identity)); ?></td>
                         <td><?php echo empty($identity->verified_at) ? '<span class="avpvh-identity-unverified">' . esc_html__('Niet geverifieerd', 'avpvh-members') . '</span>' : ''; ?></td>
                         <td><?php echo $identity->is_primary ? esc_html__('Primair', 'avpvh-members') : ''; ?></td>
                         <td>

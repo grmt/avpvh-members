@@ -25,6 +25,7 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
     public static function result_labels(): array {
         return [
             'success'     => __('✓ Website-login gelukt', 'avpvh-members'),
+            'oauth_pending' => __('✓ Aangemeld bij aanbieder, koppeling nog te bevestigen', 'avpvh-members'),
             'password_ok' => __('✓ Wachtwoord geaccepteerd', 'avpvh-members'),
             'second_factor_ok' => __('✓ 2FA geaccepteerd', 'avpvh-members'),
             'no_member'   => __('✗ Onbekend e-mailadres', 'avpvh-members'),
@@ -124,11 +125,14 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
             'id' => esc_html((string) $item->id),
             'attempted_at' => esc_html(wp_date('d-m-Y H:i:s', strtotime($item->attempted_at))),
             'name' => $this->format_name((int) $item->id),
-            'email' => $this->format_email((string) $item->email),
+            'email' => ($item->result ?? '') === 'oauth_pending'
+                ? esc_html((string) $item->email)
+                : $this->format_email((string) $item->email),
             'username' => $this->format_login_input((string) ($item->username ?? '')),
             'method' => esc_html(self::method_labels()[$item->method] ?? $item->method),
             'stage' => esc_html(match (true) {
                 $item->method === 'password_reset' => __('Accountbeheer', 'avpvh-members'),
+                ($item->result ?? '') === 'oauth_pending' => __('Account koppelen', 'avpvh-members'),
                 $item->method !== 'authelia' => __('Website', 'avpvh-members'),
                 in_array($item->result, ['second_factor_ok', 'wrong_2fa'], true) => __('Tweestapsverificatie', 'avpvh-members'),
                 default => __('Wachtwoord', 'avpvh-members'),
@@ -219,6 +223,10 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
         $by_id = [];
         $resolved = [];
         foreach ($this->items as $item) {
+            // At this step the provider has only suggested an address.
+            if ($item->result === 'oauth_pending') {
+                continue;
+            }
             $uid = strtolower(trim((string) ($item->username ?? '')));
             $member = null;
             if ($uid !== '') {
@@ -264,6 +272,7 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
         $styles = [
             'success' => 'color:green',
             'password_ok' => self::VERIFIED_STYLE,
+            'oauth_pending' => self::VERIFIED_STYLE,
             'second_factor_ok' => self::VERIFIED_STYLE,
             'no_member' => self::ERROR_STYLE,
             'wrong_password' => self::ERROR_STYLE,

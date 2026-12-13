@@ -313,7 +313,7 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
             $login_stats = AVPVH_DB::get_login_stats_for_email($identity->email);
         ?>
             <tr>
-                <td><?php echo esc_html(ucfirst($identity->provider)); ?></td>
+                <td><?php echo esc_html(AVPVH_Member_Profile_Sections::login_methods($identity)); ?></td>
                 <td><?php echo esc_html($identity->email); ?></td>
                 <td>
                     <?php if ($identity->verified_at) : ?>

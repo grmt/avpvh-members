@@ -47,8 +47,9 @@ Browser ──► nginx ──auth_request──► Authelia ──LDAP──►
 1. Member visits `/avpvh-login/` → sees login options
 2. Clicks "Inloggen met Google/Microsoft" → redirected to provider
 3. Provider redirects to `/wp-json/avpvh/v1/oauth/{provider}/callback`
-4. Plugin fetches email from provider, looks up member in directory cache
-5. Creates or finds WP user, sets auth cookie, redirects to target or home
+4. Plugin exchanges the code and validates the ID token. Look up the exact issuer and subject in the member's linked login addresses.
+5. For a first connection, confirm an existing registered mailbox with a browser-bound code or explicitly connect from the member's own signed-in profile. The returned email is an editable suggestion.
+6. Look up the directory account through the linked member, create or find its WP user, set the auth cookie and redirect to the target or home.
 
 ### 2. Password Login via Authelia (1FA) & Step-Up (2FA)
 1. Member clicks "Inloggen met wachtwoord" → directed to Authelia with `?rd=https://www.avphilipsvanhorne.nl/avpvh-sso/`

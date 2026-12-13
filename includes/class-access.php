@@ -19,6 +19,7 @@ class AVPVH_Access {
         'avpvh_set_directory_consent',
         'avpvh_set_newsletter_consent',
         'avpvh_remove_identity',
+        'avpvh_unlink_oauth',
         'avpvh_make_primary_identity',
         'avpvh_request_identity',
         'avpvh_start_email_identity',
@@ -419,9 +420,15 @@ class AVPVH_Access {
         exit;
     }
 
+    private static function oauth_link_requested(): bool {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only
+        return ($_GET['oauth_link'] ?? '') === '1';
+    }
+
     private static function unlinked_provider_message(): string {
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- selects a fixed notice only
         return match (sanitize_key(wp_unslash($_GET['login_error'] ?? ''))) {
+            'oauth_link_failed' => __('Koppelen is niet gelukt. Controleer het inlogadres en de code of kijk in je profiel of het account al gekoppeld is. Start de aanmelding opnieuw.', 'avpvh-members'),
             'microsoft_no_member' => __('Je bent aangemeld bij Microsoft. Het e-mailadres dat Microsoft doorgaf, is niet gekoppeld aan een lid. Dit kan een ander adres zijn dan het adres dat je hebt ingevuld.', 'avpvh-members'),
             'google_no_member' => __('Je bent aangemeld bij Google. Het e-mailadres dat Google doorgaf, is niet gekoppeld aan een lid.', 'avpvh-members'),
             default => '',
@@ -431,6 +438,10 @@ class AVPVH_Access {
     // Keep an unsuccessful account switch visible even with an existing session.
     public function handle_login_bridge(): void {
         if (is_page('avpvh-login')) {
+            if (self::oauth_link_requested()) {
+                nocache_headers();
+                return;
+            }
             if (is_user_logged_in()) {
                 if (self::unlinked_provider_message() !== '') {
                     return;
@@ -839,6 +850,9 @@ class AVPVH_Access {
         if (!is_page('avpvh-login')) {
             return $content;
         }
+        if (self::oauth_link_requested()) {
+            return AVPVH_OAuth_Verification::form();
+        }
         $provider_message = self::unlinked_provider_message();
         if (is_user_logged_in()) {
             if ($provider_message !== '') {
@@ -920,7 +934,7 @@ class AVPVH_Access {
             <?php elseif (isset($error_messages[$error])): ?>
             <p class="avpvh-login-error"><?php echo esc_html($error_messages[$error]); ?></p>
             <?php endif; ?>
-            <p class="avpvh-login-intro"><?php echo esc_html__('Je kunt inloggen met een e-mailadres dat bekend is bij de vereniging. Gebruik je datzelfde e-mailadres ook bij Google of Microsoft, dan kun je direct zonder apart wachtwoord inloggen. Je kunt ook inloggen met je gebruikersnaam en wachtwoord. Pas wanneer je naar een beheerderspagina gaat (bijv. om te bloggen), wordt om een extra tweestapsverificatie (2FA) gevraagd.', 'avpvh-members'); ?></p>
+            <p class="avpvh-login-intro"><?php echo esc_html__('Je kunt inloggen met een e-mailadres dat bekend is bij de vereniging. Bij je eerste aanmelding met Google of Microsoft bevestig je eenmalig je inlogadres met een code per e-mail. Je kunt ook inloggen met je gebruikersnaam en wachtwoord. Pas wanneer je naar een beheerderspagina gaat (bijv. om te bloggen), wordt om een extra tweestapsverificatie (2FA) gevraagd.', 'avpvh-members'); ?></p>
             <div class="avpvh-login-options" id="avpvh-login-options"></div>
         </div>
         <?php

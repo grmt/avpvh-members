@@ -22,6 +22,7 @@ require dirname(__DIR__) . '/includes/class-directory.php';
 require dirname(__DIR__) . '/includes/class-directory-cache.php';
 require dirname(__DIR__) . '/includes/class-db.php';
 require dirname(__DIR__) . '/includes/class-login-aliases.php';
+require dirname(__DIR__) . '/includes/class-oauth-links.php';
 
 class Alias_Test_DB {
     public string $prefix = 'wp_';
@@ -33,7 +34,7 @@ class Alias_Test_DB {
     public function __construct() {
         $this->db = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $this->db->exec("CREATE TABLE wp_avm_members (id INTEGER PRIMARY KEY, lldap_user_id TEXT, wp_user_id INTEGER, status TEXT DEFAULT 'active')");
-        $this->db->exec('CREATE TABLE wp_avm_member_identities (id INTEGER PRIMARY KEY, member_id INTEGER, provider TEXT, email TEXT UNIQUE, is_primary INTEGER, verified_at TEXT)');
+        $this->db->exec('CREATE TABLE wp_avm_member_identities (id INTEGER PRIMARY KEY, member_id INTEGER, provider TEXT, email TEXT UNIQUE, is_primary INTEGER, verified_at TEXT, google_subject TEXT UNIQUE, microsoft_subject TEXT UNIQUE)');
         $this->db->exec('CREATE TABLE wp_avm_directory_users (user_id TEXT PRIMARY KEY, email TEXT, lowercase_email TEXT, display_name TEXT, synced_at TEXT)');
         $this->db->exec("INSERT INTO wp_avm_members (id, lldap_user_id) VALUES (1, 'fixture.member'), (2, 'other.member'), (3, '')");
     }
@@ -70,7 +71,8 @@ class Alias_Test_DB {
     public function update(string $table, array $data, array $where, ...$args): int|false {
         if ($this->fail_write) { return false; }
         $pairs = fn($a) => implode(' AND ', array_map(fn($k) => "$k = ?", array_keys($a)));
-        $stmt = $this->db->prepare("UPDATE $table SET " . str_replace(' AND ', ', ', $pairs($data)) . ' WHERE ' . $pairs($where));
+        // SQLite IS compares non-null values too, and models wpdb's IS NULL for null conditions.
+        $stmt = $this->db->prepare("UPDATE $table SET " . str_replace(' AND ', ', ', $pairs($data)) . ' WHERE ' . str_replace(' = ?', ' IS ?', $pairs($where)));
         $stmt->execute([...array_values($data), ...array_values($where)]);
         return $stmt->rowCount();
     }
@@ -116,6 +118,39 @@ AVPVH_DB::ensure_identity(1, 'email', 'primary@example.test', true, true);
 AVPVH_DB::ensure_identity(1, 'email', 'extra@example.test', false, false);
 check('unverified address never becomes a password alias', $backend->users['fixture.member']['login_aliases'] === []);
 AVPVH_DB::ensure_identity(1, 'email', 'EXTRA@example.test', false, true);
+$row = AVPVH_DB::get_identity_by_email('extra@example.test');
+$google = hash('sha256', 'fixture-google');
+$microsoft = hash('sha256', 'fixture-microsoft');
+check('profile attaches both providers to the same existing address',
+    AVPVH_OAuth_Links::bind('google', $google, 1, $row->id, $row->email, false)
+    && AVPVH_OAuth_Links::bind('microsoft', $microsoft, 1, $row->id, $row->email, false)
+    && AVPVH_DB::get_member_identity_count(1) === 2);
+check('subject resolves only in its own provider namespace',
+    AVPVH_OAuth_Links::find('google', $google)->member_id === 1
+    && AVPVH_OAuth_Links::find('microsoft', $google) === null);
+check('provider accounts cannot be replaced implicitly, even after mailbox confirmation',
+    !AVPVH_OAuth_Links::bind('google', hash('sha256', 'new-google'), 1, $row->id, $row->email, true));
+check('cannot bind across members or after replacement of the row',
+    !AVPVH_OAuth_Links::bind('google', $google, 2, $row->id, $row->email, true)
+    && !AVPVH_OAuth_Links::bind('google', $google, 1, 999, $row->email, true));
+check('unlink requires correct owner and removes just one provider',
+    !AVPVH_OAuth_Links::unlink('google', 2, $row->id, $google)
+    && AVPVH_OAuth_Links::unlink('google', 1, $row->id, $google)
+    && !AVPVH_OAuth_Links::find('google', $google)
+    && AVPVH_OAuth_Links::find('microsoft', $microsoft)->id === $row->id);
+check('address remains verified after unlink', AVPVH_DB::get_identity_by_email($row->email)->verified_at !== null);
+AVPVH_Directory_Cache::upsert(['uid' => 'other.member', 'mail' => 'other@example.test', 'display_name' => 'Test']);
+check('a directory address requires mailbox proof and cannot steal a subject',
+    !AVPVH_OAuth_Links::bind('google', $google, 2, 0, 'other@example.test', false)
+    && !AVPVH_OAuth_Links::bind('microsoft', $microsoft, 2, 0, 'other@example.test', true));
+$backend->users['other.member'] = ['uid' => 'other.member', 'mail' => 'other@example.test', 'display_name' => 'Test', 'login_aliases' => []];
+check('directory-only address can be bootstrapped after confirmation',
+    AVPVH_OAuth_Links::bind('google', $google, 2, 0, 'other@example.test', true)
+    && AVPVH_OAuth_Links::find('google', $google)->member_id === 2);
+$wpdb->db->exec('DELETE FROM wp_avm_member_identities WHERE member_id=2');
+AVPVH_Directory_Cache::upsert(['uid' => 'other.member', 'mail' => 'primary@example.test', 'display_name' => 'Test']);
+check('ambiguous directory address cannot select a member', !AVPVH_OAuth_Links::target('primary@example.test'));
+AVPVH_Directory_Cache::upsert($backend->users['other.member']);
 if (!AVPVH_Login_Aliases::enabled()) {
     check('disabled scheduled sync skips all directory work', AVPVH_Login_Aliases::sync_all() === ['synced' => 0, 'failed' => 0]);
     check('disabled feature makes no LDAP writes or locks', $backend->writes === [] && $wpdb->held === 0);
@@ -146,6 +181,7 @@ try {
     check('busy lock prevents deletion', !AVPVH_DB::delete_identity_by_id(1, (int) $extra->id));
     $wpdb->lock_ok = true;
     check('successful removal revokes LDAP and deletes SQL', AVPVH_DB::delete_identity_by_id(1, (int) $extra->id) && AVPVH_DB::get_identity_by_email('extra@example.test') === null && $backend->users['fixture.member']['login_aliases'] === ['google@example.test']);
+    check('removing the login address also revokes its provider link', !AVPVH_OAuth_Links::find('microsoft', $microsoft));
     AVPVH_Login_Aliases::sync_member(1);
     check('periodic retry never restores a deleted alias', $backend->users['fixture.member']['login_aliases'] === ['google@example.test']);
     $primary = AVPVH_DB::get_identity_by_email('primary@example.test');
