@@ -41,7 +41,9 @@ fictieve accounts). Fase 5 (activering op VP40-42) staat hieronder onder
   ander account, verlopen Authelia-sessie of fout → WordPress-uitlog.
 - **Afgeschermde inhoud.** `members_only_pages` (slugs) plus alle
   onderliggende pagina's: alleen voor `content_groups` (standaard de
-  ledengroep; beheerders dus niet automatisch). Verborgen in menu's
+  ledengroep; beheerders dus niet automatisch). Een slug kan ook eigen
+  groepen hebben (`'brief' => ['groep-a']`); een pagina onder meerdere
+  genoemde pagina's vraagt een groep van elk. Verborgen in menu's
   (klassiek en Navigation-block), paginalijsten, zoekresultaten, feeds,
   REST (lijst, item, search) en sitemaps; direct bezoek → login of 403.
 - **Login-/logoutlink.** "Inloggen"/"Uitloggen" met persoonsicoon aan het

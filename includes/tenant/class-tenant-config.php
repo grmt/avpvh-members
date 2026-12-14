@@ -21,7 +21,10 @@
  *       'member_group'            => 'vp4042-leden',
  *       'admin_group'             => 'rsp-vve-vp4042-admins',
  *       'ancestor_admin_groups'   => ['rsp-admins', 'rsp-vve-admins'],
- *       'members_only_pages'      => ['leden'],
+ *       // Pages (by slug) readable only for content_groups, with all
+ *       // their descendants. A slug can also name its own groups; a page
+ *       // below several listed pages needs a group of each.
+ *       'members_only_pages'      => ['leden', 'brief-aan-x' => ['vp4042-bestuur']],
  *       // Where "Inloggen"/"Uitloggen" goes: classic menu locations and/or
  *       // wp_navigation post IDs of a block theme's Navigation blocks
  *       // ('all' for every Navigation block, also one without a ref).
@@ -125,7 +128,8 @@ class AVPVH_Tenant_Config {
         $values = array_merge($defaults, array_intersect_key($raw, $defaults));
         $values['ancestors']             = array_values(array_map('strval', (array) $values['ancestors']));
         $values['ancestor_admin_groups'] = array_values(array_map('strval', (array) $values['ancestor_admin_groups']));
-        $values['members_only_pages']    = array_values(array_map('strval', (array) $values['members_only_pages']));
+        $values['page_groups']           = self::normalise_page_groups((array) $values['members_only_pages']);
+        $values['members_only_pages']    = array_map('strval', array_keys($values['page_groups']));
         $values['menu_locations']        = array_values(array_map('strval', (array) $values['menu_locations']));
         $values['navigation_refs']       = in_array($values['navigation_refs'], ['all', 'header'], true)
             ? $values['navigation_refs']
@@ -134,6 +138,9 @@ class AVPVH_Tenant_Config {
         $values['content_groups']        = $values['content_groups'] === null
             ? [$values['member_group']]
             : array_values(array_map('strval', (array) $values['content_groups']));
+        foreach ($values['page_groups'] as $slug => $page_groups) {
+            $values['page_groups'][$slug] = $page_groups ?? $values['content_groups'];
+        }
         $values['canonical_host']        = strtolower((string) $values['canonical_host']);
         $values['local_login']           = (bool) $values['local_login'];
         $member_admin_asked              = $values['member_admin'] === null ? null : (bool) $values['member_admin'];
@@ -178,13 +185,18 @@ class AVPVH_Tenant_Config {
         $groups = array_merge(
             [$values['member_group'], $values['admin_group']],
             $values['ancestor_admin_groups'],
-            $values['content_groups']
+            $values['content_groups'],
+            ...array_values($values['page_groups'])
         );
         foreach ($groups as $group) {
             if (!preg_match(self::GROUP_PATTERN, (string) $group)) {
                 $errors[] = 'groups';
                 break;
             }
+        }
+        // A page that names no group at all would be readable for nobody.
+        if (in_array([], $values['page_groups'], true)) {
+            $errors[] = 'members_only_pages';
         }
         // Member and admin groups stay separate (an admin is not a member by
         // virtue of being an admin, and the other way round).
@@ -317,6 +329,33 @@ class AVPVH_Tenant_Config {
     /** Groups that may read the members-only pages. */
     public function content_groups(): array {
         return $this->values['content_groups'];
+    }
+
+    /** @return array<string, string[]> per members-only page slug, the groups that may read it */
+    public function page_groups(): array {
+        return $this->values['page_groups'];
+    }
+
+    /**
+     * 'slug' or 'slug' => [groups]; null groups means content_groups,
+     * filled in once those are known. Slugs are lowercase page names.
+     *
+     * @return array<string, string[]|null>
+     */
+    private static function normalise_page_groups(array $raw): array {
+        $out = [];
+        foreach ($raw as $key => $value) {
+            // PHP turns a numeric slug key into an int, so a list entry is
+            // told apart by its value: a slug, not a group list.
+            [$slug, $groups] = is_int($key) && !is_array($value)
+                ? [(string) $value, null]
+                : [(string) $key, array_values(array_map('strval', (array) $value))];
+            $slug = strtolower(trim($slug));
+            if ($slug !== '') {
+                $out[$slug] = $groups;
+            }
+        }
+        return $out;
     }
 
     public function member_group(): string {
