@@ -307,6 +307,15 @@ button.button-primary:disabled {
 .avpvh-member-profile-form fieldset {
     margin: 1.25rem 0;
     padding: 1rem 1.25rem;
+    /* --avpvh-profile-nav-height is set by registration.js: the sticky
+       bar wraps to one or more rows, so its height isn't fixed. */
+    scroll-margin-top: calc(var(--avpvh-profile-nav-height, 4.5rem) + .75rem);
+    /* A fieldset is never narrower than its widest content by default
+       (min-inline-size: min-content), so one wide table pushed its whole
+       section past the edge of a phone screen, text and all. With 0 the
+       section keeps the card's width and the table scrolls inside its own
+       wrapper instead. */
+    min-width: 0;
 }
 
 .avpvh-member-profile-form fieldset:first-of-type {
@@ -359,12 +368,6 @@ button.button-primary:disabled {
        stops the section bar below from sticking to the viewport. */
     overflow: clip;
     padding-bottom: .75rem;
-}
-
-.avpvh-member-profile-form fieldset {
-    /* --avpvh-profile-nav-height is set by registration.js: the sticky
-       bar wraps to one or more rows, so its height isn't fixed. */
-    scroll-margin-top: calc(var(--avpvh-profile-nav-height, 4.5rem) + .75rem);
 }
 
 /* Sections after the main form (login addresses, relations, consent…)
@@ -750,15 +753,6 @@ button.button-primary:disabled {
 }
 .avpvh-address-check .button {
     margin-left: .25em;
-}
-
-/* A fieldset is never narrower than its widest content by default
-   (min-inline-size: min-content), so one wide table pushed its whole
-   section past the edge of a phone screen, text and all. With 0 the
-   section keeps the card's width and the table scrolls inside its own
-   wrapper instead. */
-.avpvh-member-profile-form fieldset {
-    min-width: 0;
 }
 
 @media (max-width: 768px) {
