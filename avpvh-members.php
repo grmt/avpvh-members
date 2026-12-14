@@ -3,7 +3,7 @@
  * Plugin Name: AV-PvH Members
  * Plugin URI:  https://github.com/grmt/avpvh-members
  * Description: Member login, access control, fee tracking and admin for AV Philips van Horne.
- * Version:     1.0.176
+ * Version:     1.0.177
  * Author:      grmt
  * Author URI:  https://github.com/grmt/avpvh-members
  * Text Domain: avpvh-members
@@ -101,6 +101,7 @@ require_once AVPVH_PLUGIN_DIR . 'includes/class-fees-admin.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-student-review.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-media-protection.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-media-token.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/class-page-translations.php';
 
 register_activation_hook(__FILE__, ['AVPVH_DB', 'activate']);
 add_action('plugins_loaded', ['AVPVH_DB', 'maybe_upgrade']);
@@ -145,6 +146,7 @@ add_filter('logout_url', fn(): string => AVPVH_Nav_Auth::logout_url());
 
 
 $avpvh_i18n = new AVPVH_I18n();
+$avpvh_page_translations = new AVPVH_Page_Translations();
 $avpvh_access = new AVPVH_Access();
 $avpvh_archive_access = new AVPVH_Archive_Access();
 $avpvh_account_privacy = new AVPVH_Account_Privacy();
