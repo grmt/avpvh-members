@@ -174,11 +174,9 @@ class AVPVH_OAuth {
         // Most commonly a failure here is just an expired transient (10 min)
         // after a slow consent/2FA step, so send them back to try again
         // rather than dead-ending on a wp_die() page.
-        if (!AVPVH_OIDC::state_matches_browser($state) || !is_array($stored) || ($stored['provider'] ?? '') !== $provider) {
-            wp_safe_redirect(home_url('/avpvh-login/?login_error=oauth_expired'));
-            exit;
-        }
-        if (!delete_transient($key)) {
+        // Spent on every use, refused or not: a state is good for one try.
+        $spent = delete_transient($key);
+        if (!AVPVH_OIDC::state_matches_browser($state) || !$spent || !is_array($stored) || ($stored['provider'] ?? '') !== $provider) {
             wp_safe_redirect(home_url('/avpvh-login/?login_error=oauth_expired'));
             exit;
         }

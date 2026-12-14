@@ -556,8 +556,7 @@ class AVPVH_Admin {
                 update_option('avpvh_oauth_' . $provider . '_client_secret', $secret);
             }
         }
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-settings', 'updated' => '1'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-settings', 'updated' => '1'], admin_url('admin.php')));
     }
 
     public function handle_test_oauth(): void {
@@ -703,8 +702,7 @@ class AVPVH_Admin {
             wp_die(esc_html__('Verwijderen is niet gelukt. Kies een ander primair adres als je dit adres als primair gebruikt. Probeer het anders later opnieuw.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 503]);
         }
 
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'identity_deleted' => '1'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'identity_deleted' => '1'], admin_url('admin.php')));
     }
 
     public function handle_primary_identity(): void {
@@ -762,8 +760,7 @@ class AVPVH_Admin {
             AVPVH_Roles::sync_status_group($member_id);
         }
 
-        wp_safe_redirect(add_query_arg(array_filter(['page' => 'avpvh-member-detail', 'id' => $member_id, 'flags_saved' => '1', 'bestuur_stripped' => $stripped ? '1' : null]), admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(array_filter(['page' => 'avpvh-member-detail', 'id' => $member_id, 'flags_saved' => '1', 'bestuur_stripped' => $stripped ? '1' : null]), admin_url('admin.php')));
     }
 
     public function handle_create_flag(): void {
@@ -816,8 +813,7 @@ class AVPVH_Admin {
         $incorrect_reason = sanitize_text_field(wp_unslash($_POST['incorrect_reason'] ?? ''));
         $saved = $id && $member_id && AVPVH_DB::update_address($id, $member_id, $valid_from, $valid_until, $is_incorrect, $incorrect_reason);
         $outcome = $saved ? ['address_updated' => '1'] : ['address_error' => 'open'];
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact'] + $outcome, admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact'] + $outcome, admin_url('admin.php')));
     }
 
     // This edits the OpenLDAP account's own 'email' attribute directly — the
@@ -914,8 +910,7 @@ class AVPVH_Admin {
         AVPVH_Directory::forget_groups($member->lldap_user_id);
 
         $notice_key = $had_error ? 'groups_error' : 'groups_saved';
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact', $notice_key => '1'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact', $notice_key => '1'], admin_url('admin.php')));
     }
 
     /**
@@ -1111,8 +1106,7 @@ class AVPVH_Admin {
         if ($id && $member_id) {
             AVPVH_DB::confirm_address($id, $member_id);
         }
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact', 'address_confirmed' => '1'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact', 'address_confirmed' => '1'], admin_url('admin.php')));
     }
 
     /** The board's permission for an ex-member: AVPVH_Archive_Access. */
@@ -1160,8 +1154,7 @@ class AVPVH_Admin {
         if ($id && $member_id) {
             AVPVH_DB::delete_address($id, $member_id);
         }
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact', 'address_deleted' => '1'], admin_url('admin.php')));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => 'contact', 'address_deleted' => '1'], admin_url('admin.php')));
     }
 
     public function handle_save_name_alias(): void {
