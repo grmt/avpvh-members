@@ -424,6 +424,19 @@ $transients = [];
 check('a callback without code or state fails', str_contains(oauth_exit(fn() => $oauth->handle_callback('google', new WP_REST_Request(['state' => 's'])))->url, 'oauth_failed'));
 $_COOKIE = [];
 check('a callback from another browser is treated as expired', str_contains(oauth_exit(fn() => $oauth->handle_callback('google', new WP_REST_Request(['state' => 's', 'code' => 'c'])))->url, 'oauth_expired'));
+// A refused callback spends its state too, so the URL is no good for a retry
+// from the browser that started the flow.
+foreach (['main' => 'avpvh_oauth_state_', 'tenant' => 'avpvh_toauth_'] as $mode => $prefix) {
+    $stored = ['provider' => 'google', 'verifier' => 'v', 'nonce' => 'n', 'redirect_to' => home_url('/members/')];
+    $GLOBALS['transients'] = [AVPVH_OIDC::state_key($prefix, 'stolen-state') => $mode === 'main' ? json_encode($stored) : $stored];
+    $_COOKIE = [];
+    $request = new WP_REST_Request(['state' => 'stolen-state', 'code' => 'c']);
+    $config  = new AVPVH_Tenant_Config();
+    $exit = oauth_exit(fn() => $mode === 'main'
+        ? $oauth->handle_callback('google', $request)
+        : (new AVPVH_Tenant_OAuth($config, new AVPVH_Tenant_SSO($config)))->callback('google', $request));
+    check($mode . ': a callback without the state cookie spends the state', str_contains($exit->url, 'expired') && $GLOBALS['transients'] === []);
+}
 foreach (['transport', 'status'] as $token_error) {
     $exit = callback_case('main');
     check('token exchange failure (' . $token_error . ') ends in oauth_failed without a session', str_contains($exit->url, 'oauth_failed') && get_current_user_id() === 0);

@@ -11,7 +11,8 @@ declare(strict_types=1);
 
 define('ABSPATH', __DIR__ . '/');
 $test_locale = $argv[1] ?? '';
-// "member_admin" as the second argument gives the site a directory, which turns on the member screen.
+// "member_admin" as the second argument gives the site a directory, which turns on the member screen,
+// and makes the whole site members-only.
 $test_member_admin = ($argv[2] ?? '') === 'member_admin';
 define('AVPVH_TENANT_CONFIG', [
     'directory'               => $test_member_admin ? [
@@ -30,6 +31,7 @@ define('AVPVH_TENANT_CONFIG', [
     'member_group'            => 'vp4042-leden',
     'admin_group'             => 'rsp-vve-vp4042-admins',
     'ancestor_admin_groups'   => ['rsp-admins', 'rsp-vve-admins'],
+    'members_only_site'       => $test_member_admin,
 ]);
 
 $activation_hooks = 0;
@@ -71,6 +73,7 @@ foreach ([
     'login callback is hooked'              => in_array('init', $hooks, true),
     'no admin notice for a valid config'    => !in_array('admin_notices', $hooks, true),
     'member screen only with member_admin'  => $test_member_admin === (($GLOBALS['avpvh_tenant_member_admin'] ?? null) instanceof AVPVH_Tenant_Member_Admin),
+    'the site gate only with members_only_site' => $test_member_admin === (($GLOBALS['avpvh_tenant_site'] ?? null) instanceof AVPVH_Tenant_Site),
     'its menu and actions only with it too' => $test_member_admin === (in_array('admin_menu', $hooks, true)
         && in_array('admin_post_avpvh_tenant_add_address', $hooks, true)),
 ] as $label => $ok) {
