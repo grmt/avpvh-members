@@ -140,8 +140,10 @@ Gebouwd in 1.0.172 (`includes/tenant/class-tenant-login-addresses.php` en
 
 - Tenantsites zijn live. Elke deploy en elke ACL-wijziging gebeurt alleen na
   akkoord.
-- Fase 1 staat achter een tenantconfig-vlag (`member_admin => true`), zodat een
-  site het pas krijgt als de beheerder het wil.
+- Fase 1 staat aan op elke tenantsite met een directory, zonder serverwijziging.
+  `'member_admin' => false` in het tenantbestand zet het per site uit.
+  Toegang blijft de LDAP-groepen volgen: een extra adres hoort altijd bij een
+  bestaand lid.
 
 ## Open punten
 

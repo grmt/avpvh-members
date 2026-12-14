@@ -238,7 +238,10 @@ function last_token(): string {
 
 // --- Config ------------------------------------------------------------------
 
-check('member_admin is off by default', AVPVH_Tenant_Config::from_array([], 'x')->get('member_admin') === false);
+check('member_admin is off without a directory', AVPVH_Tenant_Config::from_array([], 'x')->get('member_admin') === false);
+check('member_admin is on by itself with a directory', test_config(['member_admin' => null])->get('member_admin') === true);
+check('member_admin => false turns it off', test_config(['member_admin' => false])->get('member_admin') === false && test_config(['member_admin' => false])->is_valid());
+check('no directory and no member_admin is valid', AVPVH_Tenant_Config::from_array([], 'x')->get('member_admin') === false && !in_array('member_admin', AVPVH_Tenant_Config::from_array([], 'x')->errors(), true));
 check('member_admin with a directory is valid', test_config()->is_valid(), test_config()->errors());
 $no_dir = test_config(['directory' => null]);
 check('member_admin without a directory is invalid', in_array('member_admin', $no_dir->errors(), true), $no_dir->errors());
