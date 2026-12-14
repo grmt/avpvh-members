@@ -17,6 +17,7 @@
  */
 
 defined('ABSPATH') || exit; // @codeCoverageIgnore
+require_once dirname(__DIR__) . '/redirect.php';
 
 class AVPVH_Tenant_Site {
 
@@ -57,8 +58,7 @@ class AVPVH_Tenant_Site {
             return;
         }
         if (!is_user_logged_in()) {
-            wp_safe_redirect($this->sso->login_url($this->current_url()));
-            exit;
+            avpvh_safe_redirect_exit($this->sso->login_url($this->current_url()));
         }
         $this->forbidden();
     }
