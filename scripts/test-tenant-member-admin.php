@@ -49,6 +49,9 @@ $test_mail_ok    = true;
 $test_can        = true;
 $test_nonce_ok   = true;
 $test_meta       = [];
+$test_delete_ok  = true;
+$test_redirects  = [];
+$test_redirect_returns = false;
 $test_log_file   = tempnam(sys_get_temp_dir(), 'avpvh-member-admin-log');
 ini_set('error_log', $test_log_file);
 
@@ -89,7 +92,7 @@ function update_option(string $name, mixed $value, mixed $autoload = null): bool
 function set_transient(string $key, mixed $value, int $ttl): bool { $GLOBALS['test_transients'][$key] = [$value, $ttl]; return true; }
 function get_transient(string $key): mixed { return $GLOBALS['test_transients'][$key][0] ?? false; }
 function delete_transient(string $key): bool {
-    $had = isset($GLOBALS['test_transients'][$key]);
+    $had = isset($GLOBALS['test_transients'][$key]) && $GLOBALS['test_delete_ok'];
     unset($GLOBALS['test_transients'][$key]);
     return $had;
 }
@@ -107,7 +110,12 @@ function wp_mail(string $to, string $subject, string $message): bool {
     $GLOBALS['test_mail'][] = compact('to', 'subject', 'message');
     return $GLOBALS['test_mail_ok'];
 }
-function wp_safe_redirect(string $url): void { throw new AVPVH_Test_Exit('redirect', $url); }
+function wp_safe_redirect(string $url): void {
+    $GLOBALS['test_redirects'][] = $url;
+    if (!$GLOBALS['test_redirect_returns']) {
+        throw new AVPVH_Test_Exit('redirect', $url);
+    }
+}
 function wp_die(string $message = '', string $title = '', array $args = []): void { throw new AVPVH_Test_Exit('die', $message, $args['response'] ?? 0); }
 function nocache_headers(): void {
     // No headers in a test.
@@ -123,6 +131,8 @@ require_once __DIR__ . '/../includes/tenant/class-tenant-member-admin.php';
 /** The directory, with fixed accounts and groups. */
 class Test_Directory extends AVPVH_Tenant_Directory {
     public bool $down = false;
+    /** Only the address lookup fails; the group still answers. */
+    public bool $email_down = false;
     /** @var array<string, array{dn: string, email: string, name: string, groups: string[], mails: string[]}> */
     public array $people = [
         'lid.een' => ['dn' => 'uid=lid.een,ou=people,ou=vp40-42,ou=vve,ou=rechtspreker,dc=nl', 'email' => 'lid.een@provider.example.invalid', 'name' => 'Lid Een', 'groups' => ['vp4042-leden'], 'mails' => ['lid.een@provider.example.invalid']],
@@ -142,7 +152,7 @@ class Test_Directory extends AVPVH_Tenant_Directory {
     }
 
     public function find_by_email(string $email): array {
-        if ($this->down) {
+        if ($this->down || $this->email_down) {
             return ['status' => self::ERROR];
         }
         $email = strtolower(trim($email));
@@ -297,6 +307,9 @@ check('an ambiguous directory address is refused', notice_of(add_address($admin,
 $directory->down = true;
 check('with the directory down nothing is added', notice_of(add_address($admin, 'lid.een', 'lid.een@gmail.example.invalid')) === 'unavailable');
 $directory->down = false;
+$directory->email_down = true;
+check('with only the address lookup failing nothing is added either', notice_of(add_address($admin, 'lid.een', 'lid.een@gmail.example.invalid')) === 'unavailable');
+$directory->email_down = false;
 check('no mail for refused additions', $test_mail === []);
 
 $test_mail_ok = false;
@@ -335,6 +348,14 @@ check('the member is told at the directory address', count($test_mail) === 1 && 
     && str_contains($test_mail[0]['message'], 'lid.een@gmail.example.invalid'));
 $r = run(fn() => $admin->handle_confirm(new WP_REST_Request('POST', ['token' => $token])));
 check('the link works once', $r[0] === 'die' && $r[2] === 400);
+
+// Two clicks at once: the other one used the token between check and use.
+add_address($admin, 'avp.lid', 'avp.lid@tweede.example.invalid');
+$test_delete_ok = false;
+$r = run(fn() => $admin->handle_confirm(new WP_REST_Request('POST', ['token' => last_token()])));
+$test_delete_ok = true;
+check('a token used up meanwhile adds nothing', $r[0] === 'die' && $r[2] === 400 && AVPVH_Tenant_Login_Addresses::uid_for('avp.lid@tweede.example.invalid') === null);
+AVPVH_Tenant_Login_Addresses::consume(last_token());
 
 $r = run(fn() => $admin->render_page());
 check('the screen shows the extra address with a remove form', str_contains($r[3], 'lid.een@gmail.example.invalid') && str_contains($r[3], 'value="avpvh_tenant_remove_address"'));
@@ -427,6 +448,21 @@ check('admin decisions are logged', substr_count($log, 'step=member-admin') >= 5
 check('the log has no e-mail addresses or uids', !str_contains($log, '@') && !str_contains($log, 'lid.een'));
 unlink($test_log_file);
 
-ob_end_flush();
-echo $failures === 0 ? "\nAll checks passed.\n" : "\n$failures check(s) FAILED.\n";
-exit($failures === 0 ? 0 : 1);
+// --- The real exit after a redirect --------------------------------------------
+// Last, because it ends the script: with a redirect that returns, as
+// WordPress's does, back() itself must stop the request.
+
+register_shutdown_function(static function (): void {
+    global $failures;
+    check('a handler stops after its redirect', count($GLOBALS['test_redirects']) === 1 && str_contains($GLOBALS['test_redirects'][0], 'avpvh_notice=invalid'));
+    ob_end_flush();
+    echo $failures === 0 ? "\nAll checks passed.\n" : "\n$failures check(s) FAILED.\n";
+    if ($failures !== 0) {
+        exit(1);
+    }
+});
+$test_redirect_returns = true;
+$test_redirects = [];
+$_POST = ['uid' => 'lid.een', 'email' => 'geen-adres'];
+$admin->handle_add();
+check('no code runs after the redirect', false);
