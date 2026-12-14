@@ -22,7 +22,7 @@ services:
       LDAP_PORT_NUMBER: "1389"
     volumes: [ "./directory/seed.ldif:/ldifs/seed.ldif:ro" ]
   wp:
-    image: wordpress:6-apache
+    image: wordpress:7.2-php8.4-apache
     ports: [ "127.0.0.1:8088:80" ]
     depends_on: [ db, authz, idp, openldap ]
     environment:
@@ -42,7 +42,7 @@ services:
       - wp:/var/www/html:ro
       - "./nginx.conf:/etc/nginx/conf.d/default.conf:ro"
   cli:
-    image: wordpress:cli
+    image: wordpress:cli-php8.4
     user: "33:33"
     depends_on: [ wp ]
     environment: { WORDPRESS_DB_HOST: db, WORDPRESS_DB_USER: wp, WORDPRESS_DB_PASSWORD: wp, WORDPRESS_DB_NAME: wp, WORDPRESS_TABLE_PREFIX: vp4042_ }

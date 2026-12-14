@@ -76,9 +76,27 @@ check('find by uid: unknown is none', $d->find_by_uid('niemand')['status'] === '
 check('find by uid: wildcard is not a uid', $d->find_by_uid('*')['status'] === 'none');
 check('find by uid: account without mail still works', $d->find_by_uid('zonder.mail')['status'] === 'ok');
 
+$r = $d->group_members('VP4042-leden');
+$uids = array_column($r['members'] ?? [], 'uid');
+$sorted = $uids;
+sort($sorted);
+check('group members: the people of the group, any OU', $r['status'] === 'ok' && $sorted === ['avp.lid', 'lid(haakjes)', 'lid.google', 'lid.microsoft', 'lid.twee'], $r);
+$names = array_column($r['members'] ?? [], 'name');
+$by_name = $names;
+usort($by_name, 'strcasecmp');
+check('group members: sorted by name', $names === $by_name, $names);
+$member = array_values(array_filter($r['members'] ?? [], static fn(array $m): bool => $m['uid'] === 'avp.lid'))[0] ?? [];
+check('group members: with DN, first address and name', ($member['dn'] ?? '') === 'uid=avp.lid,ou=people,ou=avpvh,dc=nl' && ($member['email'] ?? '') === 'avp.lid@example.invalid' && ($member['name'] ?? '') !== '', $member);
+check('group members: where an account is kept', AVPVH_Tenant_Directory::home_of((string) ($member['dn'] ?? '')) === 'avpvh');
+$r = $d->group_members('rsp-vve-admins');
+check('group members: a member that is no person, or a person without uid, is left out', $r['status'] === 'ok' && $r['members'] === [], $r);
+check('group members: unknown group is none', $d->group_members('bestaat-niet')['status'] === 'none');
+check('group members: a wildcard is not a group name', $d->group_members('*')['status'] === 'none');
+
 $wrong = new AVPVH_Tenant_Directory(['bind_password_file' => '/tmp/wrong'] + $settings);
 check('wrong password: not reachable', !$wrong->reachable());
 check('wrong password: lookups answer error', $wrong->find_by_email(GOOGLE_MEMBER)['status'] === 'error');
+check('wrong password: group members answer error', $wrong->group_members('vp4042-leden')['status'] === 'error');
 
 $missing = new AVPVH_Tenant_Directory(['bind_password_file' => '/tmp/bestaat-niet'] + $settings);
 check('missing password file: error, no anonymous bind', $missing->find_by_email(GOOGLE_MEMBER)['status'] === 'error');

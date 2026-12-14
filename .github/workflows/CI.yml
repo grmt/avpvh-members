@@ -127,6 +127,59 @@ jobs:
           path: coverage-wordpress.xml
           retention-days: 1
 
+  # AVPVH_Tenant_Directory against the throwaway OpenLDAP of
+  # scripts/tenant-e2e/directory (fictitious accounts in seed.ldif, with
+  # its own ACLs), apart from the alias fixture above.
+  tenant-directory-coverage:
+    name: "Tenant directory integration and coverage"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v7
+      - name: "Start the test directory"
+        run: |
+          docker run -d --name tenant-ldap -p 127.0.0.1:1389:1389 \
+            -e LDAP_ROOT=dc=nl -e LDAP_ADMIN_USERNAME=admin -e LDAP_ADMIN_PASSWORD=beheer-test \
+            -e LDAP_CUSTOM_LDIF_DIR=/ldifs -e LDAP_PORT_NUMBER=1389 \
+            -v "$PWD/scripts/tenant-e2e/directory/seed.ldif:/ldifs/seed.ldif:ro" \
+            bitnamilegacy/openldap:2.6.10-debian-12-r4
+          printf lees-alleen-test > /tmp/reader
+          printf fout > /tmp/wrong
+      - name: "Setup PHP"
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.4"
+          extensions: ldap
+          coverage: pcov
+      - name: "Install Composer dependencies"
+        run: composer install -n --prefer-dist --no-progress
+      - name: "Wait for the directory"
+        run: |
+          for _ in $(seq 1 60); do
+            docker exec tenant-ldap ldapsearch -x -H ldap://localhost:1389 -b dc=nl -s base dn >/dev/null 2>&1 && exit 0
+            sleep 2
+          done
+          docker logs tenant-ldap
+          exit 1
+      - name: "PHPUnit with the tenant directory"
+        env:
+          AVPVH_TENANT_DIRECTORY_TEST: "1"
+          AVPVH_TEST_LDAP_URL: ldap://127.0.0.1:1389
+        run: |
+          php -r '$xml = simplexml_load_file("phpunit.xml.dist"); $coverage = $xml->coverage ?? $xml->addChild("coverage"); $coverage->addAttribute("includeUncoveredFiles", "false"); $xml->asXML("phpunit-tenant-ldap.generated.xml");'
+          vendor/bin/phpunit --configuration phpunit-tenant-ldap.generated.xml \
+            tests/scripts/tenant-directory.phpt --coverage-clover coverage-tenant-directory.xml
+      - name: "Upload tenant directory coverage to Codecov"
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: true
+          files: coverage-tenant-directory.xml
+          flags: ldap
+          fail_ci_if_error: false
+
   # PHPUnit on the supported PHP versions with coverage, and SonarQube Cloud (shared with the
   # other own plugins). The tests are the stand-alone scripts/test-*.php: each
   # runs as its own PHP process through tests/scripts/*.phpt, so its WordPress

@@ -6,7 +6,8 @@
  * a cookie, against login CSRF) and nonce. Only an e-mail address the
  * provider vouches for counts: Google's email_verified, or a Microsoft
  * personal account (the consumers tenant). That address must belong to
- * exactly one directory account (AVPVH_Tenant_Directory); its groups
+ * exactly one directory account (AVPVH_Tenant_Directory), or be one of
+ * its extra login addresses (AVPVH_Tenant_Login_Addresses); its groups
  * decide access as with Authelia (AVPVH_Tenant_SSO::role_for_groups()),
  * into the same WordPress user (avpvh_directory_subject).
  *
@@ -135,7 +136,11 @@ class AVPVH_Tenant_OAuth {
         }
 
         $directory = AVPVH_Tenant_Directory::for_config($this->config);
-        $identity  = $directory ? $directory->find_by_email($email) : ['status' => AVPVH_Tenant_Directory::ERROR];
+        $identity  = match (true) {
+            !$directory                               => ['status' => AVPVH_Tenant_Directory::ERROR],
+            (bool) $this->config->get('member_admin') => AVPVH_Tenant_Login_Addresses::resolve($directory, $email),
+            default                                   => $directory->find_by_email($email),
+        };
         if ($identity['status'] === AVPVH_Tenant_Directory::ERROR) {
             $this->fail('unavailable', $name, '', '', $target);
         }

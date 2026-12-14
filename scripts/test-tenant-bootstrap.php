@@ -11,7 +11,16 @@ declare(strict_types=1);
 
 define('ABSPATH', __DIR__ . '/');
 $test_locale = $argv[1] ?? '';
+// "member_admin" as the second argument turns on the member screen.
+$test_member_admin = ($argv[2] ?? '') === 'member_admin';
 define('AVPVH_TENANT_CONFIG', [
+    'member_admin'            => $test_member_admin,
+    'directory'               => $test_member_admin ? [
+        'url'                => 'ldap://openldap:1389',
+        'bind_dn'            => 'cn=tenant-reader,dc=nl',
+        'bind_password_file' => '/run/secrets/tenant_reader_password',
+        'base_dn'            => 'dc=nl',
+    ] : null,
     'plugin_locale'            => $test_locale,
     'tenant_id'               => 'rsp_vve_vp4042',
     'ancestors'               => ['rsp', 'rsp_vve'],
@@ -62,6 +71,9 @@ foreach ([
     'no activation hook (no table install)' => $activation_hooks === 0,
     'login callback is hooked'              => in_array('init', $hooks, true),
     'no admin notice for a valid config'    => !in_array('admin_notices', $hooks, true),
+    'member screen only with member_admin'  => $test_member_admin === (($GLOBALS['avpvh_tenant_member_admin'] ?? null) instanceof AVPVH_Tenant_Member_Admin),
+    'its menu and actions only with it too' => $test_member_admin === (in_array('admin_menu', $hooks, true)
+        && in_array('admin_post_avpvh_tenant_add_address', $hooks, true)),
 ] as $label => $ok) {
     echo ($ok ? 'ok   ' : 'FAIL ') . $label . "\n";
     $failures += $ok ? 0 : 1;

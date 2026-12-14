@@ -12,6 +12,7 @@ return [
     'members_only_pages' => ['leden'],
     'navigation_refs' => 'header',
     'plugin_locale' => 'nl_NL',
+    'member_admin' => true,
     'shares' => [
         'testbestand' => [
             'title' => 'Testbestand',

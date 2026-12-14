@@ -32,6 +32,7 @@ done
 docker compose cp avpvh-tenant.php wp:/var/www/html/wp-content/avpvh-tenant.php >/dev/null 2>&1
 docker compose exec -T wp mkdir -p /var/www/html/wp-content/mu-plugins
 docker compose cp fake-idp-endpoints.php wp:/var/www/html/wp-content/mu-plugins/fake-idp-endpoints.php >/dev/null 2>&1
+docker compose cp fake-mail.php wp:/var/www/html/wp-content/mu-plugins/fake-mail.php >/dev/null 2>&1
 docker compose exec -T wp sh -c 'chown www-data: /var/www/html/wp-content/avpvh-tenant.php
     mkdir -p /var/www/html/wp-content/uploads/private/delen
     printf DEELBESTAND-INHOUD > "/var/www/html/wp-content/uploads/private/delen/test bestand.zip"
@@ -66,7 +67,7 @@ ok "healthcheck still finds the protected page once active" '[[ $hc_active_exit 
 home=$(curl -s $B/)
 ok "home shows public page in nav" '[[ "$home" == *"Over ons"* ]]'
 ok "home hides Leden from nav" '[[ "$home" != *">Leden<"* ]]'
-ok "home offers Inloggen via the login choice" '[[ "$home" == *">Inloggen</a>"* && "$home" == *"/avpvh-login/?redirect_to="* ]]'
+ok "home offers Inloggen via the login choice" '[[ "$home" == *'"'"'title="Inloggen"'"'"'* && "$home" == *"/avpvh-login/?redirect_to="* ]]'
 choice=$(curl -s "$B/avpvh-login/?redirect_to=$B/leden/notulen/")
 ok "login choice offers Google, Microsoft and Authelia" '[[ "$choice" == *"Inloggen met Google"* && "$choice" == *"Inloggen met Microsoft"* && "$choice" == *"auth.example.invalid/?rd="* ]]'
 ok "account link only in the header navigation" '[[ "$(grep -o avpvh-account-item <<<"$home" | wc -l)" == 1 ]]'
@@ -121,7 +122,7 @@ nonce=$(grep -o 'name="_wpnonce" value="[a-z0-9]*"' <<<"$form" | sed 's/.*value=
 ok "wrong address gets no button" '[[ "$(curl -s -b $SJ --data-urlencode "email=ander@example.invalid" -d "_wpnonce=$nonce" "$B/?delen=testbestand")" == *"geen toegang"* ]]'
 ok "missing nonce is refused" '[[ "$(curl -s --data-urlencode "email=gast@example.invalid" "$B/?delen=testbestand")" == *"verlopen"* ]]'
 page=$(curl -s -b $SJ --data-urlencode "email=GAST@example.invalid" -d "_wpnonce=$nonce" "$B/?delen=testbestand")
-link=$(grep -o 'href="[^"]*delen=testbestand[^"]*t=[A-Za-z0-9]*"' <<<"$page" | sed 's/href="//; s/"$//; s/&#038;/\&/g; s/&amp;/\&/g')
+link=$(grep -o 'href="[^"]*delen=testbestand[^"]*t=[A-Za-z0-9]*"' <<<"$page" | sed 's/href="//; s/"$//; s/&#0*38;/\&/g; s/&amp;/\&/g')
 ok "allowed address (any case) gets a download link" '[[ -n "$link" ]]'
 ok "download link streams the file" '[[ "$(curl -s "$link")" == DEELBESTAND-INHOUD ]]'
 ok "made-up token is refused" '[[ "$(curl -s "$B/?delen=testbestand&t=verzonnen")" == *"verlopen"* ]]'
@@ -196,6 +197,36 @@ ok "files: the revoked Google session gets no file" '[[ "$(code -b $OG $F)" == 3
 ok "and a new Google login is refused" '[[ "$(oauth google lid.google@gmail.example.invalid $OX)" == "$B/avpvh-login/?fout=no_access"* ]]'
 $W user meta update lid.microsoft avpvh_directory_checked 1 >/dev/null
 ok "recheck keeps a member that is still in the group" '[[ "$(code -b $OM $B/leden/notulen/)" == 200 ]]'
+# --- member screen and extra login addresses (member_admin)
+X=extra.microsoft@gmail.example.invalid
+AM=$(mktemp); rm -f $AM
+loc -c $AM -b test_session=vveadmin "$B/avpvh-sso/" >/dev/null
+lp=$(curl -s -b $AM -b test_session=vveadmin "$B/wp-admin/admin.php?page=avpvh-tenant-leden")
+ok "members: an ancestor admin sees the member group" '[[ "$lp" == *"Lid Microsoft"* && "$lp" == *"lid.microsoft@hotmail.example.invalid"* && "$lp" == *"rechtspreker › vve › vp40-42"* ]]'
+ok "members: people outside the group are not listed" '[[ "$lp" != *"buiten@example.invalid"* ]]'
+ok "members: a member has no member screen" '[[ "$(code -b $OM "$B/wp-admin/admin.php?page=avpvh-tenant-leden")" != 200 ]]'
+an=$(grep -o 'name="_wpnonce" value="[a-z0-9]*"' <<<"$lp" | head -1 | sed 's/.*value="//; s/"//')
+add() { loc -b $AM -b test_session=vveadmin -d action=avpvh_tenant_add_address -d "_wpnonce=$an" -d "uid=$1" --data-urlencode "email=$2" "$B/wp-admin/admin-post.php"; }
+ok "members: an address of another account is refused" '[[ "$(add lid.microsoft lid.twee@gmail.example.invalid)" == *avpvh_notice=in_use* ]]'
+ok "members: without the nonce nothing is added" '[[ "$(code -b $AM -b test_session=vveadmin -d action=avpvh_tenant_add_address -d uid=lid.microsoft --data-urlencode "email=$X" "$B/wp-admin/admin-post.php")" == 403 ]]'
+ok "members: a free address gets a confirmation mail" '[[ "$(add lid.microsoft $X)" == *avpvh_notice=sent* && "$($W option get e2e_mails --format=json)" == *"$X"* ]]'
+cl=$($W option get e2e_mails --format=json | grep -o 'http[^" ]*tenant-login-address\\/confirm?token=[0-9a-f]*' | tail -1 | sed 's#\\/#/#g')
+ok "members: before confirming the address gives no access" '[[ "$(oauth google $X $OX)" == "$B/avpvh-login/?fout=no_access"* ]]'
+ok "members: the link only shows a button" '[[ "$(curl -s "$cl")" == *"Ja, adres bevestigen"* ]]'
+ok "members: confirming adds the address" '[[ "$(curl -s -X POST -d "token=${cl##*token=}" "${cl%%\?*}")" == *"Het adres is bevestigd"* && "$(code -X POST -d "token=${cl##*token=}" "${cl%%\?*}")" == 400 ]]'
+ok "members: the member is told at the directory address" '[[ "$($W option get e2e_mails --format=json)" == *"lid.microsoft@hotmail.example.invalid"* ]]'
+OXA=$(mktemp); rm -f $OXA
+ok "members: Google login with the extra address is the member" '[[ "$(oauth google $X $OXA)" == "$B/leden/notulen/" && "$(curl -s -b $OXA $B/leden/notulen/)" == *GEHEIM-NOTULEN* ]]'
+ok "members: into the same WordPress user, keeping the directory address" '[[ "$($W user list --login=lid.microsoft --format=count)" == 1 && "$($W user get lid.microsoft --field=user_email)" == lid.microsoft@hotmail.example.invalid ]]'
+docker compose exec -T openldap ldapmodify -x -H ldap://localhost:1389 -D cn=admin,dc=nl -w beheer-test >/dev/null 2>&1 <<'LDIF'
+dn: cn=vp4042-leden,ou=groups,ou=vp40-42,ou=vve,ou=rechtspreker,dc=nl
+changetype: modify
+delete: member
+member: uid=lid.microsoft,ou=people,ou=vp40-42,ou=vve,ou=rechtspreker,dc=nl
+LDIF
+ok "members: out of the group, the extra address gives no access" '[[ "$(oauth google $X $OX)" == "$B/avpvh-login/?fout=no_access"* ]]'
+ok "members: and the address is listed under people who left" '[[ "$(curl -s -b $AM -b test_session=vveadmin "$B/wp-admin/admin.php?page=avpvh-tenant-leden")" == *"geen lid meer"*"$X"* ]]'
+ok "members: the admin log has no e-mail addresses" '[[ "$(docker compose logs wp 2>&1 | grep "step=member-admin" | grep -c "@")" == 0 && "$(docker compose logs wp 2>&1 | grep -c "step=member-admin")" -ge 2 ]]'
 ok "the OAuth log has no e-mail addresses" '[[ "$(docker compose logs wp 2>&1 | grep "step=oauth" | grep -c "@")" == 0 && "$(docker compose logs wp 2>&1 | grep -c "step=oauth")" -gt 5 ]]'
 ok "no PHP errors" '[[ "$(docker compose logs wp 2>&1 | grep -ciE "PHP (Fatal|Warning|Notice|Deprecated)")" == 0 ]]'
 exit $fail

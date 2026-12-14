@@ -36,6 +36,10 @@
  *       'local_login'             => false,
  *       // Files shared by e-mail address; see AVPVH_Tenant_Shares.
  *       'shares'                  => [],
+ *       // The "Leden" screen in wp-admin: members of member_group and
+ *       // their extra login addresses; see AVPVH_Tenant_Member_Admin.
+ *       // Needs 'directory'.
+ *       'member_admin'            => false,
  *       // Optional, read-only: finds the account behind a verified e-mail
  *       // address (Google/Microsoft login); see AVPVH_Tenant_Directory.
  *       'directory'               => [
@@ -114,6 +118,7 @@ class AVPVH_Tenant_Config {
             'directory'               => null,
             'oauth'                   => [],
             'local_login'             => false,
+            'member_admin'            => false,
             'recheck_seconds'         => 300,
         ];
         $values = array_merge($defaults, array_intersect_key($raw, $defaults));
@@ -130,6 +135,7 @@ class AVPVH_Tenant_Config {
             : array_values(array_map('strval', (array) $values['content_groups']));
         $values['canonical_host']        = strtolower((string) $values['canonical_host']);
         $values['local_login']           = (bool) $values['local_login'];
+        $values['member_admin']          = (bool) $values['member_admin'];
         $values['recheck_seconds']       = max(60, (int) $values['recheck_seconds']);
 
         $errors = [];
@@ -196,6 +202,10 @@ class AVPVH_Tenant_Config {
         // find the account in.
         if ($values['oauth'] && $values['directory'] === null) {
             $errors[] = 'oauth';
+        }
+        // The member screen reads the member group from the directory.
+        if ($values['member_admin'] && $values['directory'] === null) {
+            $errors[] = 'member_admin';
         }
 
         return new self($values, array_values(array_unique($errors)));
