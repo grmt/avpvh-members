@@ -4,9 +4,11 @@
  *
  * The pages named in members_only_pages (by slug) and all their
  * descendants are readable only for users whose directory groups include
- * one of content_groups (default: the member group). For everyone else
- * they are absent from menus, search, feeds, the REST API and sitemaps,
- * and a direct visit leads to the login (or a 403 when logged in).
+ * one of that page's groups (by default content_groups, which default to
+ * the member group). A page below several listed pages needs a group of
+ * each. For everyone else they are absent from menus, search, feeds, the
+ * REST API and sitemaps, and a direct visit leads to the login (or a 403
+ * when logged in).
  */
 
 defined('ABSPATH') || exit; // @codeCoverageIgnore
@@ -16,6 +18,8 @@ class AVPVH_Tenant_Content {
 
     private AVPVH_Tenant_Config $config;
     private AVPVH_Tenant_SSO $sso;
+    /** @var array<int, list<string[]>>|null see page_rules() */
+    private ?array $rules = null;
 
     public function __construct(AVPVH_Tenant_Config $config, AVPVH_Tenant_SSO $sso) {
         $this->config = $config;
@@ -36,24 +40,28 @@ class AVPVH_Tenant_Content {
         add_filter('rest_request_before_callbacks', [$this, 'hide_from_rest_item'], 10, 3);
         add_filter('oembed_request_post_id',     [$this, 'hide_from_oembed']);
         add_filter('wp_sitemaps_posts_query_args', [$this, 'exclude_from_rest_query']);
-        AVPVH_Content_Guard::register(fn(int $id): bool => !$this->current_user_may_read() && in_array($id, $this->protected_ids(), true));
+        AVPVH_Content_Guard::register(fn(int $id): bool => in_array($id, $this->hidden_ids(), true));
         add_action('wp_head',                    [$this, 'noindex']);
         add_action('wp_head',                    [$this, 'account_menu_styles']);
     }
 
-    /** Page IDs of the members-only pages and all their descendants. */
-    public function protected_ids(): array {
-        static $ids = null;
-        if ($ids !== null) {
-            return $ids;
+    /**
+     * Per protected page ID (the listed pages and all their descendants),
+     * the group lists that apply to it: one per listed page above it.
+     *
+     * @return array<int, list<string[]>>
+     */
+    private function page_rules(): array {
+        if ($this->rules !== null) {
+            return $this->rules;
         }
         // The lookups below run pre_get_posts again; they see an empty list
         // instead of recursing.
-        $ids = [];
+        $this->rules = [];
         $found = [];
-        foreach ($this->config->get('members_only_pages') as $slug) {
+        foreach ($this->config->page_groups() as $slug => $groups) {
             $roots = get_posts([
-                'name'             => sanitize_title($slug),
+                'name'             => sanitize_title((string) $slug),
                 'post_type'        => 'page',
                 'post_status'      => ['publish', 'private', 'draft', 'pending', 'future'],
                 'numberposts'      => -1,
@@ -61,13 +69,36 @@ class AVPVH_Tenant_Content {
             ]);
             foreach ($roots as $root_id) {
                 $children = get_pages(['child_of' => $root_id, 'post_status' => 'publish,private,draft,pending,future']);
-                $found = array_merge($found, [(int) $root_id], array_map('intval', wp_list_pluck($children, 'ID')));
+                foreach (array_merge([(int) $root_id], array_map('intval', wp_list_pluck($children, 'ID'))) as $id) {
+                    $found[$id][$slug] = $groups;
+                }
             }
         }
-        $ids = array_values(array_unique($found));
-        return $ids;
+        $this->rules = array_map('array_values', $found);
+        return $this->rules;
     }
 
+    /** Page IDs of the members-only pages and all their descendants. */
+    public function protected_ids(): array {
+        return array_keys($this->page_rules());
+    }
+
+    /** The protected pages the current user may not read: all of them when logged out. */
+    public function hidden_ids(): array {
+        $groups = is_user_logged_in() ? AVPVH_Tenant_SSO::user_groups(get_current_user_id()) : [];
+        $hidden = [];
+        foreach ($this->page_rules() as $id => $rules) {
+            foreach ($rules as $allowed) {
+                if (!array_intersect($groups, $allowed)) {
+                    $hidden[] = $id;
+                    break;
+                }
+            }
+        }
+        return $hidden;
+    }
+
+    /** Whether the user belongs to content_groups: the members-only files and shares. */
     public function current_user_may_read(): bool {
         if (!is_user_logged_in()) {
             return false;
@@ -84,7 +115,7 @@ class AVPVH_Tenant_Content {
         if (!is_user_logged_in()) {
             $this->sso->try_authelia_login();
         }
-        if ($this->current_user_may_read()) {
+        if (!in_array((int) get_queried_object_id(), $this->hidden_ids(), true)) {
             return;
         }
         if (!is_user_logged_in()) {
@@ -99,7 +130,7 @@ class AVPVH_Tenant_Content {
     }
 
     public function exclude_from_queries(\WP_Query $query): void {
-        if ($this->current_user_may_read() || is_admin() && !wp_doing_ajax()) {
+        if (is_admin() && !wp_doing_ajax()) {
             return;
         }
         // A direct page request is handled by guard_request(), which sends
@@ -107,7 +138,7 @@ class AVPVH_Tenant_Content {
         if ($query->is_main_query() && $query->is_page() && !$query->is_search()) {
             return;
         }
-        $ids = $this->protected_ids();
+        $ids = $this->hidden_ids();
         if (!$ids) {
             return;
         }
@@ -122,10 +153,7 @@ class AVPVH_Tenant_Content {
     }
 
     public function exclude_from_rest_query(array $args): array {
-        if ($this->current_user_may_read()) {
-            return $args;
-        }
-        $ids = $this->protected_ids();
+        $ids = $this->hidden_ids();
         if (!$ids) {
             return $args;
         }
@@ -141,10 +169,7 @@ class AVPVH_Tenant_Content {
 
     /** Hides comments on protected pages over /wp/v2/comments. */
     public function exclude_comments_from_rest_query(array $args): array {
-        if ($this->current_user_may_read()) {
-            return $args;
-        }
-        $ids = $this->protected_ids();
+        $ids = $this->hidden_ids();
         if (!$ids) {
             return $args;
         }
@@ -158,11 +183,11 @@ class AVPVH_Tenant_Content {
 
     /** Hides comments on protected pages in comment feeds and front-end queries. */
     public function exclude_comments_from_clauses(array $clauses): array {
-        if ($this->current_user_may_read() || (is_admin() && !wp_doing_ajax()) || wp_doing_cron() || (defined('WP_CLI') && WP_CLI)) {
+        if ((is_admin() && !wp_doing_ajax()) || wp_doing_cron() || (defined('WP_CLI') && WP_CLI)) {
             return $clauses;
         }
         global $wpdb;
-        $ids = $this->protected_ids();
+        $ids = $this->hidden_ids();
         if ($ids && $wpdb) {
             $id_list = implode(',', array_map('intval', $ids));
             $clauses['where'] = trim($clauses['where'] ?? '') ?: '1=1';
@@ -173,7 +198,7 @@ class AVPVH_Tenant_Content {
 
     /** oEmbed would otherwise give away a protected page's title and existence. */
     public function hide_from_oembed($post_id) {
-        if (!$this->current_user_may_read() && in_array((int) $post_id, $this->protected_ids(), true)) {
+        if (in_array((int) $post_id, $this->hidden_ids(), true)) {
             return 0;
         }
         return $post_id;
@@ -191,17 +216,14 @@ class AVPVH_Tenant_Content {
         if (!preg_match('#^/wp/v2/pages/(\d+)(?:/|$)#i', $route, $match)) {
             return $response;
         }
-        if (!$this->current_user_may_read() && in_array((int) $match[1], $this->protected_ids(), true)) {
+        if (in_array((int) $match[1], $this->hidden_ids(), true)) {
             return new \WP_Error('rest_post_invalid_id', __('Ongeldige bericht-ID.', 'avpvh-members'), ['status' => 404]);
         }
         return $response;
     }
 
     public function filter_menu_objects(array $items): array {
-        if ($this->current_user_may_read()) {
-            return $items;
-        }
-        $ids = $this->protected_ids();
+        $ids = $this->hidden_ids();
         $hidden = [];
         foreach ($items as $item) {
             if (($item->object === 'page' && in_array((int) $item->object_id, $ids, true))
@@ -214,18 +236,14 @@ class AVPVH_Tenant_Content {
 
     /** Page lists (wp_list_pages(), the Page List block) skip protected pages. */
     public function filter_page_list(array $pages): array {
-        if ($this->current_user_may_read()) {
-            return $pages;
-        }
-        $ids = $this->protected_ids();
+        $ids = $this->hidden_ids();
         return array_values(array_filter($pages, static fn($page): bool => !in_array((int) $page->ID, $ids, true)));
     }
 
     /** Navigation block links (and submenus) to protected pages. */
     public function filter_navigation_link(string $html, array $block): string {
         $id = (int) ($block['attrs']['id'] ?? 0);
-        if ($id && ($block['attrs']['kind'] ?? '') === 'post-type' && !$this->current_user_may_read()
-            && in_array($id, $this->protected_ids(), true)) {
+        if ($id && ($block['attrs']['kind'] ?? '') === 'post-type' && in_array($id, $this->hidden_ids(), true)) {
             return '';
         }
         return $html;
