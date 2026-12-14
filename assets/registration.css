@@ -307,6 +307,15 @@ button.button-primary:disabled {
 .avpvh-member-profile-form fieldset {
     margin: 1.25rem 0;
     padding: 1rem 1.25rem;
+    /* --avpvh-profile-nav-height is set by registration.js: the sticky
+       bar wraps to one or more rows, so its height isn't fixed. */
+    scroll-margin-top: calc(var(--avpvh-profile-nav-height, 4.5rem) + .75rem);
+    /* A fieldset is never narrower than its widest content by default
+       (min-inline-size: min-content), so one wide table pushed its whole
+       section past the edge of a phone screen, text and all. With 0 the
+       section keeps the card's width and the table scrolls inside its own
+       wrapper instead. */
+    min-width: 0;
 }
 
 .avpvh-member-profile-form fieldset:first-of-type {
@@ -359,12 +368,6 @@ button.button-primary:disabled {
        stops the section bar below from sticking to the viewport. */
     overflow: clip;
     padding-bottom: .75rem;
-}
-
-.avpvh-member-profile-form fieldset {
-    /* --avpvh-profile-nav-height is set by registration.js: the sticky
-       bar wraps to one or more rows, so its height isn't fixed. */
-    scroll-margin-top: calc(var(--avpvh-profile-nav-height, 4.5rem) + .75rem);
 }
 
 /* Sections after the main form (login addresses, relations, consent…)
@@ -578,13 +581,18 @@ button.button-primary:disabled {
         margin: 1rem 0;
     }
 
+    /* The card has its own padding already; more on each side left a
+       phone barely 250px for a section. */
     .avpvh-member-profile-form > fieldset {
-        margin-left: 1rem;
-        margin-right: 1rem;
+        margin-left: .5rem;
+        margin-right: .5rem;
+        padding: .75rem;
     }
 
+    /* "1fr" alone never shrinks below an input's own width (plus its
+       padding), which ran past the card on a phone. */
     .avpvh-member-profile-form fieldset.avpvh-fields-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
         padding: .85rem 1rem;
     }
 }
@@ -745,4 +753,21 @@ button.button-primary:disabled {
 }
 .avpvh-address-check .button {
     margin-left: .25em;
+}
+
+@media (max-width: 768px) {
+    .avpvh-member-profile-form .form-group input,
+    .avpvh-member-profile-form .form-group select,
+    .avpvh-member-profile-form .form-group textarea {
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+
+    /* Long section titles ("Financiële zaken — <name>") wrap instead of
+       running off the card. */
+    .avpvh-member-profile-form fieldset > legend .avpvh-section-title {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
 }
