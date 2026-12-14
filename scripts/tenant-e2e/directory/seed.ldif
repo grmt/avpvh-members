@@ -119,6 +119,12 @@ uid: zonder.mail
 cn: Zonder Mail
 sn: Mail
 
+# A person entry without a uid: no account, so never a member or a login.
+dn: cn=Geen Uid,ou=people,ou=vp40-42,ou=vve,ou=rechtspreker,dc=nl
+objectClass: inetOrgPerson
+cn: Geen Uid
+sn: Uid
+
 dn: cn=vp4042-leden,ou=groups,ou=vp40-42,ou=vve,ou=rechtspreker,dc=nl
 objectClass: groupOfNames
 cn: vp4042-leden
@@ -137,3 +143,4 @@ dn: cn=rsp-vve-admins,ou=groups,ou=vve,ou=rechtspreker,dc=nl
 objectClass: groupOfNames
 cn: rsp-vve-admins
 member: cn=tenant-reader,dc=nl
+member: cn=Geen Uid,ou=people,ou=vp40-42,ou=vve,ou=rechtspreker,dc=nl
