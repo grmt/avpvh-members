@@ -4065,3 +4065,171 @@ msgstr "Dit e-mailadres kon niet worden gekoppeld. Controleer je inlogadressen e
 #: includes/class-member-profile-sections.php:458
 msgid "Als je dit adres kunt koppelen, ontvang je een bevestigingslink. Controleer je inbox."
 msgstr "Als je dit adres kunt koppelen, ontvang je een bevestigingslink. Controleer je inbox."
+
+#: includes/class-nav-auth.php includes/tenant/class-tenant-sso.php
+msgid "Wil je uitloggen?"
+msgstr ""
+
+#: includes/class-nav-auth.php includes/tenant/class-tenant-sso.php
+msgid "Nee, terug"
+msgstr ""
+
+#: includes/tenant/bootstrap.php
+#, php-format
+msgid "AV-PvH Members: de tenantconfiguratie is ongeldig (%s). Inloggen via Authelia staat uit en de site is tijdelijk afgeschermd."
+msgstr ""
+
+#: includes/tenant/bootstrap.php
+msgid "Deze website is tijdelijk niet beschikbaar vanwege een configuratiefout. Probeer het later opnieuw."
+msgstr ""
+
+#: includes/tenant/bootstrap.php
+msgid "Tijdelijk niet beschikbaar"
+msgstr ""
+
+#: includes/tenant/bootstrap.php
+msgid "Deze website is tijdelijk niet beschikbaar vanwege een configuratiefout."
+msgstr ""
+
+#: includes/tenant/bootstrap.php
+msgid "Inloggen is tijdelijk niet beschikbaar vanwege een configuratiefout."
+msgstr ""
+
+#: includes/tenant/class-tenant-content.php
+msgid "Beheer"
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "Je hebt geen toegang tot deze pagina."
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+#, php-format
+msgid "De mensen in de groep %s. Met een extra inlogadres kan een lid ook met Google of Microsoft inloggen als dat adres niet in zijn account staat. Het adres telt pas als het lid de bevestigingslink in de mail aan dat adres heeft gebruikt."
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "De ledengroep kon niet uit de directory worden gelezen. Probeer het later opnieuw."
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "Vastgelegd bij"
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "Extra inlogadressen"
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "Adressen van mensen die geen lid meer zijn"
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "Er is een bevestigingslink naar het nieuwe adres gestuurd. Het adres telt zodra het lid die heeft gebruikt (binnen 7 dagen)."
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "Het inlogadres is verwijderd."
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "Dat e-mailadres is al in gebruik, bij dit of een ander account."
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "Deze persoon staat niet (meer) in de ledengroep."
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "De directory is niet bereikbaar. Probeer het later opnieuw."
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "De bevestigingsmail kon niet worden verstuurd. Probeer het later opnieuw."
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "Dat inlogadres bestaat niet (meer)."
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "naam@gmail.com"
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "Adres toevoegen"
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+#, php-format
+msgid "%s — bevestig je inlogadres"
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+#, php-format
+msgid ""
+"De beheerder van %1$s wil dit e-mailadres toevoegen als inlogadres voor %2$s. Daarna kun je met Google of Microsoft inloggen met dit adres.\n"
+"\n"
+"Bevestig dat dit adres van jou is:\n"
+"%3$s\n"
+"\n"
+"De link is 7 dagen geldig. Heb je hier niet om gevraagd? Dan kun je deze mail negeren."
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+#, php-format
+msgid ""
+"Het extra inlogadres %1$s is verwijderd van je account bij %2$s. Je kunt daarmee niet meer inloggen.\n"
+"\n"
+"Was dit niet de bedoeling? Neem dan contact op met de beheerder."
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "Deze link is ongeldig, al gebruikt of verlopen. Vraag de beheerder om het adres opnieuw toe te voegen."
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "Inlogadres bevestigen"
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+#, php-format
+msgid "Wil je %1$s gebruiken om in te loggen bij %2$s?"
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "Ja, adres bevestigen"
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "Deze link is al gebruikt of verlopen."
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "Dit adres kon niet worden toegevoegd: het is inmiddels in gebruik, of je account heeft geen toegang meer. Neem contact op met de beheerder."
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+#, php-format
+msgid ""
+"Het e-mailadres %1$s is toegevoegd als inlogadres van je account bij %2$s. Je kunt nu ook met Google of Microsoft inloggen met dat adres.\n"
+"\n"
+"Was jij dit niet? Neem dan contact op met de beheerder."
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "Het adres is bevestigd. Je kunt nu inloggen met Google of Microsoft."
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+msgid "Naar inloggen"
+msgstr ""
+
+#: includes/tenant/class-tenant-member-admin.php
+#, php-format
+msgid "%s — inloggegevens gewijzigd"
+msgstr ""
+
+#: includes/tenant/class-tenant-shares.php
+msgid "Deze downloadlink is niet meer geldig."
+msgstr ""
