@@ -38,8 +38,9 @@
  *       'shares'                  => [],
  *       // The "Leden" screen in wp-admin: members of member_group and
  *       // their extra login addresses; see AVPVH_Tenant_Member_Admin.
- *       // Needs 'directory'.
- *       'member_admin'            => false,
+ *       // On by itself when 'directory' is set; false turns it off,
+ *       // true without a directory is an error.
+ *       'member_admin'            => null,
  *       // Optional, read-only: finds the account behind a verified e-mail
  *       // address (Google/Microsoft login); see AVPVH_Tenant_Directory.
  *       'directory'               => [
@@ -118,7 +119,7 @@ class AVPVH_Tenant_Config {
             'directory'               => null,
             'oauth'                   => [],
             'local_login'             => false,
-            'member_admin'            => false,
+            'member_admin'            => null,
             'recheck_seconds'         => 300,
         ];
         $values = array_merge($defaults, array_intersect_key($raw, $defaults));
@@ -135,7 +136,8 @@ class AVPVH_Tenant_Config {
             : array_values(array_map('strval', (array) $values['content_groups']));
         $values['canonical_host']        = strtolower((string) $values['canonical_host']);
         $values['local_login']           = (bool) $values['local_login'];
-        $values['member_admin']          = (bool) $values['member_admin'];
+        $member_admin_asked              = $values['member_admin'] === null ? null : (bool) $values['member_admin'];
+        $values['member_admin']          = $member_admin_asked ?? $values['directory'] !== null;
         $values['recheck_seconds']       = max(60, (int) $values['recheck_seconds']);
 
         $errors = [];

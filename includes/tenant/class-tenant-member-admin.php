@@ -11,7 +11,8 @@
  * confirms (GET only shows the button, so mail scanners use up nothing);
  * the member hears of every change at the directory address.
  *
- * Enabled per site with 'member_admin' => true in the tenant file.
+ * On for every tenant site with a directory; 'member_admin' => false in
+ * the tenant file turns it off.
  */
 
 defined('ABSPATH') || exit; // @codeCoverageIgnore

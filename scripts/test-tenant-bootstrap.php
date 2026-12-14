@@ -11,10 +11,9 @@ declare(strict_types=1);
 
 define('ABSPATH', __DIR__ . '/');
 $test_locale = $argv[1] ?? '';
-// "member_admin" as the second argument turns on the member screen.
+// "member_admin" as the second argument gives the site a directory, which turns on the member screen.
 $test_member_admin = ($argv[2] ?? '') === 'member_admin';
 define('AVPVH_TENANT_CONFIG', [
-    'member_admin'            => $test_member_admin,
     'directory'               => $test_member_admin ? [
         'url'                => 'ldap://openldap:1389',
         'bind_dn'            => 'cn=tenant-reader,dc=nl',
