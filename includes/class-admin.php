@@ -1,5 +1,7 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
+
+require_once __DIR__ . '/redirect.php';
 
 class AVPVH_Admin {
 
@@ -298,8 +300,7 @@ class AVPVH_Admin {
             wp_die(esc_html__('Geen toegang.', 'avpvh-members'), '', ['response' => 403]);
         }
         AVPVH_Role_Emails::save(wp_unslash($_POST));
-        wp_safe_redirect(add_query_arg(['page' => 'avpvh-roles', 'role_emails_ok' => '1'], admin_url('admin.php')));
-        exit; // @codeCoverageIgnore
+        avpvh_safe_redirect_exit(add_query_arg(['page' => 'avpvh-roles', 'role_emails_ok' => '1'], admin_url('admin.php')));
     }
 
     public function handle_save_page_permissions(): void {
@@ -1522,8 +1523,7 @@ class AVPVH_Admin {
             wp_die(esc_html__('Activiteit niet gevonden.', 'avpvh-members'), 404);
         }
         $draft_id = AVPVH_Activity_Mailings::create_invitation_draft($activity);
-        wp_safe_redirect(AVPVH_Mailings_Admin::url(['view' => 'edit', 'id' => $draft_id]));
-        exit; // @codeCoverageIgnore
+        avpvh_safe_redirect_exit(AVPVH_Mailings_Admin::url(['view' => 'edit', 'id' => $draft_id]));
     }
 
     /** Ensures the activity's participants list exists, creates a draft to it, and opens Mailings. */
@@ -1538,8 +1538,7 @@ class AVPVH_Admin {
             wp_die(esc_html__('Activiteit niet gevonden.', 'avpvh-members'), 404);
         }
         $draft_id = AVPVH_Activity_Mailings::create_participants_draft($activity);
-        wp_safe_redirect(AVPVH_Mailings_Admin::url(['view' => 'edit', 'id' => $draft_id]));
-        exit; // @codeCoverageIgnore
+        avpvh_safe_redirect_exit(AVPVH_Mailings_Admin::url(['view' => 'edit', 'id' => $draft_id]));
     }
 
     /**

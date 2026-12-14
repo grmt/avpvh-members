@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 /** Respond before looking up the submitted address or contacting the mail server. */
 final class AVPVH_Deferred_Mail {

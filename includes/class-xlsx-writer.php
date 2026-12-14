@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 /**
  * Minimal, dependency-free .xlsx writer for a single flat grid of cells

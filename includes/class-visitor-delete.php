@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 require_once __DIR__ . '/class-visitor-delete-exception.php';
 require_once __DIR__ . '/class-visitor-delete-db.php';

@@ -29,7 +29,7 @@
  * section in Ledendetail.
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 $config_path = getenv('AVPVH_ALIAS_CONFIG')
     ?: __DIR__ . '/member-name-aliases.local.json';

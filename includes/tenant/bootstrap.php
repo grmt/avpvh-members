@@ -3,7 +3,7 @@
  * Plugin start on a Rechtspreker tenant site; see avpvh-members.php.
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 require_once AVPVH_PLUGIN_DIR . 'includes/tenant/class-tenant-identity.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/tenant/class-tenant-directory.php';

@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 require_once AVPVH_PLUGIN_DIR . 'includes/class-xlsx-writer.php';
 

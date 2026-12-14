@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 require_once __DIR__ . '/class-content-guard.php';
 
 class AVPVH_Access {

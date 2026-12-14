@@ -1,5 +1,5 @@
 <?php
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 /**
  * The schema changes AVPVH_DB::maybe_upgrade() applies to existing sites,

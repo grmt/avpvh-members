@@ -7,7 +7,7 @@
  * the block editor needs them); WordPress checks their rights there.
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 class AVPVH_Account_Privacy {
 

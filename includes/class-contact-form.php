@@ -1,6 +1,8 @@
 <?php
 defined('ABSPATH') || exit; // @codeCoverageIgnore
 
+require_once __DIR__ . '/redirect.php';
+
 /**
  * A contact form on the site itself, so visitors load nothing from a third
  * party. Usage: [avpvh_contact] or [avpvh_contact to="secretaris"], where
@@ -46,8 +48,7 @@ class AVPVH_Contact_Form {
             self::$result = $result;
             return;
         }
-        wp_safe_redirect(add_query_arg(self::SENT_ARG, 'verzonden', self::page_url()));
-        exit; // @codeCoverageIgnore
+        avpvh_safe_redirect_exit(add_query_arg(self::SENT_ARG, 'verzonden', self::page_url()));
     }
 
     /**

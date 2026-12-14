@@ -10,7 +10,7 @@
  * Remote-Groups header has no effect, and the site needs no LDAP access.
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 class AVPVH_Tenant_Identity {
 

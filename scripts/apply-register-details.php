@@ -341,5 +341,5 @@ function avpvh_register_details_main(string $default_file): int {
 }
 
 if (!defined('AVPVH_REGISTER_DETAILS_NO_RUN')) {
-    exit(avpvh_register_details_main(__DIR__ . '/register-details.local.json')); // @codeCoverageIgnore
+    exit(avpvh_register_details_main(__DIR__ . '/register-details.local.json'));
 }

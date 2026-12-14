@@ -15,7 +15,7 @@
  * Update URI:  https://github.com/grmt/avpvh-members
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 define('AVPVH_PLUGIN_DIR', plugin_dir_path(__FILE__));
 // Option in which dmarc-reports.py (docker-scripts) stores the ID of the

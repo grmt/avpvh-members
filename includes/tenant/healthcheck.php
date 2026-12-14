@@ -10,7 +10,7 @@
  *   wp eval-file wp-content/plugins/avpvh-members/includes/tenant/healthcheck.php
  */
 
-defined('ABSPATH') || exit;
+defined('ABSPATH') || exit; // @codeCoverageIgnore
 
 // Plain-text output to the terminal, never to a browser.
 // phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped, WordPress.WP.AlternativeFunctions.file_system_operations_fwrite

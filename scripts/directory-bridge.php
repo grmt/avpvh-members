@@ -12,7 +12,7 @@
  *   add-to-group <uid> <group>        adds it to a group (by name), prints "ok"
  */
 
-defined('ABSPATH') || exit(1);
+defined('ABSPATH') || exit(1); // @codeCoverageIgnore
 
 /** @var string[] $args set by wp eval-file */
 $avpvh_bridge_args = isset($args) ? array_values((array) $args) : [];
