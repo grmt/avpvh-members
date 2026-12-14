@@ -33,6 +33,7 @@ if (!$config->is_valid()) {
     exit(1);
 }
 echo "Configuratie geldig.\n";
+echo 'Hele site alleen voor leden: ' . ($config->get('members_only_site') ? 'ja' : 'nee') . "\n";
 
 // Straight from the database: once the plugin is active it hides these
 // pages from every query of a visitor without access, WP-CLI included.

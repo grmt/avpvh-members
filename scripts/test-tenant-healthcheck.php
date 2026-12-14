@@ -50,6 +50,7 @@ register_shutdown_function(static function (): void {
         $failures += $ok ? 0 : 1;
     };
     $check('the configuration is valid', str_contains($out, "Configuratie geldig.\n"));
+    $check('the whole-site setting is shown', str_contains($out, "Hele site alleen voor leden: nee\n"));
     $check('a plain slug shows the content groups', str_contains($out, "Afgeschermde pagina 'leden': 12 (voor rsp-leden)\n"));
     $check('a page with its own groups shows them', str_contains($out, "Afgeschermde pagina 'brief-aan-x': 20 (voor groep-x, rsp-admins)\n"));
     $check('a missing page is reported', str_contains($out, "Afgeschermde pagina 'weg': NIET GEVONDEN (voor groep-x)\n"));

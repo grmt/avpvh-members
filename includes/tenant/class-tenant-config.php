@@ -25,6 +25,9 @@
  *       // their descendants. A slug can also name its own groups; a page
  *       // below several listed pages needs a group of each.
  *       'members_only_pages'      => ['leden', 'brief-aan-x' => ['vp4042-bestuur']],
+ *       // true: the whole site (pages, feeds, REST, AJAX, sitemaps) only
+ *       // for content_groups and the admin groups; see AVPVH_Tenant_Site.
+ *       'members_only_site'       => false,
  *       // Where "Inloggen"/"Uitloggen" goes: classic menu locations and/or
  *       // wp_navigation post IDs of a block theme's Navigation blocks
  *       // ('all' for every Navigation block, also one without a ref).
@@ -115,6 +118,7 @@ class AVPVH_Tenant_Config {
             'ancestor_admin_groups'   => [],
             'content_groups'          => null,
             'members_only_pages'      => [],
+            'members_only_site'       => false,
             'menu_locations'          => [],
             'navigation_refs'         => [],
             'plugin_locale'           => '',
@@ -143,6 +147,7 @@ class AVPVH_Tenant_Config {
         }
         $values['canonical_host']        = strtolower((string) $values['canonical_host']);
         $values['local_login']           = (bool) $values['local_login'];
+        $values['members_only_site']     = (bool) $values['members_only_site'];
         $member_admin_asked              = $values['member_admin'] === null ? null : (bool) $values['member_admin'];
         $values['member_admin']          = $member_admin_asked ?? $values['directory'] !== null;
         $values['recheck_seconds']       = max(60, (int) $values['recheck_seconds']);
