@@ -123,11 +123,12 @@ class AVPVH_Tenant_OAuth {
         $state  = sanitize_text_field((string) $request->get_param('state'));
         $key    = AVPVH_OIDC::state_key('avpvh_toauth_', $state);
         $stored = $state !== '' ? get_transient($key) : false;
+        // Spent on every use, refused or not: a state is good for one try.
+        $spent = $state !== '' && delete_transient($key);
 
-        if (!AVPVH_OIDC::state_matches_browser($state) || !is_array($stored) || ($stored['provider'] ?? '') !== $name) {
+        if (!AVPVH_OIDC::state_matches_browser($state) || !$spent || !is_array($stored) || ($stored['provider'] ?? '') !== $name) {
             $this->fail('expired', $name);
         }
-        delete_transient($key);
         $target = (string) $stored['redirect_to'];
         $code   = sanitize_text_field((string) $request->get_param('code'));
         $email  = $code !== '' ? $this->verified_email($name, $code, (string) $stored['verifier'], (string) $stored['nonce']) : null;
