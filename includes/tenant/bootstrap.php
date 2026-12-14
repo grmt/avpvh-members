@@ -14,6 +14,7 @@ require_once AVPVH_PLUGIN_DIR . 'includes/tenant/class-tenant-member-admin.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/tenant/class-tenant-content.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/tenant/class-tenant-shares.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/tenant/class-tenant-files.php';
+require_once AVPVH_PLUGIN_DIR . 'includes/tenant/class-tenant-site.php';
 require_once AVPVH_PLUGIN_DIR . 'includes/class-account-privacy.php';
 
 $avpvh_tenant_config = AVPVH_Tenant_Config::current();
@@ -103,6 +104,9 @@ $avpvh_tenant_sso = new AVPVH_Tenant_SSO($avpvh_tenant_config);
 $avpvh_tenant_content = new AVPVH_Tenant_Content($avpvh_tenant_config, $avpvh_tenant_sso);
 $avpvh_tenant_shares = new AVPVH_Tenant_Shares($avpvh_tenant_config, $avpvh_tenant_content);
 $avpvh_tenant_files = new AVPVH_Tenant_Files($avpvh_tenant_config, $avpvh_tenant_sso, $avpvh_tenant_content);
+if ($avpvh_tenant_config->get('members_only_site')) {
+    $avpvh_tenant_site = new AVPVH_Tenant_Site($avpvh_tenant_config, $avpvh_tenant_sso);
+}
 if ($avpvh_tenant_config->oauth_clients()) {
     $avpvh_tenant_oauth = new AVPVH_Tenant_OAuth($avpvh_tenant_config, $avpvh_tenant_sso);
 }
