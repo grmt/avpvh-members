@@ -149,7 +149,8 @@ nginx's `auth_request` (`/avpvh-file-auth/`), so both logins open them.
 No AVP module or table is loaded. Design, configuration and rollout:
 `PLAN-rsp-tenant-admin-sso.md`; tests: `scripts/test-tenant-*.php` and
 `scripts/tenant-e2e/run.sh` (Docker); server check:
-`includes/tenant/healthcheck.php`.
+`includes/tenant/healthcheck.php`. Setting up a site step by step:
+`TENANT-SETUP.md` (and the `tenant-site` skill in `.claude/skills/`).
 
 ## Login page (`/avpvh-login/`)
 
