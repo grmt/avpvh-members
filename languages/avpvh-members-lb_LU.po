@@ -3610,3 +3610,146 @@ msgstr "Dës E-Mail-Adress konnt net verbonne ginn. Kontrolléier deng Login-Adr
 #: includes/class-member-profile-sections.php:458
 msgid "Als je dit adres kunt koppelen, ontvang je een bevestigingslink. Controleer je inbox."
 msgstr "Wann dës Adress verbonne ka ginn, kriss du e Bestätegungslink. Kuck an dengem Postkëscht no."
+
+msgid "Wil je uitloggen?"
+msgstr "Wëlls du dech ofmellen?"
+
+msgid "Nee, terug"
+msgstr "Neen, zréck"
+
+#, php-format
+msgid "AV-PvH Members: de tenantconfiguratie is ongeldig (%s). Inloggen via Authelia staat uit en de site is tijdelijk afgeschermd."
+msgstr "AV-PvH Members: d'Tenant-Konfiguratioun ass ongëlteg (%s). D'Aloggen iwwer Authelia ass ausgeschalt an de Site ass temporär gespaart."
+
+msgid "Deze website is tijdelijk niet beschikbaar vanwege een configuratiefout. Probeer het later opnieuw."
+msgstr "Dës Websäit ass wéinst engem Konfiguratiounsfeeler temporär net disponibel. Probéier w.e.g. méi spéit nach eng Kéier."
+
+msgid "Tijdelijk niet beschikbaar"
+msgstr "Temporär net disponibel"
+
+msgid "Deze website is tijdelijk niet beschikbaar vanwege een configuratiefout."
+msgstr "Dës Websäit ass wéinst engem Konfiguratiounsfeeler temporär net disponibel."
+
+msgid "Inloggen is tijdelijk niet beschikbaar vanwege een configuratiefout."
+msgstr "D'Aloggen ass wéinst engem Konfiguratiounsfeeler temporär net disponibel."
+
+msgid "Beheer"
+msgstr "Verwaltung"
+
+msgid "Je hebt geen toegang tot deze pagina."
+msgstr "Du hues keen Zougang zu dëser Säit."
+
+#, php-format
+msgid "De mensen in de groep %s. Met een extra inlogadres kan een lid ook met Google of Microsoft inloggen als dat adres niet in zijn account staat. Het adres telt pas als het lid de bevestigingslink in de mail aan dat adres heeft gebruikt."
+msgstr "D'Leit am Grupp %s. Mat enger extra Umeldadress kann e Member sech och mat Google oder Microsoft aloggen, wann déi Adress net a sengem Kont steet. D'Adress gëllt eréischt, wann de Member de Bestätegungslink an der E-Mail un déi Adress benotzt huet."
+
+msgid "De ledengroep kon niet uit de directory worden gelezen. Probeer het later opnieuw."
+msgstr "De Membergrupp konnt net aus dem Verzeechnes gelies ginn. Probéier w.e.g. méi spéit nach eng Kéier."
+
+msgid "Vastgelegd bij"
+msgstr "Gefouert ënner"
+
+msgid "Extra inlogadressen"
+msgstr "Extra Umeldadressen"
+
+msgid "Adressen van mensen die geen lid meer zijn"
+msgstr "Adresse vu Leit, déi net méi Member sinn"
+
+msgid "Er is een bevestigingslink naar het nieuwe adres gestuurd. Het adres telt zodra het lid die heeft gebruikt (binnen 7 dagen)."
+msgstr "Un déi nei Adress gouf e Bestätegungslink geschéckt. D'Adress gëllt, soubal de Member en benotzt huet (bannent 7 Deeg)."
+
+msgid "Het inlogadres is verwijderd."
+msgstr "D'Umeldadress gouf ewechgeholl."
+
+msgid "Dat e-mailadres is al in gebruik, bij dit of een ander account."
+msgstr "Déi E-Mail-Adress gëtt scho benotzt, vun dësem oder engem anere Kont."
+
+msgid "Deze persoon staat niet (meer) in de ledengroep."
+msgstr "Dës Persoun ass net (méi) am Membergrupp."
+
+msgid "De directory is niet bereikbaar. Probeer het later opnieuw."
+msgstr "D'Verzeechnes ass net erreechbar. Probéier w.e.g. méi spéit nach eng Kéier."
+
+msgid "De bevestigingsmail kon niet worden verstuurd. Probeer het later opnieuw."
+msgstr "D'Bestätegungs-E-Mail konnt net geschéckt ginn. Probéier w.e.g. méi spéit nach eng Kéier."
+
+msgid "Dat inlogadres bestaat niet (meer)."
+msgstr "Déi Umeldadress gëtt et net (méi)."
+
+msgid "naam@gmail.com"
+msgstr "numm@gmail.com"
+
+msgid "Adres toevoegen"
+msgstr "Adress derbäisetzen"
+
+#, php-format
+msgid "%s — bevestig je inlogadres"
+msgstr "%s — bestäteg deng Umeldadress"
+
+#, php-format
+msgid ""
+"De beheerder van %1$s wil dit e-mailadres toevoegen als inlogadres voor %2$s. Daarna kun je met Google of Microsoft inloggen met dit adres.\n"
+"\n"
+"Bevestig dat dit adres van jou is:\n"
+"%3$s\n"
+"\n"
+"De link is 7 dagen geldig. Heb je hier niet om gevraagd? Dan kun je deze mail negeren."
+msgstr ""
+"D'Verwaltung vu %1$s wëll dës E-Mail-Adress als Umeldadress fir %2$s derbäisetzen. Duerno kanns du dech mat dëser Adress iwwer Google oder Microsoft aloggen.\n"
+"\n"
+"Bestäteg, datt dës Adress där ass:\n"
+"%3$s\n"
+"\n"
+"De Link ass 7 Deeg gëlteg. Hues du net dorëm gefrot? Da kanns du dës E-Mail ignoréieren."
+
+#, php-format
+msgid ""
+"Het extra inlogadres %1$s is verwijderd van je account bij %2$s. Je kunt daarmee niet meer inloggen.\n"
+"\n"
+"Was dit niet de bedoeling? Neem dan contact op met de beheerder."
+msgstr ""
+"Déi extra Umeldadress %1$s gouf vun dengem Kont bei %2$s ewechgeholl. Du kanns dech domat net méi aloggen.\n"
+"\n"
+"War dat net gewollt? Da mell dech w.e.g. bei der Verwaltung."
+
+msgid "Deze link is ongeldig, al gebruikt of verlopen. Vraag de beheerder om het adres opnieuw toe te voegen."
+msgstr "Dëse Link ass ongëlteg, scho benotzt oder ofgelaf. Fro d'Verwaltung, d'Adress nach eng Kéier derbäizesetzen."
+
+msgid "Inlogadres bevestigen"
+msgstr "Umeldadress bestätegen"
+
+#, php-format
+msgid "Wil je %1$s gebruiken om in te loggen bij %2$s?"
+msgstr "Wëlls du %1$s benotzen, fir dech bei %2$s anzeloggen?"
+
+msgid "Ja, adres bevestigen"
+msgstr "Jo, Adress bestätegen"
+
+msgid "Deze link is al gebruikt of verlopen."
+msgstr "Dëse Link gouf scho benotzt oder ass ofgelaf."
+
+msgid "Dit adres kon niet worden toegevoegd: het is inmiddels in gebruik, of je account heeft geen toegang meer. Neem contact op met de beheerder."
+msgstr "Dës Adress konnt net derbäigesat ginn: si gëtt elo benotzt, oder däi Kont huet keen Zougang méi. Mell dech w.e.g. bei der Verwaltung."
+
+#, php-format
+msgid ""
+"Het e-mailadres %1$s is toegevoegd als inlogadres van je account bij %2$s. Je kunt nu ook met Google of Microsoft inloggen met dat adres.\n"
+"\n"
+"Was jij dit niet? Neem dan contact op met de beheerder."
+msgstr ""
+"D'E-Mail-Adress %1$s gouf als Umeldadress vun dengem Kont bei %2$s derbäigesat. Du kanns dech elo och mat där Adress iwwer Google oder Microsoft aloggen.\n"
+"\n"
+"Wars du dat net? Da mell dech w.e.g. bei der Verwaltung."
+
+msgid "Het adres is bevestigd. Je kunt nu inloggen met Google of Microsoft."
+msgstr "D'Adress ass bestätegt. Du kanns dech elo mat Google oder Microsoft aloggen."
+
+msgid "Naar inloggen"
+msgstr "Zum Aloggen"
+
+#, php-format
+msgid "%s — inloggegevens gewijzigd"
+msgstr "%s — Umeldinformatiounen geännert"
+
+msgid "Deze downloadlink is niet meer geldig."
+msgstr "Dëse Download-Link ass net méi gëlteg."

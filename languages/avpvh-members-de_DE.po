@@ -3610,3 +3610,146 @@ msgstr "Diese E-Mail-Adresse konnte nicht verknüpft werden. Prüfe deine Login-
 #: includes/class-member-profile-sections.php:458
 msgid "Als je dit adres kunt koppelen, ontvang je een bevestigingslink. Controleer je inbox."
 msgstr "Wenn diese Adresse verknüpft werden kann, erhältst du einen Bestätigungslink. Sieh in deinem Posteingang nach."
+
+msgid "Wil je uitloggen?"
+msgstr "Möchtest du dich abmelden?"
+
+msgid "Nee, terug"
+msgstr "Nein, zurück"
+
+#, php-format
+msgid "AV-PvH Members: de tenantconfiguratie is ongeldig (%s). Inloggen via Authelia staat uit en de site is tijdelijk afgeschermd."
+msgstr "AV-PvH Members: Die Tenant-Konfiguration ist ungültig (%s). Die Anmeldung über Authelia ist ausgeschaltet und die Website ist vorübergehend gesperrt."
+
+msgid "Deze website is tijdelijk niet beschikbaar vanwege een configuratiefout. Probeer het later opnieuw."
+msgstr "Diese Website ist wegen eines Konfigurationsfehlers vorübergehend nicht verfügbar. Bitte versuche es später erneut."
+
+msgid "Tijdelijk niet beschikbaar"
+msgstr "Vorübergehend nicht verfügbar"
+
+msgid "Deze website is tijdelijk niet beschikbaar vanwege een configuratiefout."
+msgstr "Diese Website ist wegen eines Konfigurationsfehlers vorübergehend nicht verfügbar."
+
+msgid "Inloggen is tijdelijk niet beschikbaar vanwege een configuratiefout."
+msgstr "Die Anmeldung ist wegen eines Konfigurationsfehlers vorübergehend nicht verfügbar."
+
+msgid "Beheer"
+msgstr "Verwaltung"
+
+msgid "Je hebt geen toegang tot deze pagina."
+msgstr "Du hast keinen Zugriff auf diese Seite."
+
+#, php-format
+msgid "De mensen in de groep %s. Met een extra inlogadres kan een lid ook met Google of Microsoft inloggen als dat adres niet in zijn account staat. Het adres telt pas als het lid de bevestigingslink in de mail aan dat adres heeft gebruikt."
+msgstr "Die Personen in der Gruppe %s. Mit einer zusätzlichen Anmeldeadresse kann sich ein Mitglied auch mit Google oder Microsoft anmelden, wenn diese Adresse nicht in seinem Konto steht. Die Adresse gilt erst, wenn das Mitglied den Bestätigungslink in der E-Mail an diese Adresse benutzt hat."
+
+msgid "De ledengroep kon niet uit de directory worden gelezen. Probeer het later opnieuw."
+msgstr "Die Mitgliedergruppe konnte nicht aus dem Verzeichnis gelesen werden. Bitte versuche es später erneut."
+
+msgid "Vastgelegd bij"
+msgstr "Geführt unter"
+
+msgid "Extra inlogadressen"
+msgstr "Zusätzliche Anmeldeadressen"
+
+msgid "Adressen van mensen die geen lid meer zijn"
+msgstr "Adressen von Personen, die keine Mitglieder mehr sind"
+
+msgid "Er is een bevestigingslink naar het nieuwe adres gestuurd. Het adres telt zodra het lid die heeft gebruikt (binnen 7 dagen)."
+msgstr "An die neue Adresse wurde ein Bestätigungslink geschickt. Die Adresse gilt, sobald das Mitglied ihn benutzt hat (innerhalb von 7 Tagen)."
+
+msgid "Het inlogadres is verwijderd."
+msgstr "Die Anmeldeadresse wurde entfernt."
+
+msgid "Dat e-mailadres is al in gebruik, bij dit of een ander account."
+msgstr "Diese E-Mail-Adresse wird bereits verwendet, von diesem oder einem anderen Konto."
+
+msgid "Deze persoon staat niet (meer) in de ledengroep."
+msgstr "Diese Person ist nicht (mehr) in der Mitgliedergruppe."
+
+msgid "De directory is niet bereikbaar. Probeer het later opnieuw."
+msgstr "Das Verzeichnis ist nicht erreichbar. Bitte versuche es später erneut."
+
+msgid "De bevestigingsmail kon niet worden verstuurd. Probeer het later opnieuw."
+msgstr "Die Bestätigungs-E-Mail konnte nicht gesendet werden. Bitte versuche es später erneut."
+
+msgid "Dat inlogadres bestaat niet (meer)."
+msgstr "Diese Anmeldeadresse gibt es nicht (mehr)."
+
+msgid "naam@gmail.com"
+msgstr "name@gmail.com"
+
+msgid "Adres toevoegen"
+msgstr "Adresse hinzufügen"
+
+#, php-format
+msgid "%s — bevestig je inlogadres"
+msgstr "%s — bestätige deine Anmeldeadresse"
+
+#, php-format
+msgid ""
+"De beheerder van %1$s wil dit e-mailadres toevoegen als inlogadres voor %2$s. Daarna kun je met Google of Microsoft inloggen met dit adres.\n"
+"\n"
+"Bevestig dat dit adres van jou is:\n"
+"%3$s\n"
+"\n"
+"De link is 7 dagen geldig. Heb je hier niet om gevraagd? Dan kun je deze mail negeren."
+msgstr ""
+"Die Verwaltung von %1$s möchte diese E-Mail-Adresse als Anmeldeadresse für %2$s hinzufügen. Danach kannst du dich mit dieser Adresse über Google oder Microsoft anmelden.\n"
+"\n"
+"Bestätige, dass diese Adresse dir gehört:\n"
+"%3$s\n"
+"\n"
+"Der Link ist 7 Tage gültig. Hast du das nicht angefragt? Dann kannst du diese E-Mail ignorieren."
+
+#, php-format
+msgid ""
+"Het extra inlogadres %1$s is verwijderd van je account bij %2$s. Je kunt daarmee niet meer inloggen.\n"
+"\n"
+"Was dit niet de bedoeling? Neem dan contact op met de beheerder."
+msgstr ""
+"Die zusätzliche Anmeldeadresse %1$s wurde aus deinem Konto bei %2$s entfernt. Du kannst dich damit nicht mehr anmelden.\n"
+"\n"
+"War das nicht beabsichtigt? Dann wende dich bitte an die Verwaltung."
+
+msgid "Deze link is ongeldig, al gebruikt of verlopen. Vraag de beheerder om het adres opnieuw toe te voegen."
+msgstr "Dieser Link ist ungültig, bereits benutzt oder abgelaufen. Bitte die Verwaltung, die Adresse erneut hinzuzufügen."
+
+msgid "Inlogadres bevestigen"
+msgstr "Anmeldeadresse bestätigen"
+
+#, php-format
+msgid "Wil je %1$s gebruiken om in te loggen bij %2$s?"
+msgstr "Möchtest du %1$s verwenden, um dich bei %2$s anzumelden?"
+
+msgid "Ja, adres bevestigen"
+msgstr "Ja, Adresse bestätigen"
+
+msgid "Deze link is al gebruikt of verlopen."
+msgstr "Dieser Link wurde bereits benutzt oder ist abgelaufen."
+
+msgid "Dit adres kon niet worden toegevoegd: het is inmiddels in gebruik, of je account heeft geen toegang meer. Neem contact op met de beheerder."
+msgstr "Diese Adresse konnte nicht hinzugefügt werden: Sie wird inzwischen verwendet, oder dein Konto hat keinen Zugriff mehr. Bitte wende dich an die Verwaltung."
+
+#, php-format
+msgid ""
+"Het e-mailadres %1$s is toegevoegd als inlogadres van je account bij %2$s. Je kunt nu ook met Google of Microsoft inloggen met dat adres.\n"
+"\n"
+"Was jij dit niet? Neem dan contact op met de beheerder."
+msgstr ""
+"Die E-Mail-Adresse %1$s wurde als Anmeldeadresse deines Kontos bei %2$s hinzugefügt. Du kannst dich jetzt auch mit dieser Adresse über Google oder Microsoft anmelden.\n"
+"\n"
+"Warst du das nicht? Dann wende dich bitte an die Verwaltung."
+
+msgid "Het adres is bevestigd. Je kunt nu inloggen met Google of Microsoft."
+msgstr "Die Adresse ist bestätigt. Du kannst dich jetzt mit Google oder Microsoft anmelden."
+
+msgid "Naar inloggen"
+msgstr "Zur Anmeldung"
+
+#, php-format
+msgid "%s — inloggegevens gewijzigd"
+msgstr "%s — Anmeldedaten geändert"
+
+msgid "Deze downloadlink is niet meer geldig."
+msgstr "Dieser Download-Link ist nicht mehr gültig."
