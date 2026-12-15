@@ -771,3 +771,120 @@ button.button-primary:disabled {
         overflow-wrap: anywhere;
     }
 }
+
+/* On a phone the profile was a box (the theme's content padding) in a box
+   (the card) in a box (each section, with its own margin, border and
+   padding): a 390px screen kept only ~270px for a section's content.
+   There the card runs to the screen edges and sections are separated by
+   a line only, which leaves ~340px. */
+@media (max-width: 600px) {
+    /* The page holding the card drops the theme's side padding; anything
+       else on that page keeps a little. WordPress's constrained layout
+       sets the card's own margins with !important, hence the parent. */
+    .has-global-padding:has(> .avpvh-member-profile-form) {
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .has-global-padding:has(> .avpvh-member-profile-form) > :not(.avpvh-member-profile-form) {
+        padding-left: 1rem;
+        padding-right: 1rem;
+    }
+
+    .avpvh-member-profile-form {
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    .avpvh-member-profile-form > form {
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .avpvh-member-profile-form > fieldset,
+    .avpvh-member-profile-form > form > fieldset {
+        margin: 0;
+        border-left: 0;
+        border-right: 0;
+        border-radius: 0;
+        padding: .75rem 1rem;
+    }
+
+    .avpvh-member-profile-form > fieldset + fieldset,
+    .avpvh-member-profile-form > form > fieldset + fieldset {
+        border-top: 0;
+    }
+}
+
+/* The photo selections table (avpvh-gallery's [avpvh_gallery_shares],
+   folded into the card by registration.js) as small blocks on a phone:
+   the selection's name across the full width, when it was made and how
+   many photos below it, then the status with its buttons and until when
+   it is available. Five columns left the name ~120px wide. */
+@media (max-width: 600px) {
+    .avpvh-member-profile-form .avpvh-gallery-shares table,
+    .avpvh-member-profile-form .avpvh-gallery-shares tbody {
+        display: block;
+    }
+
+    .avpvh-member-profile-form .avpvh-gallery-shares thead {
+        display: none;
+    }
+
+    .avpvh-member-profile-form .avpvh-gallery-shares tr {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        grid-template-areas:
+            "name name"
+            "made count"
+            "status until";
+        gap: .2rem .75rem;
+        padding: .6rem 0;
+        border-bottom: 1px solid #ddd;
+    }
+
+    .avpvh-member-profile-form .avpvh-gallery-shares td {
+        display: block;
+        width: auto;
+        padding: 0;
+        border: 0;
+    }
+
+    .avpvh-member-profile-form .avpvh-gallery-shares td:first-child {
+        grid-area: name;
+        width: auto;
+    }
+
+    .avpvh-member-profile-form .avpvh-gallery-shares td:nth-child(2) {
+        grid-area: made;
+    }
+
+    .avpvh-member-profile-form .avpvh-gallery-shares td:nth-child(3) {
+        grid-area: count;
+        text-align: right;
+    }
+
+    .avpvh-member-profile-form .avpvh-gallery-shares td:nth-child(3):not(:empty)::after {
+        content: " foto’s";
+    }
+
+    .avpvh-member-profile-form .avpvh-gallery-shares td:nth-child(4) {
+        grid-area: status;
+    }
+
+    .avpvh-member-profile-form .avpvh-gallery-shares td:nth-child(5) {
+        grid-area: until;
+        text-align: right;
+    }
+
+    .avpvh-member-profile-form .avpvh-gallery-shares td:nth-child(5):not(:empty)::before {
+        content: "tot ";
+    }
+
+    .avpvh-member-profile-form .avpvh-gallery-shares td:nth-child(2),
+    .avpvh-member-profile-form .avpvh-gallery-shares td:nth-child(3),
+    .avpvh-member-profile-form .avpvh-gallery-shares td:nth-child(5) {
+        color: #646970;
+        font-size: .9em;
+    }
+}
