@@ -103,10 +103,10 @@ if ($avpvh_plugin_locale !== '') {
 $avpvh_tenant_sso = new AVPVH_Tenant_SSO($avpvh_tenant_config);
 $avpvh_tenant_content = new AVPVH_Tenant_Content($avpvh_tenant_config, $avpvh_tenant_sso);
 $avpvh_tenant_shares = new AVPVH_Tenant_Shares($avpvh_tenant_config, $avpvh_tenant_content);
-$avpvh_tenant_files = new AVPVH_Tenant_Files($avpvh_tenant_config, $avpvh_tenant_sso, $avpvh_tenant_content);
-if ($avpvh_tenant_config->get('members_only_site')) {
-    $avpvh_tenant_site = new AVPVH_Tenant_Site($avpvh_tenant_config, $avpvh_tenant_sso);
-}
+$avpvh_tenant_site = $avpvh_tenant_config->get('members_only_site')
+    ? new AVPVH_Tenant_Site($avpvh_tenant_config, $avpvh_tenant_sso)
+    : null;
+$avpvh_tenant_files = new AVPVH_Tenant_Files($avpvh_tenant_config, $avpvh_tenant_sso, $avpvh_tenant_content, $avpvh_tenant_site);
 if ($avpvh_tenant_config->oauth_clients()) {
     $avpvh_tenant_oauth = new AVPVH_Tenant_OAuth($avpvh_tenant_config, $avpvh_tenant_sso);
 }

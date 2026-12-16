@@ -8,7 +8,10 @@
  *
  *   204  may read the members-only pages: a WordPress session with one of
  *        content_groups (also one started with Google or Microsoft), or
- *        an Authelia session with such a group
+ *        an Authelia session with such a group. On a members-only site
+ *        ('members_only_site'), a file outside uploads/private/ follows
+ *        the site's own rule instead (AVPVH_Tenant_Site): whoever sees the
+ *        pages sees their images.
  *   401  not logged in; X-Avpvh-Login holds the login URL, back to the file
  *   403  logged in without access
  *
@@ -27,11 +30,13 @@ class AVPVH_Tenant_Files {
     private AVPVH_Tenant_Config $config;
     private AVPVH_Tenant_SSO $sso;
     private AVPVH_Tenant_Content $content;
+    private ?AVPVH_Tenant_Site $site;
 
-    public function __construct(AVPVH_Tenant_Config $config, AVPVH_Tenant_SSO $sso, AVPVH_Tenant_Content $content) {
+    public function __construct(AVPVH_Tenant_Config $config, AVPVH_Tenant_SSO $sso, AVPVH_Tenant_Content $content, ?AVPVH_Tenant_Site $site = null) {
         $this->config  = $config;
         $this->sso     = $sso;
         $this->content = $content;
+        $this->site    = $site;
         // After AVPVH_Tenant_SSO::recheck_session() (init, 2), so a revoked
         // session no longer opens files.
         add_action('init', [$this, 'handle'], 4);
@@ -52,7 +57,8 @@ class AVPVH_Tenant_Files {
     }
 
     private function decide(): int {
-        if ($this->content->current_user_may_read()) {
+        $site = $this->site !== null && !$this->is_private_file();
+        if ($site ? $this->site->current_user_may_enter() : $this->content->current_user_may_read()) {
             return 204;
         }
         if (is_user_logged_in()) {
@@ -60,9 +66,26 @@ class AVPVH_Tenant_Files {
         }
         $identity = AVPVH_Tenant_Identity::probe($this->config);
         if ($identity['status'] === AVPVH_Tenant_Identity::OK) {
-            return array_intersect($identity['groups'], $this->config->content_groups()) ? 204 : 403;
+            $groups = $site ? $this->site->entry_groups() : $this->config->content_groups();
+            return array_intersect($identity['groups'], $groups) ? 204 : 403;
         }
-        return is_user_logged_in() ? 403 : 401;
+        return 401;
+    }
+
+    /**
+     * Whether the requested file is one of the members-only files under
+     * uploads/private/. nginx passes the raw request URI but matches its
+     * locations on the decoded path, so this decodes too; anything it can't
+     * place for certain counts as private.
+     */
+    private function is_private_file(): bool {
+        $path = $this->original_path();
+        if ($path === null) {
+            return true;
+        }
+        $decoded = strtolower(rawurldecode($path));
+        return str_starts_with($decoded, self::UPLOADS_PATH . 'private/')
+            || str_contains($decoded, '//') || str_contains($decoded, '/.') || str_contains($decoded, '\\');
     }
 
     /**
@@ -71,11 +94,17 @@ class AVPVH_Tenant_Files {
      * no climbing, no second slash that could start another host.
      */
     private function original_url(): string {
+        $path = $this->original_path();
+        return home_url($path ?? '/');
+    }
+
+    /** The path of the requested file below uploads/, or null when it isn't a plain one. */
+    private function original_path(): ?string {
         $path = (string) wp_parse_url(wp_unslash($_SERVER['HTTP_X_ORIGINAL_URI'] ?? ''), PHP_URL_PATH); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated against a strict pattern below
         if (!str_starts_with($path, self::UPLOADS_PATH) || 1 !== preg_match('#^[A-Za-z0-9._~%/-]+$#', $path)
             || str_contains($path, '//') || str_contains($path, '..')) {
-            return home_url('/');
+            return null;
         }
-        return home_url($path);
+        return $path;
     }
 }
