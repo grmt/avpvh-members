@@ -10,7 +10,8 @@
  * Left open, because they run before this gate and check access
  * themselves: the login chooser, the Authelia callback, the file check
  * for nginx, shares (?delen=) and wp-login.php. Files under uploads/ are
- * nginx's: it asks /avpvh-file-auth/ for every one of them.
+ * nginx's: it asks /avpvh-file-auth/ for every one of them, which applies
+ * this rule outside uploads/private/ (AVPVH_Tenant_Files).
  *
  * Local accounts without a directory account (emergency accounts with
  * local_login) are let in: only an administrator creates those.
@@ -45,8 +46,12 @@ class AVPVH_Tenant_Site {
         if ((string) get_user_meta($user_id, AVPVH_Tenant_SSO::SUBJECT_META, true) === '') {
             return true;
         }
-        $allowed = array_merge($this->config->content_groups(), $this->config->admin_groups());
-        return (bool) array_intersect(AVPVH_Tenant_SSO::user_groups($user_id), $allowed);
+        return (bool) array_intersect(AVPVH_Tenant_SSO::user_groups($user_id), $this->entry_groups());
+    }
+
+    /** @return string[] the groups that may see the site: content_groups and the admin groups */
+    public function entry_groups(): array {
+        return array_values(array_unique(array_merge($this->config->content_groups(), $this->config->admin_groups())));
     }
 
     public function guard_request(): void {

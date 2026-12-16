@@ -3,8 +3,9 @@ declare(strict_types=1);
 
 /**
  * Checks for a members-only tenant site ('members_only_site' => true): who
- * gets the pages, the REST API and admin-ajax, and what everyone else gets
- * (the login, 401 or 403). The site, users and groups are fictitious.
+ * gets the pages, the REST API, admin-ajax and the files under uploads/,
+ * and what everyone else gets (the login, 401 or 403). The site, users and
+ * groups are fictitious.
  *
  * Run:
  *   php scripts/test-tenant-site.php
@@ -80,8 +81,28 @@ class AVPVH_Tenant_SSO {
     }
 }
 
+/** The members-only pages' rule, as the real class has it: content_groups only. */
+class AVPVH_Tenant_Content {
+    public function __construct(private AVPVH_Tenant_Config $config) {}
+    public function current_user_may_read(): bool {
+        return is_user_logged_in()
+            && (bool) array_intersect(AVPVH_Tenant_SSO::user_groups(get_current_user_id()), $this->config->content_groups());
+    }
+}
+
+/** The Authelia session nginx's request carries: $test_identity. */
+class AVPVH_Tenant_Identity {
+    const OK        = 'ok';
+    const ANONYMOUS = 'anonymous';
+    public static function probe(AVPVH_Tenant_Config $config): array {
+        return $GLOBALS['test_identity'];
+    }
+}
+$test_identity = ['status' => AVPVH_Tenant_Identity::ANONYMOUS, 'groups' => []];
+
 require_once __DIR__ . '/../includes/tenant/class-tenant-config.php';
 require_once __DIR__ . '/../includes/tenant/class-tenant-site.php';
+require_once __DIR__ . '/../includes/tenant/class-tenant-files.php';
 
 function config(array $extra = []): AVPVH_Tenant_Config {
     return AVPVH_Tenant_Config::from_array($extra + [
@@ -203,6 +224,57 @@ as_user(5, ['kb-leden']);
 check('admin-ajax logged in without access: 403', ajax($site, true) === '403');
 as_user(2, ['rsp-leden']);
 check('admin-ajax for a member', ajax($site, true) === 'ok');
+
+// --- Files under uploads/ (nginx's auth_request) ---------------------------------------
+
+$decide = new ReflectionMethod(AVPVH_Tenant_Files::class, 'decide');
+$site_files  = new AVPVH_Tenant_Files(config(), new AVPVH_Tenant_SSO(), new AVPVH_Tenant_Content(config()), $site);
+$plain_files = new AVPVH_Tenant_Files(config(['members_only_site' => false]), new AVPVH_Tenant_SSO(), new AVPVH_Tenant_Content(config()));
+function file_status(ReflectionMethod $decide, AVPVH_Tenant_Files $files, string $uri): int {
+    $_SERVER['HTTP_X_ORIGINAL_URI'] = $uri;
+    return $decide->invoke($files);
+}
+$image = '/wp-content/uploads/2025/07/image.png';
+$private = '/wp-content/uploads/private/notulen.pdf';
+
+as_user(3, ['rsp-admins']);
+check('an admin who sees the pages sees their images', file_status($decide, $site_files, $image) === 204);
+check('but not the members-only files in private/', file_status($decide, $site_files, $private) === 403);
+check('without members_only_site an admin keeps the pages\' rule for images too', file_status($decide, $plain_files, $image) === 403);
+as_user(6, null);
+check('a local account sees the images', file_status($decide, $site_files, $image) === 204);
+check('a local account does not get private/', file_status($decide, $site_files, $private) === 403);
+as_user(2, ['rsp-leden']);
+check('a member gets both', file_status($decide, $site_files, $image) === 204 && file_status($decide, $site_files, $private) === 204);
+as_user(5, ['kb-leden']);
+check('a member of another site gets neither', file_status($decide, $site_files, $image) === 403 && file_status($decide, $site_files, $private) === 403);
+
+as_user(3, ['rsp-admins']);
+foreach ([
+    '/wp-content/uploads/%70rivate/notulen.pdf',
+    '/wp-content/uploads/PRIVATE/notulen.pdf',
+    '/wp-content/uploads/./private/notulen.pdf',
+    '/wp-content/uploads/x/%2e%2e/private/notulen.pdf',
+    '/wp-content/uploads/%2fprivate/notulen.pdf',
+    '/wp-content/uploads/x%5c..%5cprivate/notulen.pdf',
+    '/wp-content/uploads/../uploads/private/notulen.pdf',
+    '',
+] as $uri) {
+    check("a path that may be private counts as private: '$uri'", file_status($decide, $site_files, $uri) === 403);
+}
+unset($_SERVER['HTTP_X_ORIGINAL_URI']);
+
+$test_user = 0;
+check('logged out without an Authelia session: 401', file_status($decide, $site_files, $image) === 401);
+$test_identity = ['status' => AVPVH_Tenant_Identity::OK, 'groups' => ['rsp-admins']];
+check('an Authelia session of an admin opens the images', file_status($decide, $site_files, $image) === 204);
+check('but not private/', file_status($decide, $site_files, $private) === 403);
+check('nor without members_only_site', file_status($decide, $plain_files, $image) === 403);
+$test_identity = ['status' => AVPVH_Tenant_Identity::OK, 'groups' => ['rsp-leden']];
+check('an Authelia session of a member opens private/', file_status($decide, $site_files, $private) === 204);
+$test_identity = ['status' => AVPVH_Tenant_Identity::ANONYMOUS, 'groups' => []];
+unset($_SERVER['HTTP_X_ORIGINAL_URI']);
+check('the site gate lists content_groups and the admin groups once', $site->entry_groups() === ['rsp-leden', 'org-admins', 'rsp-admins'], $site->entry_groups());
 
 ob_start();
 $site->noindex();
