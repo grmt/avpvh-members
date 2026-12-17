@@ -4,7 +4,8 @@ declare(strict_types=1);
 /**
  * Accepted and rejected authentication steps from Authelia end up in the login
  * attempts with the right result, the member's e-mail address and what was
- * typed; a login name alone is enough for log_attempt().
+ * typed; a login name alone is enough for log_attempt(). Steps for another
+ * site stay out (and an earlier copy is removed).
  *
  * Run:
  *   php scripts/test-login-attempt-import.php
@@ -20,6 +21,7 @@ class AVPVH_Test_WPDB {
     public string $prefix = 'pvh_';
     public array $rows = [];
     public array $inserted = [];
+    public array $deleted = [];
     public bool $fail_write = false;
     public function prepare(string $query, mixed ...$args): string {
         foreach ($args as $arg) {
@@ -33,6 +35,12 @@ class AVPVH_Test_WPDB {
     }
     public function query(string $query): int|false {
         if ($this->fail_write) { return false; }
+        if (preg_match("/\\ADELETE .* external_id = 'authelia:(\\d+)'\\z/s", $query, $d)) {
+            $this->deleted[] = (int) $d[1];
+            $found = isset($this->rows[$d[1]]);
+            unset($this->rows[$d[1]]);
+            return $found ? 1 : 0;
+        }
         preg_match("/'authelia', '([a-z_0-9]+)', '[^']*', 'authelia:(\d+)'/", $query, $m);
         if (!$m) { return 0; }
         if (isset($this->rows[$m[2]])) { return 0; } // INSERT IGNORE on external_id
@@ -50,6 +58,9 @@ $wpdb = new AVPVH_Test_WPDB();
 function is_email(string $email): bool { return (bool) filter_var($email, FILTER_VALIDATE_EMAIL); }
 function sanitize_text_field(string $value): string { return trim($value); }
 function wp_unslash(mixed $value): mixed { return $value; }
+function home_url(string $path = ''): string { return $GLOBALS['home_url'] . $path; }
+$GLOBALS['home_url'] = 'https://www.example.invalid';
+function wp_parse_url(string $url, int $component = -1): mixed { return parse_url($url, $component); }
 
 require_once dirname(__DIR__) . '/includes/class-db.php';
 
@@ -86,6 +97,23 @@ check('LDAP user without member: uid kept, no e-mail', $r['6']['email'] === '' &
 check('accepted password is an Authelia step, not a website session', $r[7]['result'] === 'password_ok');
 check('accepted WebAuthn and TOTP are second-factor steps', $r[9]['result'] === 'second_factor_ok' && $r[10]['result'] === 'second_factor_ok');
 check('importing the same rows again adds nothing', AVPVH_DB::import_authelia_attempts($rows) === 0);
+$step = ['id' => 20, 'time' => '2026-12-12 02:00:00', 'username' => 'fixture.member', 'successful' => 1] + $base;
+$other = ['request_uri' => 'https://www.other.invalid/avpvh-sso/'] + $step;
+$wpdb->rows = [];
+check('a step for another site is not stored', AVPVH_DB::import_authelia_attempts([$other]) === 0 && $wpdb->rows === []);
+check('a step for this site is stored', AVPVH_DB::import_authelia_attempts([['request_uri' => 'https://WWW.example.invalid./avpvh-sso/?x=1'] + $step]) === 1 && isset($wpdb->rows[20]));
+check('importing it again as another site\'s step removes the earlier copy', AVPVH_DB::import_authelia_attempts([$other]) === 0 && !isset($wpdb->rows[20]) && $wpdb->deleted === [20, 20]);
+check('the bare domain and a subdomain are this site', AVPVH_DB::import_authelia_attempts([
+    ['id' => 21, 'request_uri' => 'https://example.invalid/'] + $step,
+    ['id' => 22, 'request_uri' => 'https://sub.example.invalid/wp-admin/'] + $step,
+]) === 2);
+check('a look-alike domain is not this site', AVPVH_DB::import_authelia_attempts([['id' => 23, 'request_uri' => 'https://notexample.invalid/'] + $step]) === 0);
+check('empty request_uri: a member\'s step is stored', AVPVH_DB::import_authelia_attempts([['id' => 24, 'request_uri' => ''] + $step]) === 1);
+check('empty request_uri: a non-member\'s or unknown user\'s step is not', AVPVH_DB::import_authelia_attempts([
+    ['id' => 25, 'request_uri' => '', 'username' => 'gone.member'] + $step,
+    ['id' => 26, 'request_uri' => '', 'username' => '', 'input' => 'test'] + $step,
+]) === 0 && !isset($wpdb->rows[25]) && !isset($wpdb->rows[26]));
+
 $wpdb->fail_write = true;
 $thrown = false;
 try {
@@ -94,6 +122,13 @@ try {
     $thrown = str_contains($error->getMessage(), 'could not be stored');
 }
 check('storage failure propagates so the importer can retry', $thrown);
+$thrown = false;
+try {
+    AVPVH_DB::import_authelia_attempts([$other]);
+} catch (AVPVH_Login_Attempt_Import_Exception $error) {
+    $thrown = str_contains($error->getMessage(), 'could not be removed');
+}
+check('failure to remove another site\'s copy propagates too', $thrown);
 $wpdb->fail_write = false;
 
 $_SERVER['REMOTE_ADDR'] = '192.0.2.9';

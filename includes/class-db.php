@@ -1031,10 +1031,18 @@ class AVPVH_DB {
      * by the server's authelia-login-attempts job. Each row: id (Authelia's
      * log id), time (UTC, "Y-m-d H:i:s"), successful, banned, username (the
      * LDAP uid; empty when Authelia found no such user), input (what was
-     * typed, from Authelia's container log; may be empty), auth_type and ip.
-     * Accepted passwords and second factors do not imply a website login:
-     * WordPress records that separately. Already imported Authelia ids are
-     * skipped. Storage errors throw so the importer retains its checkpoint.
+     * typed, from Authelia's container log; may be empty), auth_type, ip and
+     * request_uri (the site being logged in to, as Authelia stores it; empty
+     * for a login on the portal page itself). Accepted passwords and second
+     * factors do not imply a website login: WordPress records that
+     * separately. Already imported Authelia ids are skipped. Storage errors
+     * throw so the importer retains its checkpoint.
+     *
+     * Authelia is shared by every site, so a row that carries request_uri is
+     * stored only when it is this site's: its host is this site's domain or a
+     * subdomain of it, or, with an empty request_uri, its login name belongs
+     * to a member here. A copy of another site's step imported before this
+     * check is removed. Rows without request_uri are stored as before.
      *
      * @param list<array<string, mixed>> $rows
      * @return int rows added
@@ -1042,6 +1050,7 @@ class AVPVH_DB {
     public static function import_authelia_attempts(array $rows): int {
         global $wpdb;
         $added = 0;
+        $own_domain = (string) preg_replace('/\Awww\./', '', self::url_host(home_url('/')));
         foreach ($rows as $row) {
             $id = (int) ($row['id'] ?? 0);
             $time = (string) ($row['time'] ?? '');
@@ -1049,21 +1058,14 @@ class AVPVH_DB {
                 continue;
             }
             $uid = substr(trim((string) ($row['username'] ?? '')), 0, 255);
-            $input = substr(trim((string) ($row['input'] ?? '')), 0, 255);
-            $email = '';
-            if ($uid !== '') {
-                $member = self::get_member_by_lldap_uid($uid);
-                $email = (string) ($member->email ?? '');
-            } elseif (is_email($input)) {
-                $email = $input;
+            $member = $uid !== '' ? self::get_member_by_lldap_uid($uid) : null;
+            if (array_key_exists('request_uri', $row) && !self::is_own_site_step((string) $row['request_uri'], $own_domain, $member !== null)) {
+                self::remove_authelia_attempt($id);
+                continue;
             }
-            $result = match (true) {
-                !empty($row['banned']) => 'banned',
-                !empty($row['successful']) => strtoupper((string) ($row['auth_type'] ?? '1FA')) === '1FA' ? 'password_ok' : 'second_factor_ok',
-                $uid === '' => 'unknown_user',
-                strtoupper((string) ($row['auth_type'] ?? '1FA')) !== '1FA' => 'wrong_2fa',
-                default => 'wrong_password',
-            };
+            $input = substr(trim((string) ($row['input'] ?? '')), 0, 255);
+            $email = self::authelia_email($uid, $member, $input);
+            $result = self::authelia_result($row, $uid !== '');
             $written = $wpdb->query($wpdb->prepare(
                 "INSERT IGNORE INTO {$wpdb->prefix}avm_login_attempts (attempted_at, email, username, method, result, ip, external_id)
                  VALUES (%s, %s, %s, 'authelia', %s, %s, %s)",
@@ -1076,6 +1078,63 @@ class AVPVH_DB {
             $added += $written;
         }
         return $added;
+    }
+
+    /** Removes an earlier copy of an Authelia step that belongs to another site. */
+    private static function remove_authelia_attempt(int $id): void {
+        global $wpdb;
+        $removed = $wpdb->query($wpdb->prepare(
+            "DELETE FROM {$wpdb->prefix}avm_login_attempts WHERE method = 'authelia' AND external_id = %s",
+            'authelia:' . $id
+        ));
+        if ($removed === false) {
+            throw new AVPVH_Login_Attempt_Import_Exception('Login attempt of another site could not be removed.');
+        }
+    }
+
+    /**
+     * The e-mail address to store for an Authelia step: the member's for a
+     * known login name, otherwise what was typed when it is an address.
+     */
+    private static function authelia_email(string $uid, ?object $member, string $input): string {
+        if ($uid !== '') {
+            return (string) ($member->email ?? '');
+        }
+        return is_email($input) ? $input : '';
+    }
+
+    /**
+     * The login-attempt result of an Authelia step.
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function authelia_result(array $row, bool $known_user): string {
+        $first_factor = strtoupper((string) ($row['auth_type'] ?? '1FA')) === '1FA';
+        return match (true) {
+            !empty($row['banned']) => 'banned',
+            !empty($row['successful']) => $first_factor ? 'password_ok' : 'second_factor_ok',
+            !$known_user => 'unknown_user',
+            !$first_factor => 'wrong_2fa',
+            default => 'wrong_password',
+        };
+    }
+
+    /**
+     * Whether an Authelia step was made for this site: the target URL's host
+     * is $own_domain or a subdomain of it. Without a host (a login on the
+     * portal page itself) only a member's step counts as this site's.
+     */
+    private static function is_own_site_step(string $request_uri, string $own_domain, bool $is_member): bool {
+        $host = self::url_host($request_uri);
+        if ($host === '') {
+            return $is_member;
+        }
+        return $own_domain !== '' && ($host === $own_domain || str_ends_with($host, '.' . $own_domain));
+    }
+
+    /** Lower-case host of a URL without a trailing dot; '' when it has none. */
+    private static function url_host(string $url): string {
+        return strtolower(rtrim((string) wp_parse_url($url, PHP_URL_HOST), '.'));
     }
 
     public static function get_login_attempts(int $limit = 200): array {
