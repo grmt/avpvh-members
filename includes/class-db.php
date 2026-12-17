@@ -1031,10 +1031,14 @@ class AVPVH_DB {
      * by the server's authelia-login-attempts job. Each row: id (Authelia's
      * log id), time (UTC, "Y-m-d H:i:s"), successful, banned, username (the
      * LDAP uid; empty when Authelia found no such user), input (what was
-     * typed, from Authelia's container log; may be empty), auth_type and ip.
+     * typed, from Authelia's container log; may be empty), auth_type, ip and
+     * request_uri (the login portal's URL, when the importer sends it).
      * Accepted passwords and second factors do not imply a website login:
      * WordPress records that separately. Already imported Authelia ids are
-     * skipped. Storage errors throw so the importer retains its checkpoint.
+     * skipped. Authelia is shared by every site: a step made on another
+     * site's login portal is not stored, and a copy imported before this
+     * check is removed. Storage errors throw so the importer retains its
+     * checkpoint.
      *
      * @param list<array<string, mixed>> $rows
      * @return int rows added
@@ -1042,10 +1046,22 @@ class AVPVH_DB {
     public static function import_authelia_attempts(array $rows): int {
         global $wpdb;
         $added = 0;
+        $own_portal = self::url_host(AVPVH_Site_Settings::authelia_url());
         foreach ($rows as $row) {
             $id = (int) ($row['id'] ?? 0);
             $time = (string) ($row['time'] ?? '');
             if ($id <= 0 || !preg_match('/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\z/', $time)) {
+                continue;
+            }
+            $portal = self::url_host((string) ($row['request_uri'] ?? ''));
+            if ($portal !== '' && $own_portal !== '' && $portal !== $own_portal) {
+                $removed = $wpdb->query($wpdb->prepare(
+                    "DELETE FROM {$wpdb->prefix}avm_login_attempts WHERE method = 'authelia' AND external_id = %s",
+                    'authelia:' . $id
+                ));
+                if ($removed === false) {
+                    throw new AVPVH_Login_Attempt_Import_Exception('Login attempt of another site could not be removed.');
+                }
                 continue;
             }
             $uid = substr(trim((string) ($row['username'] ?? '')), 0, 255);
@@ -1076,6 +1092,11 @@ class AVPVH_DB {
             $added += $written;
         }
         return $added;
+    }
+
+    /** Lower-case host of a URL without a trailing dot; '' when it has none. */
+    private static function url_host(string $url): string {
+        return strtolower(rtrim((string) wp_parse_url($url, PHP_URL_HOST), '.'));
     }
 
     public static function get_login_attempts(int $limit = 200): array {

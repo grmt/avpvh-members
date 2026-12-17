@@ -4,7 +4,8 @@ declare(strict_types=1);
 /**
  * Accepted and rejected authentication steps from Authelia end up in the login
  * attempts with the right result, the member's e-mail address and what was
- * typed; a login name alone is enough for log_attempt().
+ * typed; a login name alone is enough for log_attempt(). Steps made on another
+ * site's Authelia portal stay out (and an earlier copy is removed).
  *
  * Run:
  *   php scripts/test-login-attempt-import.php
@@ -16,10 +17,16 @@ class AVPVH_Directory_Cache {
     public static function table(): string { return 'pvh_avm_directory_users'; }
 }
 
+class AVPVH_Site_Settings {
+    public static string $authelia_url = 'https://auth.example.invalid';
+    public static function authelia_url(): string { return self::$authelia_url; }
+}
+
 class AVPVH_Test_WPDB {
     public string $prefix = 'pvh_';
     public array $rows = [];
     public array $inserted = [];
+    public array $deleted = [];
     public bool $fail_write = false;
     public function prepare(string $query, mixed ...$args): string {
         foreach ($args as $arg) {
@@ -33,6 +40,12 @@ class AVPVH_Test_WPDB {
     }
     public function query(string $query): int|false {
         if ($this->fail_write) { return false; }
+        if (preg_match("/\\ADELETE .* external_id = 'authelia:(\\d+)'\\z/s", $query, $d)) {
+            $this->deleted[] = (int) $d[1];
+            $found = isset($this->rows[$d[1]]);
+            unset($this->rows[$d[1]]);
+            return $found ? 1 : 0;
+        }
         preg_match("/'authelia', '([a-z_0-9]+)', '[^']*', 'authelia:(\d+)'/", $query, $m);
         if (!$m) { return 0; }
         if (isset($this->rows[$m[2]])) { return 0; } // INSERT IGNORE on external_id
@@ -50,6 +63,7 @@ $wpdb = new AVPVH_Test_WPDB();
 function is_email(string $email): bool { return (bool) filter_var($email, FILTER_VALIDATE_EMAIL); }
 function sanitize_text_field(string $value): string { return trim($value); }
 function wp_unslash(mixed $value): mixed { return $value; }
+function wp_parse_url(string $url, int $component = -1): mixed { return parse_url($url, $component); }
 
 require_once dirname(__DIR__) . '/includes/class-db.php';
 
@@ -86,6 +100,16 @@ check('LDAP user without member: uid kept, no e-mail', $r['6']['email'] === '' &
 check('accepted password is an Authelia step, not a website session', $r[7]['result'] === 'password_ok');
 check('accepted WebAuthn and TOTP are second-factor steps', $r[9]['result'] === 'second_factor_ok' && $r[10]['result'] === 'second_factor_ok');
 check('importing the same rows again adds nothing', AVPVH_DB::import_authelia_attempts($rows) === 0);
+$portal = ['id' => 20, 'time' => '2026-12-12 02:00:00', 'username' => 'fixture.member', 'successful' => 1] + $base;
+$other = ['request_uri' => 'https://auth.other.invalid/api/firstfactor'] + $portal;
+$wpdb->rows = [];
+check('a step on another site\'s portal is not stored', AVPVH_DB::import_authelia_attempts([$other]) === 0 && $wpdb->rows === []);
+check('a step on this site\'s portal is stored', AVPVH_DB::import_authelia_attempts([['request_uri' => 'https://AUTH.example.invalid./api/firstfactor'] + $portal]) === 1 && isset($wpdb->rows[20]));
+check('importing it again as another site\'s step removes the earlier copy', AVPVH_DB::import_authelia_attempts([$other]) === 0 && !isset($wpdb->rows[20]) && $wpdb->deleted === [20, 20]);
+AVPVH_Site_Settings::$authelia_url = '';
+check('without an own portal setting every step is stored', AVPVH_DB::import_authelia_attempts([$other]) === 1 && isset($wpdb->rows[20]));
+AVPVH_Site_Settings::$authelia_url = 'https://auth.example.invalid';
+
 $wpdb->fail_write = true;
 $thrown = false;
 try {
