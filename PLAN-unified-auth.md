@@ -29,6 +29,7 @@ moet gebeuren.
 | Inlogpagina | WordPress-pagina in het thema | losse pagina zonder thema |
 | Afscherming | ledensectie, bestuurssectie, `uploads/private/` | `members_only_pages`, `members_only_site`, file-auth |
 | Boom | n.v.t. | `ancestors` en `ancestor_admin_groups` met de hand in het tenantbestand |
+| Loginpogingen | eigen tabel en pagina; de importer zet er de stappen uit Authelia in | geen; alleen geslaagde website-logins, in Simple History (via `wp_login`) |
 
 De infrastructuur is al gedeeld (één OpenLDAP, één Authelia, één
 nginx). De splitsing zit alleen in de plugin. Ze leidde tot verschillen
@@ -104,6 +105,33 @@ Een subtenant volgt standaard het niveau van de ouder (de hele site alleen
 voor leden, ja of nee) en mag dat per site strenger of opener zetten.
 Beheerders erven mee, leden blijven per site (zoals nu).
 
+### 6. Loginpogingen op elke site
+
+Nu heeft alleen AVPVH een pagina *Loginpogingen*. Op een tenantsite laadt
+de plugin die niet, dus een beheerder van rechtspreker ziet geen
+verkeerde wachtwoorden, 2FA-stappen of onbekende gebruikers. Tot 1.0.186
+kwamen die ten onrechte bij AVPVH terecht; nu staan ze alleen in Authelia.
+
+- **Tabel en pagina horen bij de gedeelde laag**, niet bij de ledenmodus.
+  Elke site krijgt `<prefix>_avm_login_attempts` en de pagina, voor een
+  beheerder met de tweede stap.
+- **De site schrijft zelf** de uitkomst van de website-login (`success`,
+  `no_account`, `identity_mismatch`), ook op het tenantpad
+  (`AVPVH_Tenant_SSO`).
+- **De importer verdeelt de stappen uit Authelia** (`authelia-login-attempts.py`,
+  docker-scripts). Hij leest `request_uri`: dat is het adres van de site waarop
+  iemand inlogt. Hij stuurt elke stap naar de site met het meest specifieke domein
+  dat erbij past, dus `kb.rechtspreker.nl` en niet `rechtspreker.nl`.
+  De lijst met sites en domeinen komt uit de boom (besluit 1).
+- **De controle in de plugin wordt exact.** Nu accepteert AVPVH ook
+  subdomeinen van het eigen domein (`is_own_site_step()`). Met sites
+  onder sites moet het domein precies het eigen domein zijn, met of
+  zonder `www.`.
+- Een lege `request_uri` is een login op de kale portaalpagina, bijvoorbeeld
+  na een wachtwoordreset. Dan zegt het adres niet om welke site het gaat.
+  AVPVH bewaart zo'n stap nu alleen als de loginnaam van een lid is. Voor de
+  andere sites is dat een open vraag.
+
 ## Fasering
 
 Elke fase is een eigen PR met eigen uitrol. AVPVH komt als laatste.
@@ -121,7 +149,11 @@ Elke fase is een eigen PR met eigen uitrol. AVPVH komt als laatste.
 5. **Koppelen op account-ID** voor tenantsites, met overzetting van de
    bestaande gebruikers (`avpvh_directory_subject` blijft).
 6. **Toegangsniveau erven** (besluit 5).
-7. **AVPVH op de gedeelde laag**, eerst op de testsite avpvh.nl:
+7. **Loginpogingen op elke site** (besluit 6): tabel, pagina en het
+   loggen van website-logins in de gedeelde laag; daarna de importer
+   die per site verdeelt (docker-scripts). Kan los van fasen 3 tot en met 6,
+   zodra fase 2 de lijst met sites en domeinen geeft.
+8. **AVPVH op de gedeelde laag**, eerst op de testsite avpvh.nl:
    - Authelia-probe in plaats van de `Remote-User`-header. Dat haalt het
      risico van #41 (vervalste header) structureel weg.
    - De afscherming van ledensectie, bestuurssectie en
@@ -129,11 +161,11 @@ Elke fase is een eigen PR met eigen uitrol. AVPVH komt als laatste.
    - De bestaande Google/Microsoft-koppelingen blijven werken (zelfde
      tabel, zelfde ID's).
    - De ledenadministratie blijft, als laag voor gegevens en regels.
-8. **Opruimen.** De dubbele inlogcode van de volledige modus verdwijnt.
+9. **Opruimen.** De dubbele inlogcode van de volledige modus verdwijnt.
 
 ## Risico's
 
-- **AVPVH is live**, met leden die nu inloggen. Fase 7 eerst op avpvh.nl,
+- **AVPVH is live**, met leden die nu inloggen. Fase 8 eerst op avpvh.nl,
   met de e2e-test en een terugvalpad (vorige versie plus backup).
 - **Een fout in de afgeleide boom** geeft verkeerde beheerrechten. Daarom
   eerst vergelijken (fase 2) en pas daarna vertrouwen (fase 3).
@@ -152,5 +184,14 @@ Elke fase is een eigen PR met eigen uitrol. AVPVH komt als laatste.
   domein op de knoop?
 - **Wie maakt knopen aan** (LDAP-schrijfrechten): alleen infra, of ook
   een beheerder van de ouder vanuit wp-admin?
+- **Loginpogingen zonder site-adres** (besluit 6): bij welke site hoort een
+  stap op de kale portaalpagina? Er zijn drie mogelijkheden:
+  - de topsite van het topdomein;
+  - elke site waar de gebruiker lid of beheerder is;
+  - nergens.
+  Authelia bewaart niet op welk portaal de stap gebeurde.
+- **Ziet een beheerder van de ouder ook de loginpogingen van zijn
+  subtenants?** Het past bij het erven van beheerrechten, maar het gaat
+  om IP-adressen en ingetypte namen (persoonsgegevens).
 - **De verhuizing van de inhoud van rechtspreker.nl** naar een
   subtenant: voor of na fase 3?
