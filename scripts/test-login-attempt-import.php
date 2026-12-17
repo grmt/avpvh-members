@@ -122,6 +122,13 @@ try {
     $thrown = str_contains($error->getMessage(), 'could not be stored');
 }
 check('storage failure propagates so the importer can retry', $thrown);
+$thrown = false;
+try {
+    AVPVH_DB::import_authelia_attempts([$other]);
+} catch (AVPVH_Login_Attempt_Import_Exception $error) {
+    $thrown = str_contains($error->getMessage(), 'could not be removed');
+}
+check('failure to remove another site\'s copy propagates too', $thrown);
 $wpdb->fail_write = false;
 
 $_SERVER['REMOTE_ADDR'] = '192.0.2.9';
