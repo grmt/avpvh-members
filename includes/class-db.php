@@ -1064,12 +1064,7 @@ class AVPVH_DB {
                 continue;
             }
             $input = substr(trim((string) ($row['input'] ?? '')), 0, 255);
-            $email = '';
-            if ($uid !== '') {
-                $email = (string) ($member->email ?? '');
-            } elseif (is_email($input)) {
-                $email = $input;
-            }
+            $email = self::authelia_email($uid, $member, $input);
             $result = self::authelia_result($row, $uid !== '');
             $written = $wpdb->query($wpdb->prepare(
                 "INSERT IGNORE INTO {$wpdb->prefix}avm_login_attempts (attempted_at, email, username, method, result, ip, external_id)
@@ -1095,6 +1090,17 @@ class AVPVH_DB {
         if ($removed === false) {
             throw new AVPVH_Login_Attempt_Import_Exception('Login attempt of another site could not be removed.');
         }
+    }
+
+    /**
+     * The e-mail address to store for an Authelia step: the member's for a
+     * known login name, otherwise what was typed when it is an address.
+     */
+    private static function authelia_email(string $uid, ?object $member, string $input): string {
+        if ($uid !== '') {
+            return (string) ($member->email ?? '');
+        }
+        return is_email($input) ? $input : '';
     }
 
     /**
