@@ -1060,13 +1060,7 @@ class AVPVH_DB {
             $uid = substr(trim((string) ($row['username'] ?? '')), 0, 255);
             $member = $uid !== '' ? self::get_member_by_lldap_uid($uid) : null;
             if (array_key_exists('request_uri', $row) && !self::is_own_site_step((string) $row['request_uri'], $own_domain, $member !== null)) {
-                $removed = $wpdb->query($wpdb->prepare(
-                    "DELETE FROM {$wpdb->prefix}avm_login_attempts WHERE method = 'authelia' AND external_id = %s",
-                    'authelia:' . $id
-                ));
-                if ($removed === false) {
-                    throw new AVPVH_Login_Attempt_Import_Exception('Login attempt of another site could not be removed.');
-                }
+                self::remove_authelia_attempt($id);
                 continue;
             }
             $input = substr(trim((string) ($row['input'] ?? '')), 0, 255);
@@ -1076,13 +1070,7 @@ class AVPVH_DB {
             } elseif (is_email($input)) {
                 $email = $input;
             }
-            $result = match (true) {
-                !empty($row['banned']) => 'banned',
-                !empty($row['successful']) => strtoupper((string) ($row['auth_type'] ?? '1FA')) === '1FA' ? 'password_ok' : 'second_factor_ok',
-                $uid === '' => 'unknown_user',
-                strtoupper((string) ($row['auth_type'] ?? '1FA')) !== '1FA' => 'wrong_2fa',
-                default => 'wrong_password',
-            };
+            $result = self::authelia_result($row, $uid !== '');
             $written = $wpdb->query($wpdb->prepare(
                 "INSERT IGNORE INTO {$wpdb->prefix}avm_login_attempts (attempted_at, email, username, method, result, ip, external_id)
                  VALUES (%s, %s, %s, 'authelia', %s, %s, %s)",
@@ -1095,6 +1083,34 @@ class AVPVH_DB {
             $added += $written;
         }
         return $added;
+    }
+
+    /** Removes an earlier copy of an Authelia step that belongs to another site. */
+    private static function remove_authelia_attempt(int $id): void {
+        global $wpdb;
+        $removed = $wpdb->query($wpdb->prepare(
+            "DELETE FROM {$wpdb->prefix}avm_login_attempts WHERE method = 'authelia' AND external_id = %s",
+            'authelia:' . $id
+        ));
+        if ($removed === false) {
+            throw new AVPVH_Login_Attempt_Import_Exception('Login attempt of another site could not be removed.');
+        }
+    }
+
+    /**
+     * The login-attempt result of an Authelia step.
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function authelia_result(array $row, bool $known_user): string {
+        $first_factor = strtoupper((string) ($row['auth_type'] ?? '1FA')) === '1FA';
+        return match (true) {
+            !empty($row['banned']) => 'banned',
+            !empty($row['successful']) => $first_factor ? 'password_ok' : 'second_factor_ok',
+            !$known_user => 'unknown_user',
+            !$first_factor => 'wrong_2fa',
+            default => 'wrong_password',
+        };
     }
 
     /**
