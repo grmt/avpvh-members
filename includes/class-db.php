@@ -1032,13 +1032,17 @@ class AVPVH_DB {
      * log id), time (UTC, "Y-m-d H:i:s"), successful, banned, username (the
      * LDAP uid; empty when Authelia found no such user), input (what was
      * typed, from Authelia's container log; may be empty), auth_type, ip and
-     * request_uri (the login portal's URL, when the importer sends it).
-     * Accepted passwords and second factors do not imply a website login:
-     * WordPress records that separately. Already imported Authelia ids are
-     * skipped. Authelia is shared by every site: a step made on another
-     * site's login portal is not stored, and a copy imported before this
-     * check is removed. Storage errors throw so the importer retains its
-     * checkpoint.
+     * request_uri (the site being logged in to, as Authelia stores it; empty
+     * for a login on the portal page itself). Accepted passwords and second
+     * factors do not imply a website login: WordPress records that
+     * separately. Already imported Authelia ids are skipped. Storage errors
+     * throw so the importer retains its checkpoint.
+     *
+     * Authelia is shared by every site, so a row that carries request_uri is
+     * stored only when it is this site's: its host is this site's domain or a
+     * subdomain of it, or, with an empty request_uri, its login name belongs
+     * to a member here. A copy of another site's step imported before this
+     * check is removed. Rows without request_uri are stored as before.
      *
      * @param list<array<string, mixed>> $rows
      * @return int rows added
@@ -1046,15 +1050,16 @@ class AVPVH_DB {
     public static function import_authelia_attempts(array $rows): int {
         global $wpdb;
         $added = 0;
-        $own_portal = self::url_host(AVPVH_Site_Settings::authelia_url());
+        $own_domain = (string) preg_replace('/\Awww\./', '', self::url_host(home_url('/')));
         foreach ($rows as $row) {
             $id = (int) ($row['id'] ?? 0);
             $time = (string) ($row['time'] ?? '');
             if ($id <= 0 || !preg_match('/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\z/', $time)) {
                 continue;
             }
-            $portal = self::url_host((string) ($row['request_uri'] ?? ''));
-            if ($portal !== '' && $own_portal !== '' && $portal !== $own_portal) {
+            $uid = substr(trim((string) ($row['username'] ?? '')), 0, 255);
+            $member = $uid !== '' ? self::get_member_by_lldap_uid($uid) : null;
+            if (array_key_exists('request_uri', $row) && !self::is_own_site_step((string) $row['request_uri'], $own_domain, $member !== null)) {
                 $removed = $wpdb->query($wpdb->prepare(
                     "DELETE FROM {$wpdb->prefix}avm_login_attempts WHERE method = 'authelia' AND external_id = %s",
                     'authelia:' . $id
@@ -1064,11 +1069,9 @@ class AVPVH_DB {
                 }
                 continue;
             }
-            $uid = substr(trim((string) ($row['username'] ?? '')), 0, 255);
             $input = substr(trim((string) ($row['input'] ?? '')), 0, 255);
             $email = '';
             if ($uid !== '') {
-                $member = self::get_member_by_lldap_uid($uid);
                 $email = (string) ($member->email ?? '');
             } elseif (is_email($input)) {
                 $email = $input;
@@ -1092,6 +1095,19 @@ class AVPVH_DB {
             $added += $written;
         }
         return $added;
+    }
+
+    /**
+     * Whether an Authelia step was made for this site: the target URL's host
+     * is $own_domain or a subdomain of it. Without a host (a login on the
+     * portal page itself) only a member's step counts as this site's.
+     */
+    private static function is_own_site_step(string $request_uri, string $own_domain, bool $is_member): bool {
+        $host = self::url_host($request_uri);
+        if ($host === '') {
+            return $is_member;
+        }
+        return $own_domain !== '' && ($host === $own_domain || str_ends_with($host, '.' . $own_domain));
     }
 
     /** Lower-case host of a URL without a trailing dot; '' when it has none. */
