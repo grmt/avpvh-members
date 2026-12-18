@@ -139,7 +139,28 @@ kwamen die ten onrechte bij AVPVH terecht; nu staan ze alleen in Authelia.
   daar na een wachtwoordreset, dan is er geen terugadres. Authelia weet
   dan niet voor welke site de login is, en ook niet op welk portaal hij
   gebeurde. AVPVH bewaart zo'n stap nu alleen als de loginnaam van een lid
-  is. Voor de andere sites is het een open vraag.
+  is.
+- **De site afleiden uit het vorige bezoek.** Wie een afgeschermde pagina
+  opent zonder sessie, staat in de containerlog van Authelia (niveau
+  `info`):
+
+      Access to https://kb.rechtspreker.nl/... is not authorized ...
+      redirect to https://auth.rechtspreker.nl/?rd=...  remote_ip=...
+
+  Voor een stap zonder terugadres zoekt de importer de laatste zulke regel
+  van hetzelfde IP-adres ervoor, binnen een venster (bijv. 60 minuten; een
+  wachtwoordreset via de mail duurt langer dan een gewone login). Het
+  domein uit die regel bepaalt de site. Hij leest de containerlog nu al
+  voor de ingetypte namen. Zo'n stap wordt gemarkeerd als *afgeleid*,
+  niet als zeker.
+  - Dat werkt ook voor onbekende gebruikers, en dat is voor de veiligheid
+    het belangrijkste geval.
+  - Het is niet waterdicht. Een gedeeld IP-adres (thuis, kantoor) kan een
+    verkeerde site geven, een IPv6-privacyadres kan tussendoor wisselen, en
+    de log wordt na een tijd geroteerd. De importer draait elk kwartier,
+    dus dat laatste is geen probleem zolang de rotatie langer duurt.
+  - Wordt er geen regel gevonden, dan geldt de terugval hieronder (open
+    vragen).
 
 ## Fasering
 
@@ -193,10 +214,10 @@ Elke fase is een eigen PR met eigen uitrol. AVPVH komt als laatste.
   domein op de knoop?
 - **Wie maakt knopen aan** (LDAP-schrijfrechten): alleen infra, of ook
   een beheerder van de ouder vanuit wp-admin?
-- **Loginpogingen zonder terugadres** (besluit 6): bij welke site hoort een
-  stap op het portaal zonder `rd`? Voorstel: bij elke site waar de
-  loginnaam lid of beheerder is. Een onbekende gebruiker zonder
-  terugadres heeft geen site. Die stap staat dan alleen in een
-  stackbreed overzicht voor infra-beheer, of nergens.
+- **Loginpogingen zonder terugadres en zonder vorig bezoek** (besluit 6):
+  bij welke site hoort zo'n stap? Voorstel: bij elke site waar de
+  loginnaam lid of beheerder is. Een onbekende gebruiker zonder spoor
+  heeft geen site. Die stap staat dan alleen in een stackbreed overzicht
+  voor infra-beheer, of nergens.
 - **De verhuizing van de inhoud van rechtspreker.nl** naar een
   subtenant: voor of na fase 3?
