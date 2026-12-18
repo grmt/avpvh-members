@@ -199,6 +199,49 @@ kwamen die ten onrechte bij AVPVH terecht; nu staan ze alleen in Authelia.
   - Wordt er geen regel gevonden, dan geldt de laatste terugval hieronder
     (open vragen).
 
+### 7. Wachtwoordbeleid per (sub)tenant, in OpenLDAP
+
+Een beheerder stelt per tenant of subtenant wachtwoordregels in: minimale
+lengte, geschiedenis, maximale leeftijd, blokkeren na mislukte pogingen.
+De regels gelden waar de wachtwoorden staan, in OpenLDAP. Iedereen logt in
+via Authelia, dus een WordPress-plugin voor wachtwoordbeleid beschermt
+niets. (Uitgewerkt op 2026-12-14 als los idee; hier opgenomen.)
+
+- **Nu:**
+  - Eén Authelia met één `password_policy` en één `regulation`; Authelia
+    kent geen regels per domein of groep.
+  - OpenLDAP 2.6 (osixia) heeft `ppolicy.so` in het image, maar laadt die
+    niet. Er zijn nog geen `pwdPolicy`-items, en een kwaliteitsmodule
+    zoals `ppm` zit niet in het image.
+- **Ondergrens voor iedereen in Authelia:**
+  - `password_policy` (zxcvbn, `min_score` 3);
+  - `regulation` (bijvoorbeeld 5 pogingen in 2 minuten, 15 minuten
+    blokkade).
+  - Regels per tenant mogen alleen strenger zijn.
+- **Per tenant in OpenLDAP:**
+  - De ppolicy-overlay op `dc=nl`, met een ruime standaard
+    (`olcPPolicyDefault`) en `olcPPolicyHashCleartext`.
+  - Een tenant met eigen regels krijgt een item
+    `cn=wachtwoordbeleid,<tenant-OU>` (`pwdPolicy`), met `pwdMinLength`,
+    `pwdCheckQuality: 2`, `pwdInHistory`, `pwdMaxAge`, `pwdMaxFailure`,
+    `pwdLockout`, `pwdLockoutDuration` en `pwdFailureCountInterval`.
+- **Erven volgt de boom** (besluit 1, net als besluit 5). ppolicy kent zelf
+  geen overerving: elk account heeft één `pwdPolicySubentry`.
+  - De plugin zet die op de dichtstbijzijnde knoop met eigen regels: de
+    eigen OU, anders de ouder, anders de standaard.
+  - Komt er een regelset bij of verdwijnt er een, dan loopt de plugin de
+    accounts onder die OU langs.
+  - Nieuwe accounts krijgen hun `pwdPolicySubentry` meteen.
+- **Het scherm** *Wachtwoordbeleid* hoort in de gedeelde beheerlaag, naast
+  Paginarechten en Loginpogingen (besluit 6):
+  - een beheerder ziet en wijzigt de regels van de eigen site en van de
+    subtenants eronder;
+  - verwijderen betekent: terug naar de regels van de ouder;
+  - de tweede stap is verplicht.
+- **Schrijven met een eigen bind-account**, niet de rootdn. Het mag alleen
+  `pwdPolicy`-items onder tenant-OU's en de `pwdPolicySubentry` van
+  accounts schrijven (ACL). Tenantsites hebben nu alleen een leesaccount.
+
 ## Fasering
 
 Elke fase is een eigen PR met eigen uitrol. AVPVH komt als laatste.
@@ -220,7 +263,15 @@ Elke fase is een eigen PR met eigen uitrol. AVPVH komt als laatste.
    loggen van website-logins in de gedeelde laag; daarna de importer
    die per site verdeelt (docker-scripts). Kan los van fasen 3 tot en met 6,
    zodra fase 2 de lijst met sites en domeinen geeft.
-8. **AVPVH op de gedeelde laag**, eerst op de testsite avpvh.nl:
+8. **Wachtwoordbeleid** (besluit 7):
+   - infra (docker-scripts): ppolicy-overlay en standaard, ACL en
+     bind-account, en de ondergrens in Authelia;
+   - de plugin: de schrijflaag, `pwdPolicySubentry` volgens de boom en
+     het scherm;
+   - tests: de tenant-e2e heeft al een OpenLDAP.
+   Na fase 2, want het erven volgt de boom. Eerst de vragen onder
+   *Open vragen* uitzoeken.
+9. **AVPVH op de gedeelde laag**, eerst op de testsite avpvh.nl:
    - Authelia-probe in plaats van de `Remote-User`-header. Dat haalt het
      risico van #41 (vervalste header) structureel weg.
    - De afscherming van ledensectie, bestuurssectie en
@@ -228,11 +279,11 @@ Elke fase is een eigen PR met eigen uitrol. AVPVH komt als laatste.
    - De bestaande Google/Microsoft-koppelingen blijven werken (zelfde
      tabel, zelfde ID's).
    - De ledenadministratie blijft, als laag voor gegevens en regels.
-9. **Opruimen.** De dubbele inlogcode van de volledige modus verdwijnt.
+10. **Opruimen.** De dubbele inlogcode van de volledige modus verdwijnt.
 
 ## Risico's
 
-- **AVPVH is live**, met leden die nu inloggen. Fase 8 eerst op avpvh.nl,
+- **AVPVH is live**, met leden die nu inloggen. Fase 9 eerst op avpvh.nl,
   met de e2e-test en een terugvalpad (vorige versie plus backup).
 - **Een fout in de afgeleide boom** geeft verkeerde beheerrechten. Daarom
   eerst vergelijken (fase 2) en pas daarna vertrouwen (fase 3).
@@ -256,5 +307,22 @@ Elke fase is een eigen PR met eigen uitrol. AVPVH komt als laatste.
   loginnaam lid of beheerder is. Een onbekende gebruiker zonder spoor
   heeft geen site. Die stap staat dan alleen in een stackbreed overzicht
   voor infra-beheer, of nergens.
+- **Wachtwoordbeleid** (besluit 7), uit te zoeken voor de bouw:
+  - Controleert ppolicy een wachtwoord dat Authelia wijzigt? ppolicy slaat
+    de rootdn over, en kan lengte en kwaliteit alleen toetsen als het
+    wachtwoord leesbaar binnenkomt (Password Modify of een wijziging vóór
+    het hashen). Testen met de reset-flow en `authelia-svc`.
+  - Telt een mislukte Authelia-login mee voor `pwdMaxFailure`? Authelia
+    controleert met een bind als de gebruiker, dus waarschijnlijk wel. Dan
+    blokkeert LDAP het account, los van `regulation`, en de gebruiker ziet
+    alleen de melding van Authelia.
+  - Eisen aan de samenstelling (cijfers, hoofdletters) kent ppolicy niet;
+    `ppm` vraagt een eigen image. Voorstel: daarvoor op zxcvbn van Authelia
+    leunen.
+  - `pwdPolicySubentry` is een operationeel attribuut: welk recht
+    (`manage`?) is nodig om het te schrijven?
+  - Een strengere lengte geldt pas bij de volgende wijziging, blokkeren en
+    `pwdMaxAge` meteen. `pwdMaxAge` zonder `pwdExpireWarning` sluit mensen
+    buiten, en Authelia toont geen verloopwaarschuwing.
 - **De verhuizing van de inhoud van rechtspreker.nl** naar een
   subtenant: voor of na fase 3?
