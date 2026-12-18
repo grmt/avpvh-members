@@ -140,7 +140,30 @@ kwamen die ten onrechte bij AVPVH terecht; nu staan ze alleen in Authelia.
   dan niet voor welke site de login is, en ook niet op welk portaal hij
   gebeurde. AVPVH bewaart zo'n stap nu alleen als de loginnaam van een lid
   is.
-- **De site afleiden uit het vorige bezoek.** Wie een afgeschermde pagina
+- **Het terugadres alsnog meegeven, via de browser.** De browser geeft de
+  vorige pagina niet zomaar prijs. `document.referrer` (de `Referer`) is
+  juist in deze gevallen leeg: een bladwijzer, een getypt adres of een link
+  in een mail. Tussen sites geeft hij bovendien alleen het domein. Wat wel
+  kan:
+  - Elke site zet bij een bezoek een cookie op het topdomein (zoals de
+    bestaande `WP_IDENTITY_COOKIE` in `AVPVH_Nav_Auth`), bijvoorbeeld
+    `avpvh_last_site` met het adres van de laatst bezochte pagina.
+  - Het eigen script op het portaal (`authelia-custom.js`) leest dat cookie
+    voordat er wordt ingelogd. Staat er geen `rd` in het adres, dan laadt
+    het de pagina opnieuw met `?rd=<dat adres>`. Valt het cookie weg, dan
+    gebruikt het het domein uit `document.referrer`.
+  - Daarmee bewaart Authelia het terugadres in `request_uri`, en weet de
+    importer de site. De persoon komt na het inloggen ook weer terug op
+    de site waar die vandaan kwam, ook na een wachtwoordreset.
+  - Veilig: Authelia accepteert alleen een `rd` binnen zijn eigen
+    cookie-domeinen, dus een vervalst cookie kan nergens anders heen
+    sturen.
+  - Ook de eigen links naar het portaal krijgen een `rd`. De link
+    *Wachtwoord wijzigen* in het profiel (`AVPVH_Member_Profile_Form`) heeft
+    er nu geen.
+- **Terugval: de site afleiden uit het vorige bezoek.** Voor wie het cookie
+  niet heeft (een eerste bezoek, cookies gewist, een andere browser). Wie een
+  afgeschermde pagina
   opent zonder sessie, staat in de containerlog van Authelia (niveau
   `info`):
 
@@ -159,8 +182,8 @@ kwamen die ten onrechte bij AVPVH terecht; nu staan ze alleen in Authelia.
     verkeerde site geven, een IPv6-privacyadres kan tussendoor wisselen, en
     de log wordt na een tijd geroteerd. De importer draait elk kwartier,
     dus dat laatste is geen probleem zolang de rotatie langer duurt.
-  - Wordt er geen regel gevonden, dan geldt de terugval hieronder (open
-    vragen).
+  - Wordt er geen regel gevonden, dan geldt de laatste terugval hieronder
+    (open vragen).
 
 ## Fasering
 
