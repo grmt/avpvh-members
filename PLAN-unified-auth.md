@@ -123,14 +123,81 @@ kwamen die ten onrechte bij AVPVH terecht; nu staan ze alleen in Authelia.
   iemand inlogt. Hij stuurt elke stap naar de site met het meest specifieke domein
   dat erbij past, dus `kb.rechtspreker.nl` en niet `rechtspreker.nl`.
   De lijst met sites en domeinen komt uit de boom (besluit 1).
+- **Een beheerder van de ouder ziet ook de loginpogingen van de
+  subtenants** (besluit van de eigenaar, 2026-12-18). Dat is nodig voor
+  beheer en veiligheid. Het volgt dezelfde boom als de beheerrechten, en
+  een beheerder van een subtenant ziet alleen zijn eigen site en wat
+  eronder hangt, nooit de ouder.
 - **De controle in de plugin wordt exact.** Nu accepteert AVPVH ook
   subdomeinen van het eigen domein (`is_own_site_step()`). Met sites
   onder sites moet het domein precies het eigen domein zijn, met of
   zonder `www.`.
-- Een lege `request_uri` is een login op de kale portaalpagina, bijvoorbeeld
-  na een wachtwoordreset. Dan zegt het adres niet om welke site het gaat.
-  AVPVH bewaart zo'n stap nu alleen als de loginnaam van een lid is. Voor de
-  andere sites is dat een open vraag.
+- **Lege `request_uri`.** Normaal klik je op een site op *Inloggen*. De site
+  stuurt je dan naar het portaal met het terugadres erbij
+  (`auth.rechtspreker.nl/?rd=https://kb.rechtspreker.nl/...`), en Authelia
+  bewaart dat terugadres. Ga je zelf naar `auth.rechtspreker.nl`, of kom je
+  daar na een wachtwoordreset, dan is er geen terugadres. Authelia weet
+  dan niet voor welke site de login is, en ook niet op welk portaal hij
+  gebeurde. AVPVH bewaart zo'n stap nu alleen als de loginnaam van een lid
+  is.
+- **Het terugadres alsnog meegeven, via de browser.** De browser geeft de
+  vorige pagina niet zomaar prijs. `document.referrer` (de `Referer`) is
+  juist in deze gevallen leeg: een bladwijzer, een getypt adres of een link
+  in een mail. Tussen sites geeft hij bovendien alleen het domein. Wat wel
+  kan:
+  - Een site zet een cookie op het topdomein (zoals de bestaande
+    `WP_IDENTITY_COOKIE` in `AVPVH_Nav_Auth`), bijvoorbeeld
+    `avpvh_last_site` met het adres van de site.
+  - Het eigen script op het portaal (`authelia-custom.js`) leest dat cookie
+    voordat er wordt ingelogd. Staat er geen `rd` in het adres, dan laadt
+    het de pagina opnieuw met `?rd=<dat adres>`. Valt het cookie weg, dan
+    gebruikt het het domein uit `document.referrer`.
+  - Daarmee bewaart Authelia het terugadres in `request_uri`, en weet de
+    importer de site. De persoon komt na het inloggen ook weer terug op
+    de site waar die vandaan kwam, ook na een wachtwoordreset.
+  - Veilig: Authelia accepteert alleen een `rd` binnen zijn eigen
+    cookie-domeinen, dus een vervalst cookie kan nergens anders heen
+    sturen.
+  - **Strikt functioneel, dus zonder toestemming** (Telecommunicatiewet
+    art. 11.7a: nodig voor een dienst waar de bezoeker om vraagt). Daarvoor
+    geldt:
+    - het dient alleen het inloggen: niet volgen of analyseren, niet naar
+      derden, alleen naar de eigen domeinen;
+    - het bevat alleen de site (`https://kb.rechtspreker.nl`), niet de
+      pagina; na het inloggen kom je dan op de voorpagina van die site;
+    - het is een sessiecookie, of geldt hooguit een paar uur;
+    - het wordt pas gezet als het nodig is: bij een klik op *Inloggen* of
+      een doorsturing naar het portaal, niet bij elk bezoek;
+    - de privacyverklaring van elke site noemt het bij de functionele
+      cookies, samen met het identiteitscookie.
+    Dit is de lezing van de regels, geen juridisch advies; voor
+    rechtspreker eventueel laten toetsen.
+  - Ook de eigen links naar het portaal krijgen een `rd`. De link
+    *Wachtwoord wijzigen* in het profiel (`AVPVH_Member_Profile_Form`) heeft
+    er nu geen.
+- **Terugval: de site afleiden uit het vorige bezoek.** Voor wie het cookie
+  niet heeft (een eerste bezoek, cookies gewist, een andere browser). Wie een
+  afgeschermde pagina
+  opent zonder sessie, staat in de containerlog van Authelia (niveau
+  `info`):
+
+      Access to https://kb.rechtspreker.nl/... is not authorized ...
+      redirect to https://auth.rechtspreker.nl/?rd=...  remote_ip=...
+
+  Voor een stap zonder terugadres zoekt de importer de laatste zulke regel
+  van hetzelfde IP-adres ervoor, binnen een venster (bijv. 60 minuten; een
+  wachtwoordreset via de mail duurt langer dan een gewone login). Het
+  domein uit die regel bepaalt de site. Hij leest de containerlog nu al
+  voor de ingetypte namen. Zo'n stap wordt gemarkeerd als *afgeleid*,
+  niet als zeker.
+  - Dat werkt ook voor onbekende gebruikers, en dat is voor de veiligheid
+    het belangrijkste geval.
+  - Het is niet waterdicht. Een gedeeld IP-adres (thuis, kantoor) kan een
+    verkeerde site geven, een IPv6-privacyadres kan tussendoor wisselen, en
+    de log wordt na een tijd geroteerd. De importer draait elk kwartier,
+    dus dat laatste is geen probleem zolang de rotatie langer duurt.
+  - Wordt er geen regel gevonden, dan geldt de laatste terugval hieronder
+    (open vragen).
 
 ## Fasering
 
@@ -184,14 +251,10 @@ Elke fase is een eigen PR met eigen uitrol. AVPVH komt als laatste.
   domein op de knoop?
 - **Wie maakt knopen aan** (LDAP-schrijfrechten): alleen infra, of ook
   een beheerder van de ouder vanuit wp-admin?
-- **Loginpogingen zonder site-adres** (besluit 6): bij welke site hoort een
-  stap op de kale portaalpagina? Er zijn drie mogelijkheden:
-  - de topsite van het topdomein;
-  - elke site waar de gebruiker lid of beheerder is;
-  - nergens.
-  Authelia bewaart niet op welk portaal de stap gebeurde.
-- **Ziet een beheerder van de ouder ook de loginpogingen van zijn
-  subtenants?** Het past bij het erven van beheerrechten, maar het gaat
-  om IP-adressen en ingetypte namen (persoonsgegevens).
+- **Loginpogingen zonder terugadres en zonder vorig bezoek** (besluit 6):
+  bij welke site hoort zo'n stap? Voorstel: bij elke site waar de
+  loginnaam lid of beheerder is. Een onbekende gebruiker zonder spoor
+  heeft geen site. Die stap staat dan alleen in een stackbreed overzicht
+  voor infra-beheer, of nergens.
 - **De verhuizing van de inhoud van rechtspreker.nl** naar een
   subtenant: voor of na fase 3?
