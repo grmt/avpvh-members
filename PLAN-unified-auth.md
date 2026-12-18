@@ -145,9 +145,9 @@ kwamen die ten onrechte bij AVPVH terecht; nu staan ze alleen in Authelia.
   juist in deze gevallen leeg: een bladwijzer, een getypt adres of een link
   in een mail. Tussen sites geeft hij bovendien alleen het domein. Wat wel
   kan:
-  - Elke site zet bij een bezoek een cookie op het topdomein (zoals de
-    bestaande `WP_IDENTITY_COOKIE` in `AVPVH_Nav_Auth`), bijvoorbeeld
-    `avpvh_last_site` met het adres van de laatst bezochte pagina.
+  - Een site zet een cookie op het topdomein (zoals de bestaande
+    `WP_IDENTITY_COOKIE` in `AVPVH_Nav_Auth`), bijvoorbeeld
+    `avpvh_last_site` met het adres van de site.
   - Het eigen script op het portaal (`authelia-custom.js`) leest dat cookie
     voordat er wordt ingelogd. Staat er geen `rd` in het adres, dan laadt
     het de pagina opnieuw met `?rd=<dat adres>`. Valt het cookie weg, dan
@@ -158,6 +158,20 @@ kwamen die ten onrechte bij AVPVH terecht; nu staan ze alleen in Authelia.
   - Veilig: Authelia accepteert alleen een `rd` binnen zijn eigen
     cookie-domeinen, dus een vervalst cookie kan nergens anders heen
     sturen.
+  - **Strikt functioneel, dus zonder toestemming** (Telecommunicatiewet
+    art. 11.7a: nodig voor een dienst waar de bezoeker om vraagt). Daarvoor
+    geldt:
+    - het dient alleen het inloggen: niet volgen of analyseren, niet naar
+      derden, alleen naar de eigen domeinen;
+    - het bevat alleen de site (`https://kb.rechtspreker.nl`), niet de
+      pagina; na het inloggen kom je dan op de voorpagina van die site;
+    - het is een sessiecookie, of geldt hooguit een paar uur;
+    - het wordt pas gezet als het nodig is: bij een klik op *Inloggen* of
+      een doorsturing naar het portaal, niet bij elk bezoek;
+    - de privacyverklaring van elke site noemt het bij de functionele
+      cookies, samen met het identiteitscookie.
+    Dit is de lezing van de regels, geen juridisch advies; voor
+    rechtspreker eventueel laten toetsen.
   - Ook de eigen links naar het portaal krijgen een `rd`. De link
     *Wachtwoord wijzigen* in het profiel (`AVPVH_Member_Profile_Form`) heeft
     er nu geen.
