@@ -17,7 +17,8 @@ class AVPVH_Media_Protection {
 
     public function maybe_use_private_dir(array $dirs): array {
         // Classic editor uses 'post_id', Gutenberg REST API uses 'post'
-        $post_id = absint($_REQUEST['post_id'] ?? $_REQUEST['post'] ?? 0); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only routes the upload directory; WordPress checks the upload request itself
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only routes the upload directory; WordPress checks the upload request itself
+        $post_id = absint($_REQUEST['post_id'] ?? $_REQUEST['post'] ?? 0);
         $post    = $post_id ? get_post($post_id) : null;
 
         $bucket = $this->determine_bucket($post);
