@@ -87,8 +87,10 @@ function is_wp_error(mixed $value): bool { return $value instanceof WP_Error; }
 function wp_remote_get(string $url, array $args): mixed {
     $GLOBALS['test_remote_calls']++;
     $GLOBALS['test_last_request'] = $args;
-    return $GLOBALS['test_remote'];
+    $for = $GLOBALS['test_remote_for'][$args['headers']['X-Original-URL'] ?? ''] ?? null;
+    return $for ?? $GLOBALS['test_remote'];
 }
+function wp_doing_ajax(): bool { return $GLOBALS['test_ajax'] ?? false; }
 function wp_remote_retrieve_response_code(array $response): int { return $response['code']; }
 function wp_remote_retrieve_header(array $response, string $name): string { return $response['headers'][$name] ?? ''; }
 function wp_validate_redirect(string $url, string $fallback): string {
@@ -673,6 +675,41 @@ check('signed-out confirmation needs its browser cookie', $exit->kind === 'die' 
 $_POST['avpvh_logout_confirmation'] = $_COOKIE[$cookie_name];
 try { $sso->handle_logout(); } catch (AVPVH_Test_Exit $exit) {}
 check('confirmed deny-page logout ends Authelia after WordPress logged out', $exit->kind === 'redirect' && str_starts_with($exit->detail, 'https://auth.example.invalid/logout?rd=') && !isset($_COOKIE[$cookie_name]));
+
+// --- 2FA step-up keeps the page that was asked for ------------------------
+
+$sso_2fa = new AVPVH_Tenant_SSO($vp);
+wp_logout();
+$test_remote = member_response(['rsp-vve-admins'], 'test.vve', 'vve@example.invalid');
+$test_remote_for = ['https://site.example.invalid/wp-admin/' => authz(401)];
+$exit = callback($sso_2fa, 'https://site.example.invalid/concepten/brief/');
+$step_up = 'https://auth.example.invalid/?rd=' . rawurlencode('https://site.example.invalid/wp-admin/?avpvh_continue=' . rawurlencode('https://site.example.invalid/concepten/brief/'));
+check('admin with one factor steps up via wp-admin and keeps the page', $exit->kind === 'redirect' && $exit->detail === $step_up && $test_current === 0);
+$exit = callback($sso_2fa);
+check('step-up without a page goes to the dashboard as before', $exit->detail === 'https://auth.example.invalid/?rd=' . rawurlencode('https://site.example.invalid/wp-admin/'));
+$test_remote_for = [];
+
+function continue_exit(AVPVH_Tenant_SSO $sso, array $get): AVPVH_Test_Exit {
+    $_GET = $get;
+    try {
+        $sso->continue_after_step_up();
+    } catch (AVPVH_Test_Exit $exit) {
+        return $exit;
+    }
+    return new AVPVH_Test_Exit('none');
+}
+callback($sso_2fa);
+$test_users[$test_current]->roles = ['administrator'];
+$exit = continue_exit($sso_2fa, ['avpvh_continue' => 'https://site.example.invalid/concepten/brief/']);
+check('after the step-up the administrator goes on to the page', $exit->kind === 'redirect' && $exit->detail === 'https://site.example.invalid/concepten/brief/');
+$exit = continue_exit($sso_2fa, ['avpvh_continue' => 'https://evil.example.invalid/']);
+check('the step-up continuation stays on this site', $exit->detail === 'https://site.example.invalid/');
+check('wp-admin without the continuation is left alone', continue_exit($sso_2fa, [])->kind === 'none');
+$test_ajax = true;
+check('AJAX requests are left alone', continue_exit($sso_2fa, ['avpvh_continue' => 'https://site.example.invalid/x/'])->kind === 'none');
+$test_ajax = false;
+$test_users[$test_current]->roles = ['subscriber'];
+check('the continuation needs an editor or administrator', continue_exit($sso_2fa, ['avpvh_continue' => 'https://site.example.invalid/x/'])->kind === 'none');
 
 echo $failures ? "\n$failures check(s) failed.\n" : "\nAll checks passed.\n";
 exit($failures ? 1 : 0);

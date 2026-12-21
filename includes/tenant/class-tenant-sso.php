@@ -32,6 +32,7 @@ class AVPVH_Tenant_SSO {
     const VIA_AUTHELIA  = 'authelia';
     const CHOOSER_PATH  = '/avpvh-login/';
     const RETRY_ARG     = 'avpvh_retry';
+    const CONTINUE_ARG  = 'avpvh_continue';
     private const LOGOUT_CONFIRM_COOKIE = 'avpvh_tenant_logout_confirm';
 
     /** How the session about to be created was started. */
@@ -51,6 +52,7 @@ class AVPVH_Tenant_SSO {
         add_action('init',            [$this, 'recheck_session'], 2);
         add_action('login_init',      [$this, 'redirect_local_login']);
         add_action('admin_init',      [$this, 'restrict_wordpress_admin']);
+        add_action('admin_init',      [$this, 'continue_after_step_up'], 20);
         add_filter('show_admin_bar',  [$this, 'filter_admin_bar'], 20);
         add_filter('logout_url',      [$this, 'logout_url'], 10, 2);
         add_filter('login_url',       [$this, 'filter_login_url'], 10, 2);
@@ -189,13 +191,7 @@ class AVPVH_Tenant_SSO {
             // Admin-only account arrived via 1FA: bounce to Authelia for /wp-admin/
             // so 2FA is completed before any administrator WP session is created.
             $this->log('callback', $identity['uid'], 'needs_2fa');
-            $step_up = add_query_arg(
-                'rd',
-                rawurlencode('https://' . $this->config->get('canonical_host') . '/wp-admin/'),
-                untrailingslashit((string) $this->config->get('authelia_url')) . '/'
-            );
-            wp_safe_redirect($step_up);
-            exit;
+            avpvh_safe_redirect_exit($this->step_up_url($target));
         }
         if ($role === null) {
             $this->log('callback', $identity['uid'], 'no_tenant_access');
@@ -711,6 +707,32 @@ class AVPVH_Tenant_SSO {
             wp_safe_redirect(home_url('/'));
             exit;
         }
+    }
+
+    /**
+     * Authelia for /wp-admin/, which asks for the second factor. The page
+     * asked for rides along, so continue_after_step_up() goes on to it
+     * afterwards instead of the dashboard.
+     */
+    private function step_up_url(string $target): string {
+        $admin = 'https://' . $this->config->get('canonical_host') . '/wp-admin/';
+        if ($target !== home_url('/')) {
+            $admin = add_query_arg(self::CONTINUE_ARG, rawurlencode($target), $admin);
+        }
+        return add_query_arg('rd', rawurlencode($admin), untrailingslashit((string) $this->config->get('authelia_url')) . '/');
+    }
+
+    /**
+     * Back from the 2FA step-up (see handle_sso_callback()): go on to the
+     * page that was asked for, as long as it is on this site.
+     */
+    public function continue_after_step_up(): void {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the target is validated against this site
+        if (!isset($_GET[self::CONTINUE_ARG]) || wp_doing_ajax() || !current_user_can('edit_posts')) {
+            return;
+        }
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- validated by safe_target()
+        avpvh_safe_redirect_exit($this->safe_target(sanitize_text_field(wp_unslash($_GET[self::CONTINUE_ARG]))));
     }
 
     public function filter_admin_bar(bool $show): bool {
