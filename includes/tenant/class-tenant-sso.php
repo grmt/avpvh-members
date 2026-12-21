@@ -190,18 +190,8 @@ class AVPVH_Tenant_SSO {
         if ($reason === 'needs_2fa') {
             // Admin-only account arrived via 1FA: bounce to Authelia for /wp-admin/
             // so 2FA is completed before any administrator WP session is created.
-            // The page asked for rides along, so after the second factor
-            // continue_after_step_up() goes on to it instead of the dashboard.
             $this->log('callback', $identity['uid'], 'needs_2fa');
-            $admin = 'https://' . $this->config->get('canonical_host') . '/wp-admin/';
-            if ($target !== home_url('/')) {
-                $admin = add_query_arg(self::CONTINUE_ARG, rawurlencode($target), $admin);
-            }
-            avpvh_safe_redirect_exit(add_query_arg(
-                'rd',
-                rawurlencode($admin),
-                untrailingslashit((string) $this->config->get('authelia_url')) . '/'
-            ));
+            avpvh_safe_redirect_exit($this->step_up_url($target));
         }
         if ($role === null) {
             $this->log('callback', $identity['uid'], 'no_tenant_access');
@@ -717,6 +707,19 @@ class AVPVH_Tenant_SSO {
             wp_safe_redirect(home_url('/'));
             exit;
         }
+    }
+
+    /**
+     * Authelia for /wp-admin/, which asks for the second factor. The page
+     * asked for rides along, so continue_after_step_up() goes on to it
+     * afterwards instead of the dashboard.
+     */
+    private function step_up_url(string $target): string {
+        $admin = 'https://' . $this->config->get('canonical_host') . '/wp-admin/';
+        if ($target !== home_url('/')) {
+            $admin = add_query_arg(self::CONTINUE_ARG, rawurlencode($target), $admin);
+        }
+        return add_query_arg('rd', rawurlencode($admin), untrailingslashit((string) $this->config->get('authelia_url')) . '/');
     }
 
     /**
