@@ -61,7 +61,9 @@ if ($test_locale !== '') {
     foreach ($GLOBALS['callbacks']['init'] as $callback) {
         if ($callback instanceof Closure) { $callback(); }
     }
-    $locale_ok = ($GLOBALS['textdomain'] ?? []) === ['avpvh-members', 'avpvh-members/languages'];
+    // plugin_basename() gives the folder name, which is avpvh-members on a
+    // site but may differ in a checkout or worktree.
+    $locale_ok = ($GLOBALS['textdomain'] ?? []) === ['avpvh-members', basename(dirname(__DIR__)) . '/languages'];
 }
 $failures = 0;
 foreach ([

@@ -4,14 +4,21 @@ declare(strict_types=1);
 /**
  * Accepted e-mail login attempts retain their username and connection IP.
  * DNS is a fixture, disabled only in this test's isolated PHP process.
- * Run: php -d disable_functions=checkdnsrr scripts/test-login-attempt-email.php
+ * Run: php scripts/test-login-attempt-email.php (it adds
+ *      -d disable_functions=checkdnsrr itself)
  */
 define('ABSPATH', __DIR__ . '/');
 define('AVPVH_PLUGIN_DIR', dirname(__DIR__) . '/');
 
 if (function_exists('checkdnsrr')) {
-    fwrite(STDERR, "Run with php -d disable_functions=checkdnsrr.\n");
-    exit(1);
+    // Run directly: start again in a PHP process with the real DNS lookup
+    // switched off, so the fixture below takes its place.
+    if (PHP_SAPI !== 'cli' || realpath((string) ($_SERVER['SCRIPT_FILENAME'] ?? '')) !== __FILE__) {
+        fwrite(STDERR, "Run with php -d disable_functions=checkdnsrr.\n");
+        exit(1);
+    }
+    passthru(escapeshellarg(PHP_BINARY) . ' -d disable_functions=checkdnsrr ' . escapeshellarg(__FILE__), $status);
+    exit($status);
 }
 if (!function_exists('checkdnsrr')) {
     function checkdnsrr(string $host, string $type = 'MX'): bool {

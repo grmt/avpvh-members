@@ -13,9 +13,17 @@ define('ABSPATH', dirname(__DIR__) . '/');
 putenv('AVPVH_REGISTER_DETAILS_FILE=' . sys_get_temp_dir() . '/avpvh-register-details-' . bin2hex(random_bytes(6)) . '.local.json');
 putenv('AVPVH_REGISTER_DETAILS_APPLY');
 
-register_shutdown_function(static function (): void {
+$returned = false;
+register_shutdown_function(static function () use (&$returned): void {
+    if ($returned) {
+        return;
+    }
     echo '[OK] the script runs on load and exits when the input file is missing' . PHP_EOL;
+    // Its own non-zero status is the expected outcome, not a failed test.
+    exit(0);
 });
 
 require dirname(__DIR__) . '/scripts/apply-register-details.php';
+$returned = true;
 echo '[FAIL] the script did not exit' . PHP_EOL;
+exit(1);
