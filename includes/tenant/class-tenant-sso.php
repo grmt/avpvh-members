@@ -18,6 +18,7 @@
  */
 
 defined('ABSPATH') || exit; // @codeCoverageIgnore
+require_once dirname(__DIR__) . '/redirect.php';
 
 class AVPVH_Tenant_SSO {
 
@@ -164,8 +165,7 @@ class AVPVH_Tenant_SSO {
             $retried = isset($_GET[self::RETRY_ARG]);
             $this->log('callback', '', $retried ? 'anonymous_after_retry' : 'anonymous');
             if (!$retried) {
-                wp_safe_redirect($this->authelia_login_url($target, true));
-                exit;
+                avpvh_safe_redirect_exit($this->authelia_login_url($target, true));
             }
             $this->deny(__('Je bent bij het inlogscherm ingelogd, maar je browser geeft die inlog niet door aan deze site. Log uit en log daarna opnieuw in. Helpt dat niet, sluit dan je browser helemaal af en probeer het opnieuw.', 'avpvh-members'), 401);
         }
