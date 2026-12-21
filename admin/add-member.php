@@ -43,7 +43,7 @@ if ($pending) {
                 <?php elseif ($err === 'geboortedatum') : ?>
                     <?php esc_html_e('Ongeldige geboortedatum. Vul een volledige datum in (JJJJ-MM-DD) of alleen een geboortejaar (JJJJ).', 'avpvh-members'); ?>
                 <?php elseif ($err === 'lldap') : ?>
-                    <?php echo esc_html(sprintf(/* translators: %s: error message from the directory */ __('Aanmaken van het account is mislukt: %s', 'avpvh-members'), sanitize_text_field(rawurldecode(wp_unslash($_GET['add_member_error_message'] ?? ''))))); ?>
+                    <?php echo esc_html(sprintf(/* translators: %s: error message from the directory */ __('Aanmaken van het account is mislukt: %s', 'avpvh-members'), sanitize_text_field(wp_unslash($_GET['add_member_error_message'] ?? '')))); ?>
                 <?php endif; ?>
             </p>
         </div>
