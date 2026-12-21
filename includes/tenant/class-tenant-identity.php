@@ -23,6 +23,7 @@ class AVPVH_Tenant_Identity {
      */
     public static function probe(AVPVH_Tenant_Config $config, ?string $target_url = null): array {
         $cookie_name = (string) $config->get('authelia_session_cookie');
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- replayed to Authelia byte for byte; sanitize_text_field() would drop %xx octets, unsafe bytes are rejected below
         $session = (string) wp_unslash($_COOKIE[$cookie_name] ?? '');
         if ($session === '' || preg_match('/[\x00-\x20\x22\x2c\x3b\x5c\x7f]/', $session)) {
             return ['status' => self::ANONYMOUS, 'http' => 0]; // Authelia not asked
@@ -49,7 +50,8 @@ class AVPVH_Tenant_Identity {
      */
     public static function cookie_shape(string $name): string {
         $lengths = [];
-        foreach (explode(';', (string) ($_SERVER['HTTP_COOKIE'] ?? '')) as $pair) {
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only split to count lengths for the log; no value is used
+        foreach (explode(';', (string) wp_unslash($_SERVER['HTTP_COOKIE'] ?? '')) as $pair) {
             $parts = explode('=', $pair, 2);
             if (trim($parts[0]) === $name) {
                 $lengths[] = strlen(trim($parts[1] ?? ''));

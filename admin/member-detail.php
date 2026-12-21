@@ -138,13 +138,13 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
         <div class="notice notice-error is-dismissible"><p><?php esc_html_e('Vul een e-mailadres in.', 'avpvh-members'); ?></p></div>
     <?php elseif ($identity_error === 'laatste') : ?>
         <div class="notice notice-error is-dismissible"><p><?php esc_html_e('Dit is het enige geverifieerde inlogadres van dit lid en kan niet weg. Koppel hieronder een ander adres en laat het lid daarmee één keer inloggen; daarna kan dit adres weg. Een niet-geverifieerd adres kun je altijd verwijderen.', 'avpvh-members'); ?></p></div>
-    <?php elseif (($_GET['address_error'] ?? '') === 'open') : ?>
+    <?php elseif (sanitize_key(wp_unslash($_GET['address_error'] ?? '')) === 'open') : ?>
         <div class="notice notice-error is-dismissible"><p><?php esc_html_e('Niet opgeslagen: er kan maar één adres doorlopen tot heden. Geef eerst het andere doorlopende adres een einddatum.', 'avpvh-members'); ?></p></div>
     <?php elseif (!empty($_GET['address_updated'])) : ?>
         <div class="notice notice-success is-dismissible"><p><?php esc_html_e('Adres bijgewerkt.', 'avpvh-members'); ?></p></div>
-    <?php elseif (($_GET['archive_access'] ?? '') === 'saved') : ?>
+    <?php elseif (sanitize_key(wp_unslash($_GET['archive_access'] ?? '')) === 'saved') : ?>
         <div class="notice notice-success is-dismissible"><p><?php esc_html_e('Archieftoegang opgeslagen.', 'avpvh-members'); ?></p></div>
-    <?php elseif (($_GET['archive_access'] ?? '') === 'error') : ?>
+    <?php elseif (sanitize_key(wp_unslash($_GET['archive_access'] ?? '')) === 'error') : ?>
         <div class="notice notice-error is-dismissible"><p><?php esc_html_e('Archieftoegang niet opgeslagen: alleen voor ex-leden.', 'avpvh-members'); ?></p></div>
     <?php elseif (!empty($_GET['address_confirmed'])) : ?>
         <div class="notice notice-success is-dismissible"><p><?php esc_html_e('Adres bevestigd.', 'avpvh-members'); ?></p></div>
@@ -165,10 +165,10 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
     <?php elseif (!empty($_GET['death_saved'])) : ?>
         <div class="notice notice-success is-dismissible"><p>
             <?php esc_html_e('Overlijdensdatum opgeslagen.', 'avpvh-members'); ?>
-            <?php if ((int) ($_GET['addresses_closed'] ?? 0)) : ?>
+            <?php if (absint(wp_unslash($_GET['addresses_closed'] ?? 0))) : ?>
                 <?php echo esc_html(sprintf(/* translators: %d: number of addresses */ __('%d adres(sen) afgesloten op die datum.', 'avpvh-members'), (int) $_GET['addresses_closed'])); ?>
             <?php endif; ?>
-            <?php if ((int) ($_GET['addresses_later'] ?? 0)) : ?>
+            <?php if (absint(wp_unslash($_GET['addresses_later'] ?? 0))) : ?>
                 <strong><?php echo esc_html(sprintf(/* translators: %d: number of addresses */ __('%d adres(sen) begint pas ná die datum; kijk die na.', 'avpvh-members'), (int) $_GET['addresses_later'])); ?></strong>
             <?php endif; ?>
         </p></div>

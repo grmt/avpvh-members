@@ -247,6 +247,7 @@ class AVPVH_Activity_Participation_Form {
         $participation_id = AVPVH_DB::save_participation($member_id, $activity_id, $fields);
 
         $days = [];
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each date and status is sanitized in the loop
         foreach ((array) wp_unslash($_POST['day'] ?? []) as $date => $status) {
             $date = sanitize_text_field((string) $date);
             $status = sanitize_text_field((string) $status);

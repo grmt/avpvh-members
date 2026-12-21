@@ -38,7 +38,7 @@ class AVPVH_Contact_Form {
     /** Handles a posted form; a sent message redirects back with ?contact=verzonden. */
     public function maybe_handle(): void {
         // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is checked in process()
-        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !isset($_POST['avpvh_contact'])) {
+        if (sanitize_text_field(wp_unslash($_SERVER['REQUEST_METHOD'] ?? '')) !== 'POST' || !isset($_POST['avpvh_contact'])) {
             return;
         }
         // phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is checked in process()

@@ -303,7 +303,8 @@ class AVPVH_Tenant_SSO {
             return false;
         }
         $requires_admin_group = in_array('administrator', $user->roles, true);
-        $cookie = (string) ($_COOKIE[(string) $this->config->get('authelia_session_cookie')] ?? '');
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- the session cookie only goes into a cache key; sanitize_text_field() would drop %xx octets
+        $cookie = (string) wp_unslash($_COOKIE[(string) $this->config->get('authelia_session_cookie')] ?? '');
         $key = hash('sha256', $subject . ':' . wp_get_session_token() . ':' . $cookie . ':' . (int) $requires_admin_group);
         if (!array_key_exists($key, $this->session_admin_access)) {
             // Deny any recursive capability check while the probe is running.
@@ -647,10 +648,10 @@ class AVPVH_Tenant_SSO {
     /** Bind the confirmation to this browser when WordPress has no session. */
     private function confirm_signed_out_logout(string $nonce): void {
         $cookie_name = (is_ssl() ? '__Host-' : '') . self::LOGOUT_CONFIRM_COOKIE;
-        $cookie = (string) ($_COOKIE[$cookie_name] ?? '');
+        $cookie = sanitize_text_field(wp_unslash($_COOKIE[$cookie_name] ?? ''));
         // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce and browser token are both verified below
         $confirmation = sanitize_text_field(wp_unslash($_POST['avpvh_logout_confirmation'] ?? ''));
-        $confirmed = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST'
+        $confirmed = sanitize_text_field(wp_unslash($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'POST'
             && wp_verify_nonce($nonce, self::LOGOUT_ACTION)
             && $cookie !== '' && $confirmation !== '' && hash_equals($cookie, $confirmation);
         $token = $confirmed ? '' : bin2hex(random_bytes(32));
