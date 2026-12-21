@@ -25,7 +25,7 @@ class AVPVH_Tenant_Identity {
         $cookie_name = (string) $config->get('authelia_session_cookie');
         $session = (string) wp_unslash($_COOKIE[$cookie_name] ?? '');
         if ($session === '' || preg_match('/[\x00-\x20\x22\x2c\x3b\x5c\x7f]/', $session)) {
-            return ['status' => self::ANONYMOUS];
+            return ['status' => self::ANONYMOUS, 'http' => 0]; // Authelia not asked
         }
 
         $response = wp_remote_get((string) $config->get('authelia_authz_url'), [
@@ -39,6 +39,23 @@ class AVPVH_Tenant_Identity {
             ],
         ]);
         return self::interpret($response);
+    }
+
+    /**
+     * For the log when a login arrives without a session: how many cookies
+     * named $name the browser sent and how long each value is, from the raw
+     * Cookie header (PHP's $_COOKIE keeps only one of duplicates). Never the
+     * values. "2:32,0" = two cookies, of 32 and 0 characters; "0" = none.
+     */
+    public static function cookie_shape(string $name): string {
+        $lengths = [];
+        foreach (explode(';', (string) ($_SERVER['HTTP_COOKIE'] ?? '')) as $pair) {
+            $parts = explode('=', $pair, 2);
+            if (trim($parts[0]) === $name) {
+                $lengths[] = strlen(trim($parts[1] ?? ''));
+            }
+        }
+        return $lengths ? count($lengths) . ':' . implode(',', $lengths) : '0';
     }
 
     /**
@@ -60,7 +77,7 @@ class AVPVH_Tenant_Identity {
         $code = (int) wp_remote_retrieve_response_code($response);
         // 302 is what Authelia answers when it would redirect to its portal.
         if (in_array($code, [401, 302, 403], true)) {
-            return ['status' => self::ANONYMOUS];
+            return ['status' => self::ANONYMOUS, 'http' => $code];
         }
         if ($code !== 200) {
             return ['status' => self::ERROR];
