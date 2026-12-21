@@ -76,7 +76,9 @@ function add_filter(string $hook, mixed ...$args): void {
 }
 function wp_parse_url(string $url, int $component = -1): mixed { return parse_url($url, $component); }
 function home_url(string $path = '/'): string { return 'https://site.example.invalid/' . ltrim($path, '/'); }
-function sanitize_text_field(string $value): string { return trim($value); }
+// Like WordPress: strips tags, line breaks and percent-encoded octets.
+function sanitize_text_field(string $value): string { return trim(preg_replace(['/[\r\n\t ]+/', '/%[a-f0-9]{2}/i'], [' ', ''], strip_tags($value))); }
+function esc_url_raw($url, $protocols = null): string { return (string) filter_var((string) $url, FILTER_SANITIZE_URL); }
 function sanitize_key(string $value): string { return preg_replace('/[^a-z0-9_\-]/', '', strtolower($value)); }
 function sanitize_email(string $value): string { return filter_var($value, FILTER_VALIDATE_EMAIL) ? $value : ''; }
 function sanitize_user(string $value, bool $strict = false): string { return preg_replace('/[^a-z0-9._@-]/', '', strtolower($value)); }
@@ -191,6 +193,8 @@ require_once dirname(__DIR__) . '/includes/tenant/class-tenant-config.php';
 require_once dirname(__DIR__) . '/includes/tenant/class-tenant-identity.php';
 require_once dirname(__DIR__) . '/includes/tenant/class-tenant-directory.php';
 require_once dirname(__DIR__) . '/includes/tenant/class-tenant-sso.php';
+require_once dirname(__DIR__) . '/includes/class-avpvh-oidc.php';
+require_once dirname(__DIR__) . '/includes/tenant/class-tenant-oauth.php';
 require_once dirname(__DIR__) . '/includes/tenant/class-tenant-content.php';
 require_once dirname(__DIR__) . '/includes/tenant/class-tenant-files.php';
 require_once dirname(__DIR__) . '/includes/class-account-privacy.php';
@@ -328,6 +332,10 @@ check('member logs in and returns to the page', $exit->kind === 'redirect' && $e
 check('the session is marked as started via Authelia', ($test_session['avpvh_login'] ?? '') === 'authelia');
 check('member is provisioned as subscriber', $test_users[$member_id]->roles === ['subscriber']);
 check('user is linked to the tenant-bound subject', $test_meta[$member_id]['avpvh_directory_subject'] === 'rsp_vve_vp4042/test.lid');
+
+$encoded = 'https://site.example.invalid/zoeken/?s=' . rawurlencode('a&b c');
+$exit = callback($sso, $encoded);
+check('an encoded query in the page survives the callback', $exit->kind === 'redirect' && $exit->detail === $encoded);
 
 $exit = callback($sso, 'https://evil.example.invalid/');
 check('second login reuses the user', $test_current === $member_id && count($test_users) === 1);
@@ -474,6 +482,25 @@ $test_current = 0;
 $test_remote = member_response(['rsp-vve-admins'], 'test.vve', 'vve@example.invalid');
 $exit = local_login_exit($sso, ['redirect_to' => 'https://site.example.invalid/wp-admin/admin.php?page=avbk-companies']);
 check('wp-login.php with an active Authelia session logs in and redirects straight to the target', $exit->kind === 'redirect' && $exit->detail === 'https://site.example.invalid/wp-admin/admin.php?page=avbk-companies' && $test_current === $admin_id);
+
+// The step-up target nests an encoded page: the %XX in it must survive.
+$nested = 'https://site.example.invalid/wp-admin/?avpvh_continue=' . rawurlencode('https://site.example.invalid/concepten/brief/');
+$exit = local_login_exit($sso, ['redirect_to' => $nested]);
+check('a nested encoded target survives the login redirect', $exit->kind === 'redirect' && $exit->detail === $nested);
+
+// The login choice sends a logged-in visitor on, with the same target.
+$oauth = new AVPVH_Tenant_OAuth(tenant_config(), $sso);
+$_SERVER['REQUEST_URI'] = '/avpvh-login/?redirect_to=' . rawurlencode($nested);
+$_GET = ['redirect_to' => $nested];
+try {
+    $oauth->render_chooser();
+    $exit = new AVPVH_Test_Exit('none');
+} catch (AVPVH_Test_Exit $e) {
+    $exit = $e;
+} finally {
+    $_GET = [];
+}
+check('the login choice keeps a nested encoded target', $exit->kind === 'redirect' && $exit->detail === $nested);
 
 $login = $sso->login_url('https://site.example.invalid/leden/');
 check('login goes to Authelia with the probe path as target', str_starts_with($login, 'https://auth.example.invalid/?rd=') && str_contains(rawurldecode($login), 'https://site.example.invalid/avpvh-sso/?redirect_to='));
@@ -702,6 +729,8 @@ callback($sso_2fa);
 $test_users[$test_current]->roles = ['administrator'];
 $exit = continue_exit($sso_2fa, ['avpvh_continue' => 'https://site.example.invalid/concepten/brief/']);
 check('after the step-up the administrator goes on to the page', $exit->kind === 'redirect' && $exit->detail === 'https://site.example.invalid/concepten/brief/');
+$exit = continue_exit($sso_2fa, ['avpvh_continue' => $encoded]);
+check('an encoded query in the page survives the continuation', $exit->kind === 'redirect' && $exit->detail === $encoded);
 $exit = continue_exit($sso_2fa, ['avpvh_continue' => 'https://evil.example.invalid/']);
 check('the step-up continuation stays on this site', $exit->detail === 'https://site.example.invalid/');
 check('wp-admin without the continuation is left alone', continue_exit($sso_2fa, [])->kind === 'none');

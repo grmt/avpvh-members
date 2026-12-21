@@ -51,6 +51,7 @@ function add_action(mixed ...$args): void {}
 function add_filter(mixed ...$args): void {}
 function do_action(mixed ...$args): void {}
 function sanitize_text_field(string $value): string { return trim($value); }
+function esc_url_raw($url, $protocols = null): string { return (string) filter_var((string) $url, FILTER_SANITIZE_URL); }
 function wp_unslash(mixed $value): mixed { return $value; }
 function is_user_logged_in(): bool { return $GLOBALS['test_user_id'] > 0; }
 function get_current_user_id(): int { return $GLOBALS['test_user_id']; }

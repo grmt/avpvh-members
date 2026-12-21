@@ -102,6 +102,6 @@ class AVPVH_Tenant_Site {
     }
 
     private function current_url(): string {
-        return home_url(sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'] ?? '/')));
+        return home_url(esc_url_raw(wp_unslash($_SERVER['REQUEST_URI'] ?? '/')));
     }
 }

@@ -155,6 +155,7 @@ function apply_filters(string $h, mixed $value, mixed ...$a): mixed {
 function add_shortcode(string $t, callable $c): void {}
 function sanitize_key(string $k): string { return preg_replace('/[^a-z0-9_\-]/', '', strtolower($k)); }
 function sanitize_text_field(string $v): string { return trim($v); }
+function esc_url_raw($url, $protocols = null): string { return (string) filter_var((string) $url, FILTER_SANITIZE_URL); }
 function sanitize_email(string $v): string { return filter_var($v, FILTER_VALIDATE_EMAIL) ? $v : ''; }
 function sanitize_user(string $v, bool $strict = false): string { return preg_replace('/[^a-z0-9._@-]/', '', strtolower($v)); }
 function sanitize_title(string $v): string { return strtolower(trim($v)); }

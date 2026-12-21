@@ -17,6 +17,7 @@ function plugin_dir_path(string $path): string { return dirname($path) . '/'; }
 function home_url(string $path = '/'): string { return 'https://site.example.invalid/' . ltrim($path, '/'); }
 function wp_parse_url(string $url, int $component = -1): mixed { return parse_url($url, $component); }
 function sanitize_text_field(string $value): string { return strip_tags($value); }
+function esc_url_raw($url, $protocols = null): string { return (string) filter_var((string) $url, FILTER_SANITIZE_URL); }
 function wp_unslash(mixed $value): mixed { return $value; }
 function current_user_can(string $cap): bool { return $GLOBALS['admin']; }
 function __(string $text, string $domain = ''): string { return $text; }

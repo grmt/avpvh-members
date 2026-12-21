@@ -50,6 +50,7 @@ function home_url(string $path = '/'): string { return $GLOBALS['test_home'] . $
 function wp_parse_url(string $url, int $component = -1): mixed { return parse_url($url, $component); }
 function wp_unslash(mixed $value): mixed { return $value; }
 function sanitize_text_field(string $value): string { return trim($value); }
+function esc_url_raw($url, $protocols = null): string { return (string) filter_var((string) $url, FILTER_SANITIZE_URL); }
 function sanitize_email(string $value): string { return filter_var(trim($value), FILTER_VALIDATE_EMAIL) ? trim($value) : ''; }
 function __(string $text, string $domain = ''): string { return $text; }
 function esc_html__(string $text, string $domain = ''): string { return htmlspecialchars($text, ENT_QUOTES, 'UTF-8'); }

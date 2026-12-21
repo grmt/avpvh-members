@@ -60,6 +60,7 @@ class AVPVH_Nav_Auth {
 function add_action(): void { /* Not needed in this test. */ }
 function add_filter(): void { /* Not needed in this test. */ }
 function sanitize_text_field(string $value): string { return $value; }
+function esc_url_raw($url, $protocols = null): string { return (string) filter_var((string) $url, FILTER_SANITIZE_URL); }
 function wp_unslash(string $value): string { return $value; }
 function is_user_logged_in(): bool { return $GLOBALS['test_logged_in']; }
 function get_current_user_id(): int { return $GLOBALS['test_current_user_id']; }

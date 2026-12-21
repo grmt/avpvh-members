@@ -43,7 +43,7 @@ class AVPVH_Tenant_Files {
     }
 
     public function handle(): void {
-        $path = wp_parse_url(sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'] ?? '')), PHP_URL_PATH);
+        $path = wp_parse_url(esc_url_raw(wp_unslash($_SERVER['REQUEST_URI'] ?? '')), PHP_URL_PATH);
         if (!is_string($path) || trim($path, '/') !== trim(self::PATH, '/')) {
             return;
         }

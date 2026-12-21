@@ -48,6 +48,7 @@ function wp_create_nonce(string $action): string { return 'nonce-' . $action; }
 function wp_unslash(string $text): string { return $text; }
 function sanitize_key(string $text): string { return preg_replace('/[^a-z0-9_-]/', '', strtolower($text)); }
 function sanitize_text_field(string $text): string { return strip_tags($text); }
+function esc_url_raw($url, $protocols = null): string { return (string) filter_var((string) $url, FILTER_SANITIZE_URL); }
 function wp_parse_url(string $url, int $component = -1) { return parse_url($url, $component); }
 function wp_validate_redirect(string $url, string $fallback): string { return $url; }
 function wp_safe_redirect(string $url): void { throw new AVPVH_Test_Redirect($url); }

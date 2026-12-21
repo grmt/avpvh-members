@@ -55,6 +55,7 @@ function sanitize_title(string $v): string { return strtolower(trim($v)); }
 function wp_parse_url(string $u, int $c = -1): mixed { return parse_url($u, $c); }
 function home_url(string $p = '/'): string { return 'https://site.example.invalid/' . ltrim($p, '/'); }
 function sanitize_text_field(string $v): string { return trim($v); }
+function esc_url_raw($url, $protocols = null): string { return (string) filter_var((string) $url, FILTER_SANITIZE_URL); }
 function wp_unslash(mixed $v): mixed { return $v; }
 function get_posts(array $args): array { return $GLOBALS['test_slugs'][$args['name'] ?? ''] ?? []; }
 function get_pages(array $args): array {

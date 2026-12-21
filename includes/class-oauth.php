@@ -106,7 +106,7 @@ class AVPVH_OAuth {
                 'nonce'              => $flow['nonce'],
             ]), AVPVH_OIDC::STATE_TTL);
         } else {
-            $redirect_to = sanitize_text_field(wp_unslash($request->get_param('redirect_to') ?? ''));
+            $redirect_to = esc_url_raw(wp_unslash($request->get_param('redirect_to') ?? ''));
             set_transient($state_key, wp_json_encode([
                 'provider'    => $provider,
                 'redirect_to' => $redirect_to,

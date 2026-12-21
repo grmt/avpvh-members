@@ -203,7 +203,7 @@ class AVPVH_Nav_Auth {
             return;
         }
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- validated to same-site URL below
-        $redirect_to = sanitize_text_field(wp_unslash($_GET['redirect_to'] ?? ''));
+        $redirect_to = esc_url_raw(wp_unslash($_GET['redirect_to'] ?? ''));
         $target = self::safe_logout_redirect($redirect_to);
         if (!is_user_logged_in()) {
             self::clear_wp_identity_cookie();

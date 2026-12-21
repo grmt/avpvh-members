@@ -32,6 +32,7 @@ function apply_filters(string $hook, mixed $value): mixed { return $value; }
 function __(string $text, string $domain = ''): string { return ($GLOBALS['test_translation'] ?? '') . $text; }
 function esc_html(string $text): string { return htmlspecialchars($text, ENT_QUOTES, 'UTF-8'); }
 function sanitize_text_field(string $text): string { return trim($text); }
+function esc_url_raw($url, $protocols = null): string { return (string) filter_var((string) $url, FILTER_SANITIZE_URL); }
 function sanitize_email(string $text): string { return filter_var($text, FILTER_VALIDATE_EMAIL) ? $text : ''; }
 function sanitize_key(string $text): string { return preg_replace('/[^a-z0-9_-]/', '', strtolower($text)); }
 function wp_unslash(mixed $value): mixed { return $value; }

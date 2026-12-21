@@ -400,13 +400,13 @@ class AVPVH_Access {
     // where auto_login_from_proxy_header() (priority 1) has authenticated the user.
     // This handler (priority 2) redirects the user to their target page or the home page.
     public function handle_sso_callback(): void {
-        $path = wp_parse_url(sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'] ?? '')), PHP_URL_PATH);
+        $path = wp_parse_url(esc_url_raw(wp_unslash($_SERVER['REQUEST_URI'] ?? '')), PHP_URL_PATH);
         if ($path === null || trim($path, '/') !== 'avpvh-sso') {
             return;
         }
 
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-        $redirect_to = sanitize_text_field(wp_unslash($_GET['redirect_to'] ?? ''));
+        $redirect_to = esc_url_raw(wp_unslash($_GET['redirect_to'] ?? ''));
         $target = (!empty($redirect_to) && is_user_logged_in())
             ? self::safe_same_site_redirect($redirect_to)
             : (is_user_logged_in() ? home_url('/') : home_url(self::LOGIN_PATH));
@@ -452,7 +452,7 @@ class AVPVH_Access {
                     return;
                 }
                 // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-                $redirect_to = sanitize_text_field(wp_unslash($_GET['redirect_to'] ?? ''));
+                $redirect_to = esc_url_raw(wp_unslash($_GET['redirect_to'] ?? ''));
                 $target = self::safe_same_site_redirect($redirect_to);
                 wp_safe_redirect($target);
                 exit;
@@ -866,7 +866,7 @@ class AVPVH_Access {
         // Pass the 1FA SSO target as the 'rd' redirection URL so Authelia only requires
         // 1FA (username/password). Step-up to 2FA is only triggered on protected areas like /wp-admin/.
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-        $redirect_to = sanitize_text_field(wp_unslash($_GET['redirect_to'] ?? ''));
+        $redirect_to = esc_url_raw(wp_unslash($_GET['redirect_to'] ?? ''));
         $sso_target  = home_url('/avpvh-sso/');
         if (!empty($redirect_to)) {
             $sso_target = add_query_arg('redirect_to', rawurlencode($redirect_to), $sso_target);
@@ -948,7 +948,7 @@ class AVPVH_Access {
         if ((defined('REST_REQUEST') && REST_REQUEST) || (defined('XMLRPC_REQUEST') && XMLRPC_REQUEST)) {
             return;
         }
-        $req_path = (string) wp_parse_url(sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'] ?? '')), PHP_URL_PATH);
+        $req_path = (string) wp_parse_url(esc_url_raw(wp_unslash($_SERVER['REQUEST_URI'] ?? '')), PHP_URL_PATH);
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- routing detection only; REST performs authentication and nonce checks
         if (isset($_GET['rest_route']) || isset($_POST['rest_route']) || preg_match('#/wp-json(?:/|$)#i', $req_path)) {
             return;

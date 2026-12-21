@@ -40,7 +40,7 @@ if (!$avpvh_tenant_config->is_valid()) {
         }
     });
     add_action('init', static function (): void {
-        $path = wp_parse_url(sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'] ?? '')), PHP_URL_PATH);
+        $path = wp_parse_url(esc_url_raw(wp_unslash($_SERVER['REQUEST_URI'] ?? '')), PHP_URL_PATH);
         if (is_string($path) && trim($path, '/') === 'avpvh-file-auth') {
             status_header(503);
             nocache_headers();
