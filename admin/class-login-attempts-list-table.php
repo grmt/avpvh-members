@@ -100,7 +100,9 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
         [$date_from, $date_to] = $this->get_date_filters();
         $query = AVPVH_DB::query_login_attempts([
             'search' => sanitize_text_field(wp_unslash($_GET['s'] ?? '')),
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_filter_values() unslashes and sanitize_key()s each value
             'method' => $this->sanitize_filter_values($_GET['method'] ?? []),
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_filter_values() unslashes and sanitize_key()s each value
             'result' => $this->sanitize_filter_values($_GET['result'] ?? []),
             'date_from' => $date_from,
             'date_to' => $date_to,
@@ -149,7 +151,9 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
             return;
         }
         $filters = AVPVH_DB::get_login_attempt_filter_values();
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_filter_values() unslashes and sanitize_key()s each value
         $selected_methods = $this->sanitize_filter_values($_GET['method'] ?? []);
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_filter_values() unslashes and sanitize_key()s each value
         $selected_results = $this->sanitize_filter_values($_GET['result'] ?? []);
         $today = wp_date('Y-m-d');
         $latest_date_from = (new DateTimeImmutable($today))->modify('-1 day')->format('Y-m-d');
@@ -325,7 +329,9 @@ class AVPVH_Login_Attempts_List_Table extends WP_List_Table {
 
     private function get_date_filters(): array {
         $today = wp_date('Y-m-d');
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_date() unslashes, sanitizes and validates the date
         $date_from = $this->sanitize_date($_GET['date_from'] ?? '');
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_date() unslashes, sanitizes and validates the date
         $date_to = $this->sanitize_date($_GET['date_to'] ?? '');
 
         if (!$date_to || $date_to > $today || ($date_from && $date_to <= $date_from)) {

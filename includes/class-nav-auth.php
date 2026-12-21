@@ -441,6 +441,7 @@ class AVPVH_Nav_Auth {
     }
 
     private static function authelia_session_cookie(): string {
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- replayed to Authelia byte for byte; sanitize_text_field() would drop %xx octets, unsafe bytes are rejected below
         $session = wp_unslash($_COOKIE[self::AUTHELIA_SESSION_COOKIE] ?? '');
         // RFC cookie-octets may contain characters such as '%' and '|'. Only
         // reject bytes that could terminate or inject a Cookie header.

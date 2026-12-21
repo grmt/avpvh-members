@@ -400,7 +400,7 @@ class AVPVH_Access {
     // where auto_login_from_proxy_header() (priority 1) has authenticated the user.
     // This handler (priority 2) redirects the user to their target page or the home page.
     public function handle_sso_callback(): void {
-        $path = wp_parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+        $path = wp_parse_url(sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'] ?? '')), PHP_URL_PATH);
         if ($path === null || trim($path, '/') !== 'avpvh-sso') {
             return;
         }
@@ -422,7 +422,7 @@ class AVPVH_Access {
 
     private static function oauth_link_requested(): bool {
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only
-        return ($_GET['oauth_link'] ?? '') === '1';
+        return sanitize_key(wp_unslash($_GET['oauth_link'] ?? '')) === '1';
     }
 
     private static function unlinked_provider_message(): string {
@@ -958,7 +958,8 @@ class AVPVH_Access {
         // (define AVPVH_PROXY_SECRET in wp-config.php and pass X-AVPVH-Proxy-Secret
         // from Nginx) so a direct request to PHP-FPM can never spoof Remote-User.
         if (defined('AVPVH_PROXY_SECRET') && AVPVH_PROXY_SECRET !== '') {
-            $sent = (string) ($_SERVER['HTTP_X_AVPVH_PROXY_SECRET'] ?? '');
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- a shared secret compared byte for byte with hash_equals(); sanitizing could change it
+            $sent = (string) wp_unslash($_SERVER['HTTP_X_AVPVH_PROXY_SECRET'] ?? '');
             if (!hash_equals((string) AVPVH_PROXY_SECRET, $sent)) {
                 return;
             }

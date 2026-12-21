@@ -969,6 +969,19 @@ check('unrelated REST callbacks retain their response', $guard->guard_rest_comme
 wp_logout();
 $pagenow = 'admin-ajax.php';
 $access->enforce_step_up_2fa_for_ajax();
+// Deleting a visitor only goes through the confirmation form (POST).
+wp_set_current_user(1);
+$saved_method = $_SERVER['REQUEST_METHOD'] ?? null;
+foreach (['GET' => 405, 'get' => 405] as $method => $status) {
+    $_SERVER['REQUEST_METHOD'] = $method;
+    $_POST = ['member_id' => '10'];
+    $result = null;
+    try { $admin->handle_delete_visitor(); } catch (Test_Exit $e) { $result = $e; }
+    check("visitor deletion refuses request method $method", $result?->kind === 'die' && $result->status === $status);
+}
+if ($saved_method === null) { unset($_SERVER['REQUEST_METHOD']); } else { $_SERVER['REQUEST_METHOD'] = $saved_method; }
+$_POST = [];
+
 check('anonymous AJAX keeps its handler-specific permissions', true);
 
 echo $failures ? "\n$failures failure(s)\n" : "\nAccess hardening tests: OK\n";

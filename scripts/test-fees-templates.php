@@ -140,6 +140,27 @@ $html = render('member-detail.php');
 check('detail renders the fee tab', !str_contains($html, 'THROWN') && str_contains($html, 'Contributieoverzicht') && str_contains($html, '€ 25,00'));
 check('detail tab offers editing', str_contains($html, 'avpvh_save_fee'));
 
+// --- member detail and add member: notices from the query string ---------
+$notices = [
+    'address error'      => [['address_error' => 'open'], 'er kan maar één adres doorlopen tot heden'],
+    'archive saved'      => [['archive_access' => 'saved'], 'Archieftoegang opgeslagen.'],
+    'archive error'      => [['archive_access' => 'error'], 'Archieftoegang niet opgeslagen'],
+    'addresses closed'   => [['death_saved' => '1', 'addresses_closed' => '2'], '2 adres(sen) afgesloten op die datum.'],
+    'addresses later'    => [['death_saved' => '1', 'addresses_later' => '1'], '1 adres(sen) begint pas ná die datum'],
+];
+foreach ($notices as $label => [$args, $text]) {
+    $_GET = ['id' => '1', 'tab' => 'fees'] + $args;
+    $html = render('member-detail.php');
+    check("detail shows the notice: $label", !str_contains($html, 'THROWN') && str_contains($html, $text));
+}
+$_GET = ['id' => '1', 'tab' => 'fees', 'archive_access' => '<b>saved</b>'];
+check('detail ignores an unknown notice value', !str_contains(render('member-detail.php'), 'Archieftoegang opgeslagen.'));
+
+// The handler rawurlencode()s the message once; PHP has decoded it in $_GET.
+$_GET = ['add_member_error' => 'lldap', 'add_member_error_message' => 'Gebruiker bestaat al (100%) <script>x</script>'];
+$html = render('add-member.php');
+check('add member shows the directory error as text', str_contains($html, 'Aanmaken van het account is mislukt: Gebruiker bestaat al (100%)') && !str_contains($html, '<script>'));
+
 // --- merge preview ------------------------------------------------------------
 $_GET = ['keep' => '1', 'remove' => '2'];
 $GLOBALS['returns']['AVPVH_Member_Merge::preview'] = [

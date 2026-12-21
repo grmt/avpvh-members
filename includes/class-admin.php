@@ -325,7 +325,7 @@ class AVPVH_Admin {
         if (!current_user_can('manage_options')) {
             wp_die(esc_html__('Geen toegang.', 'avpvh-members'), '', ['response' => 403]);
         }
-        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        if (sanitize_text_field(wp_unslash($_SERVER['REQUEST_METHOD'] ?? '')) !== 'POST') {
             wp_die(esc_html__('Gebruik het bevestigingsformulier.', 'avpvh-members'), '', ['response' => 405]);
         }
         $id = absint(wp_unslash($_POST['member_id'] ?? 0));
@@ -890,6 +890,7 @@ class AVPVH_Admin {
         // member's groups of other tenants (or lldap_* system groups) must
         // survive a save untouched, and a forged POST can't add them.
         // leden/ex-leden follow the status and aren't changed here either.
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- group_changes() sanitizes each value and keeps only choosable groups
         [$to_add, $to_remove] = AVPVH_Member_Status::group_changes($all_groups, $current_groups, (array) wp_unslash($_POST['groups'] ?? []));
 
         $had_error = false;
@@ -961,6 +962,7 @@ class AVPVH_Admin {
         if (!AVPVH_Roles::can_merge_members()) {
             wp_die(esc_html__('Geen toegang.', 'avpvh-members'), 403);
         }
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- keys are matched against find_groups(), each fingerprint is sanitized where used
         $shown = (array) wp_unslash($_POST['fingerprints'] ?? []);
         $groups = AVPVH_Address_Cleanup::find_groups();
         $done = ['updated' => 0, 'removed' => 0, 'groups' => 0, 'skipped' => 0];
@@ -995,6 +997,7 @@ class AVPVH_Admin {
             wp_die(esc_html__('Geen toegang.', 'avpvh-members'), 403);
         }
         $done = ['members' => 0, 'closed' => 0, 'skipped' => 0];
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each key is cast to int and each fingerprint sanitized in the loop
         foreach ((array) wp_unslash($_POST['fingerprints'] ?? []) as $member_id => $fingerprint) {
             $result = AVPVH_Address_Cleanup::close_older((int) $member_id, sanitize_text_field((string) $fingerprint));
             if (is_wp_error($result)) {
@@ -1048,12 +1051,14 @@ class AVPVH_Admin {
                 fn($choice) => in_array($choice, ['keep', 'remove', 'custom'], true)
             ),
             'name_custom' => array_map('sanitize_text_field', array_intersect_key(
+                // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- array_map('sanitize_text_field') on the line above
                 (array) wp_unslash($_POST['name_custom'] ?? []),
                 array_flip(['first_name', 'suffix', 'last_name'])
             )),
             'address_groups' => [],
         ];
         // Per address group: chosen spelling, "niet overnemen", own end date.
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each key and field is sanitized in the loop
         foreach ((array) wp_unslash($_POST['address_groups'] ?? []) as $group_id => $group) {
             $group = (array) $group;
             $choices['address_groups'][sanitize_key((string) $group_id)] = [
@@ -1062,6 +1067,7 @@ class AVPVH_Admin {
                 'until'  => sanitize_text_field((string) ($group['until'] ?? '')),
             ];
         }
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each field is whitelisted or sanitized below
         $email_post = (array) wp_unslash($_POST['email'] ?? []);
         $choices['email'] = [
             'choice'    => in_array($email_post['choice'] ?? '', ['keep', 'remove', 'custom'], true) ? $email_post['choice'] : 'keep',
@@ -1378,6 +1384,7 @@ class AVPVH_Admin {
         }
 
         $days = [];
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each date and status is sanitized in the loop
         foreach ((array) wp_unslash($_POST['day'] ?? []) as $date => $status) {
             $date = sanitize_text_field($date);
             if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
@@ -1575,6 +1582,7 @@ class AVPVH_Admin {
             wp_die(esc_html__('Geen toegang.', 'avpvh-members'), 403);
         }
 
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each id is cast to int and each name sanitized in the loop
         foreach ((array) wp_unslash($_POST['type_name'] ?? []) as $id => $name) {
             AVPVH_DB::rename_activity_type((int) $id, sanitize_text_field($name));
         }
