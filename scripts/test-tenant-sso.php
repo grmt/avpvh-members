@@ -344,7 +344,17 @@ check('Authelia failure says try again later (503)', $exit->status === 503);
 // No session at the callback: once back to Authelia, then advice to log out.
 $saved_cookie = $_COOKIE;
 $_COOKIE = [];
+$log_file = tempnam(sys_get_temp_dir(), 'avm-log');
+$saved_log = ini_set('error_log', $log_file);
+$_SERVER['HTTP_COOKIE'] = 'other=1; test_session=; test_session=' . str_repeat('a', 32);
 $exit = callback($sso, 'https://site.example.invalid/leden/');
+$logged = (string) file_get_contents($log_file);
+check('anonymous callback logs the cookie shape and that Authelia was not asked', str_contains($logged, 'decision=anonymous cookies=2:0,32 authz=0') && !str_contains($logged, str_repeat('a', 32)));
+ini_set('error_log', (string) $saved_log);
+unlink($log_file);
+unset($_SERVER['HTTP_COOKIE']);
+check('cookie shape without the cookie', AVPVH_Tenant_Identity::cookie_shape('absent') === '0');
+check('Authelia 401 is reported as anonymous with its code', AVPVH_Tenant_Identity::interpret(authz(401)) === ['status' => 'anonymous', 'http' => 401]);
 check('anonymous callback goes back to Authelia once', $exit->kind === 'redirect'
     && str_starts_with($exit->detail, 'https://auth.example.invalid/?rd=')
     && str_contains(rawurldecode($exit->detail), '/avpvh-sso/?redirect_to=') && str_contains(rawurldecode($exit->detail), 'avpvh_retry=1')

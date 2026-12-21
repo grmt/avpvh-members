@@ -163,7 +163,13 @@ class AVPVH_Tenant_SSO {
             // logging out clears it, trying again later doesn't.
             // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only a loop guard
             $retried = isset($_GET[self::RETRY_ARG]);
-            $this->log('callback', '', $retried ? 'anonymous_after_retry' : 'anonymous');
+            // Which case: no usable cookie reached PHP (authz=0), or Authelia
+            // said "not logged in" to the cookie it got (authz=401 etc.).
+            $this->log('callback', '', $retried ? 'anonymous_after_retry' : 'anonymous', sprintf(
+                'cookies=%s authz=%d',
+                AVPVH_Tenant_Identity::cookie_shape((string) $this->config->get('authelia_session_cookie')),
+                (int) ($identity['http'] ?? 0)
+            ));
             if (!$retried) {
                 avpvh_safe_redirect_exit($this->authelia_login_url($target, true));
             }
@@ -722,14 +728,15 @@ class AVPVH_Tenant_SSO {
     }
 
     /** Decisions are logged with tenant and a hashed subject only. */
-    private function log(string $step, string $uid, string $decision): void {
+    private function log(string $step, string $uid, string $decision, string $detail = ''): void {
         // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
         error_log(sprintf(
-            '[avpvh-tenant] tenant=%s step=%s subject=%s decision=%s',
+            '[avpvh-tenant] tenant=%s step=%s subject=%s decision=%s%s',
             $this->config->tenant_id(),
             $step,
             $uid !== '' ? AVPVH_Tenant_Identity::log_subject($uid) : '-',
-            sanitize_key($decision)
+            sanitize_key($decision),
+            $detail !== '' ? ' ' . (string) preg_replace('/[^a-z0-9=:, _-]/', '', strtolower($detail)) : ''
         ));
     }
 }
