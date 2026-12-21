@@ -235,6 +235,9 @@ function file_status(ReflectionMethod $decide, AVPVH_Tenant_Files $files, string
     $_SERVER['HTTP_X_ORIGINAL_URI'] = $uri;
     return $decide->invoke($files);
 }
+$_SERVER['REQUEST_URI'] = '/leden/?q=' . rawurlencode('a/b');
+$site_files->handle();
+check('the file check leaves other requests alone', true);
 $image = '/wp-content/uploads/2025/07/image.png';
 $private = '/wp-content/uploads/private/notulen.pdf';
 

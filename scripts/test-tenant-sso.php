@@ -15,6 +15,9 @@ ob_start();
 define('ABSPATH', __DIR__ . '/');
 
 $failures = 0;
+function set_transient(string $key, mixed $value, int $ttl = 0): bool { $GLOBALS['test_transients'][$key] = $value; return true; }
+function apply_filters(string $hook, mixed $value, mixed ...$args): mixed { return $value; }
+function rest_url(string $path = ''): string { return 'https://site.example.invalid/wp-json/' . ltrim($path, '/'); }
 function check(string $label, bool $ok): void {
     global $failures;
     echo ($ok ? 'ok   ' : 'FAIL ') . $label . "\n";
@@ -31,8 +34,9 @@ class WP_Error {
 }
 class WP_REST_Response {}
 class WP_REST_Request {
-    public function __construct(private string $route = '') {}
+    public function __construct(private string $route = '', private array $params = []) {}
     public function get_route(): string { return $this->route; }
+    public function get_param(string $key): mixed { return $this->params[$key] ?? null; }
 }
 class WP_Post { public int $ID = 0; }
 class WP_User {
@@ -501,6 +505,18 @@ try {
     $_GET = [];
 }
 check('the login choice keeps a nested encoded target', $exit->kind === 'redirect' && $exit->detail === $nested);
+
+// Starting a Google login stores the same target for after the callback.
+$test_transients = [];
+$google_oauth = new AVPVH_Tenant_OAuth(tenant_config(['directory' => $directory, 'oauth' => ['google' => $google]]), $sso);
+try {
+    $google_oauth->start('google', new WP_REST_Request('', ['redirect_to' => $nested]));
+    $exit = new AVPVH_Test_Exit('none');
+} catch (AVPVH_Test_Exit $e) {
+    $exit = $e;
+}
+$stored = array_values($test_transients)[0] ?? [];
+check('a Google login keeps a nested encoded target for the callback', $exit->kind === 'redirect' && ($stored['redirect_to'] ?? '') === $nested);
 
 $login = $sso->login_url('https://site.example.invalid/leden/');
 check('login goes to Authelia with the probe path as target', str_starts_with($login, 'https://auth.example.invalid/?rd=') && str_contains(rawurldecode($login), 'https://site.example.invalid/avpvh-sso/?redirect_to='));
