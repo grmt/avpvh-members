@@ -36,6 +36,7 @@ class AVPVH_Member_Profile_Form {
         }
 
         $own_member = AVPVH_DB::get_member_by_wp_user(get_current_user_id());
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only picks the profile to show; access is checked by resolve()
         [$member, $view] = AVPVH_Member_Profile_Page::resolve($own_member, absint(wp_unslash($_GET['member_id'] ?? 0)));
         if (!$member) {
             return '<p style="color: red;">' . esc_html__('Ledenprofiel niet gevonden.', 'avpvh-members') . '</p>';
@@ -209,7 +210,9 @@ class AVPVH_Member_Profile_Form {
         $wp_user = wp_get_current_user();
         $own_member = AVPVH_DB::get_member_by_wp_user($wp_user->ID);
 
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing -- only called after check_ajax_referer() in the save handlers
         $member_id = absint(wp_unslash($_POST['member_id'] ?? 0));
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing -- only called after check_ajax_referer() in the save handlers
         if (isset($_POST['member_id'])) {
             if ($member_id <= 0 || !self::can_edit_member($own_member, $member_id)) {
                 wp_send_json_error(__('Geen toegang tot dit ledenprofiel.', 'avpvh-members'), 403);

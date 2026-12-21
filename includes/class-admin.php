@@ -56,6 +56,7 @@ class AVPVH_Admin {
     }
 
     public function enqueue_admin_assets(): void {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only picks which admin page gets the assets
         $page = sanitize_key(wp_unslash($_GET['page'] ?? ''));
         if (strpos($page, 'avpvh-') !== 0) {
             return;
@@ -257,6 +258,7 @@ class AVPVH_Admin {
     }
 
     public function render_members_list(): void {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only picks the sub-view to render
         if (!empty($_GET['student_review'])) {
             require_once AVPVH_PLUGIN_DIR . 'admin/student-review.php';
             return;
@@ -673,6 +675,7 @@ class AVPVH_Admin {
      * @param array<string, string> $profile_args
      */
     private function redirect_after_member_action(int $member_id, array $detail_args, array $profile_args): never {
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing -- only called from admin-post handlers after check_admin_referer()
         if (sanitize_key(wp_unslash($_POST['avpvh_return'] ?? '')) === 'profile') {
             wp_safe_redirect(add_query_arg(['member_id' => $member_id] + $profile_args, AVPVH_Member_Profile_Form::back_url()) . '#avpvh-admin-emails');
         } else {

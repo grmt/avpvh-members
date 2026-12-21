@@ -949,7 +949,7 @@ class AVPVH_Access {
             return;
         }
         $req_path = (string) wp_parse_url(sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'] ?? '')), PHP_URL_PATH);
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- routing detection only; REST performs authentication and nonce checks
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- routing detection only; REST performs authentication and nonce checks
         if (isset($_GET['rest_route']) || isset($_POST['rest_route']) || preg_match('#/wp-json(?:/|$)#i', $req_path)) {
             return;
         }

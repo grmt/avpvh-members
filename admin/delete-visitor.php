@@ -1,6 +1,7 @@
 <?php
 defined('ABSPATH') || exit; // @codeCoverageIgnore
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- admin-page template
+// phpcs:disable WordPress.Security.NonceVerification.Recommended -- the query string only picks the visitor to show; deleting is the nonce-checked AVPVH_Admin::handle_delete_visitor()
 if (!current_user_can('manage_options')) {
     wp_die(esc_html__('Geen toegang.', 'avpvh-members'), '', ['response' => 403]);
 }

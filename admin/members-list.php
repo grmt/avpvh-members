@@ -1,6 +1,7 @@
 <?php
 defined('ABSPATH') || exit; // @codeCoverageIgnore
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- this is a single-execution admin-page template (included once per request via AVPVH_Admin::render_*()), not shared library code; its top-level variables are effectively function-local to this one include, not a real global-namespace collision risk
+// phpcs:disable WordPress.Security.NonceVerification.Recommended -- the query string only carries notices after nonce-checked admin-post redirects
 if (!AVPVH_Roles::can_manage_members()) {
     wp_die(esc_html__('Geen toegang.', 'avpvh-members'));
 }

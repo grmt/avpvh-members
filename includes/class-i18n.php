@@ -61,7 +61,9 @@ class AVPVH_I18n {
 
     public function filter_determine_locale(string $locale): string {
         // 1. Explicit request param (?lang=en, ?lang=fr, ?lang=de, ?lang=nl)
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only picks the display language
         if (isset($_GET['lang'])) {
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only picks the display language
             $req_lang = sanitize_key(wp_unslash($_GET['lang']));
             if (isset(self::LANG_TO_LOCALE[$req_lang])) {
                 $chosen = self::LANG_TO_LOCALE[$req_lang];
