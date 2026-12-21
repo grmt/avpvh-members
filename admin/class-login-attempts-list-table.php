@@ -1,5 +1,6 @@
 <?php
 defined('ABSPATH') || exit; // @codeCoverageIgnore
+// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only search, filters, sorting and paging, like WordPress core list tables
 
 if (!class_exists('WP_List_Table')) {
     require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';

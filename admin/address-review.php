@@ -1,6 +1,7 @@
 <?php
 defined('ABSPATH') || exit; // @codeCoverageIgnore
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- single-execution admin-page template
+// phpcs:disable WordPress.Security.NonceVerification.Recommended -- the query string only picks the member to show; every change is a nonce-checked admin-post handler
 if (!AVPVH_Roles::can_manage_members() || !AVPVH_Roles::can_view_address_history()) {
     wp_die(esc_html__('Geen toegang.', 'avpvh-members'), '', ['response' => 403]);
 }

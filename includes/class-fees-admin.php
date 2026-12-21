@@ -1,5 +1,6 @@
 <?php
 defined('ABSPATH') || exit; // @codeCoverageIgnore
+// phpcs:disable WordPress.Security.NonceVerification.Recommended -- the query string only carries notices and the counts after the nonce-checked handlers redirect back; $_POST stays checked
 
 /**
  * Admin screens for the contribution: the "Contributie aanmaken" panel on

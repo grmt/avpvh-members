@@ -1,5 +1,6 @@
 <?php
 defined('ABSPATH') || exit; // @codeCoverageIgnore
+// phpcs:disable WordPress.Security.NonceVerification.Recommended -- the query string only carries the notice after the nonce-checked consent save redirects back
 
 class AVPVH_Ledenlijst {
 

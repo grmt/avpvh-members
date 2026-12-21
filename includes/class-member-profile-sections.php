@@ -1,5 +1,6 @@
 <?php
 defined('ABSPATH') || exit; // @codeCoverageIgnore
+// phpcs:disable WordPress.Security.NonceVerification.Recommended -- these blocks only render; the query string only carries notices after the nonce-checked save handlers redirect back
 
 /**
  * The blocks below the profile form on [avpvh_member_profile]: login
