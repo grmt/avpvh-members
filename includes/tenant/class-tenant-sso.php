@@ -30,6 +30,7 @@ class AVPVH_Tenant_SSO {
     const LOGIN_KEY     = 'avpvh_login';
     const VIA_AUTHELIA  = 'authelia';
     const CHOOSER_PATH  = '/avpvh-login/';
+    const RETRY_ARG     = 'avpvh_retry';
     private const LOGOUT_CONFIRM_COOKIE = 'avpvh_tenant_logout_confirm';
 
     /** How the session about to be created was started. */
@@ -83,10 +84,14 @@ class AVPVH_Tenant_SSO {
         return $redirect_to !== '' ? add_query_arg('redirect_to', rawurlencode($redirect_to), $chooser) : $chooser;
     }
 
-    public function authelia_login_url(string $redirect_to = ''): string {
+    /** $retry marks the callback as a second attempt (see handle_sso_callback). */
+    public function authelia_login_url(string $redirect_to = '', bool $retry = false): string {
         $target = home_url('/' . trim((string) $this->config->get('identity_probe_path'), '/') . '/');
         if ($redirect_to !== '') {
             $target = add_query_arg('redirect_to', rawurlencode($redirect_to), $target);
+        }
+        if ($retry) {
+            $target = add_query_arg(self::RETRY_ARG, '1', $target);
         }
         return add_query_arg('rd', rawurlencode($target), untrailingslashit((string) $this->config->get('authelia_url')) . '/');
     }
@@ -149,6 +154,21 @@ class AVPVH_Tenant_SSO {
         $target = $this->safe_target(sanitize_text_field(wp_unslash($_GET['redirect_to'] ?? '')));
 
         $identity = AVPVH_Tenant_Identity::probe($this->config);
+        if ($identity['status'] === AVPVH_Tenant_Identity::ANONYMOUS) {
+            // No session arrived here. Once: back to Authelia, which asks for
+            // a login or, when it already has one, sends the visitor straight
+            // back. A second time Authelia has a session that this site
+            // doesn't get (for example a stale cookie in the browser):
+            // logging out clears it, trying again later doesn't.
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only a loop guard
+            $retried = isset($_GET[self::RETRY_ARG]);
+            $this->log('callback', '', $retried ? 'anonymous_after_retry' : 'anonymous');
+            if (!$retried) {
+                wp_safe_redirect($this->authelia_login_url($target, true));
+                exit;
+            }
+            $this->deny(__('Je bent bij het inlogscherm ingelogd, maar je browser geeft die inlog niet door aan deze site. Log uit en log daarna opnieuw in. Helpt dat niet, sluit dan je browser helemaal af en probeer het opnieuw.', 'avpvh-members'), 401);
+        }
         if ($identity['status'] !== AVPVH_Tenant_Identity::OK) {
             $this->log('callback', '', $identity['status']);
             $this->deny(__('Inloggen is niet gelukt. Probeer het later opnieuw.', 'avpvh-members'), 503);

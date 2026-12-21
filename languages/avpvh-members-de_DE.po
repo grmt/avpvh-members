@@ -2963,6 +2963,10 @@ msgid "Inloggen is niet gelukt. Probeer het later opnieuw."
 msgstr "Die Anmeldung ist fehlgeschlagen. Bitte versuche es später erneut."
 
 #: includes/tenant/class-tenant-sso.php
+msgid "Je bent bij het inlogscherm ingelogd, maar je browser geeft die inlog niet door aan deze site. Log uit en log daarna opnieuw in. Helpt dat niet, sluit dan je browser helemaal af en probeer het opnieuw."
+msgstr "Du bist im Anmeldefenster angemeldet, aber dein Browser gibt diese Anmeldung nicht an diese Website weiter. Melde dich ab und danach wieder an. Hilft das nicht, schließe deinen Browser ganz und versuche es erneut."
+
+#: includes/tenant/class-tenant-sso.php
 msgid "Je bent ingelogd, maar je account heeft geen toegang tot deze site."
 msgstr "Du bist angemeldet, aber dein Konto hat keinen Zugang zu dieser Website."
 

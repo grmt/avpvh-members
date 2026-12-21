@@ -2963,6 +2963,10 @@ msgid "Inloggen is niet gelukt. Probeer het later opnieuw."
 msgstr "D'Umeldung huet net geklappt. Prouf et méi spéit nach eng Kéier."
 
 #: includes/tenant/class-tenant-sso.php
+msgid "Je bent bij het inlogscherm ingelogd, maar je browser geeft die inlog niet door aan deze site. Log uit en log daarna opnieuw in. Helpt dat niet, sluit dan je browser helemaal af en probeer het opnieuw."
+msgstr "Du bass um Umeldungsecran ageloggt, mee däi Browser gëtt dës Umeldung net un dës Säit weider. Log dech aus an duerno nees an. Hëlleft dat net, maach däi Browser ganz zou a prouf et nach eng Kéier."
+
+#: includes/tenant/class-tenant-sso.php
 msgid "Je bent ingelogd, maar je account heeft geen toegang tot deze site."
 msgstr "Du bass ageloggt, mee däi Kont huet keen Zougang zu dësem Site."
 

@@ -2963,6 +2963,10 @@ msgid "Inloggen is niet gelukt. Probeer het later opnieuw."
 msgstr "Logging in failed. Please try again later."
 
 #: includes/tenant/class-tenant-sso.php
+msgid "Je bent bij het inlogscherm ingelogd, maar je browser geeft die inlog niet door aan deze site. Log uit en log daarna opnieuw in. Helpt dat niet, sluit dan je browser helemaal af en probeer het opnieuw."
+msgstr "You are logged in at the login screen, but your browser doesn't pass that login on to this site. Log out and then log in again. If that doesn't help, close your browser completely and try again."
+
+#: includes/tenant/class-tenant-sso.php
 msgid "Je bent ingelogd, maar je account heeft geen toegang tot deze site."
 msgstr "You are logged in, but your account has no access to this site."
 

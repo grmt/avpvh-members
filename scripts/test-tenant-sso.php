@@ -305,9 +305,9 @@ check('probe replays only the session cookie for the probe URL', $sent['Cookie']
 $sso = new AVPVH_Tenant_SSO($vp);
 $test_sso = $sso;
 $test_session = [];
-function callback(AVPVH_Tenant_SSO $sso, string $redirect_to = ''): AVPVH_Test_Exit {
-    $_SERVER['REQUEST_URI'] = '/avpvh-sso/' . ($redirect_to !== '' ? '?redirect_to=' . rawurlencode($redirect_to) : '');
-    $_GET = $redirect_to !== '' ? ['redirect_to' => $redirect_to] : [];
+function callback(AVPVH_Tenant_SSO $sso, string $redirect_to = '', array $extra = []): AVPVH_Test_Exit {
+    $_GET = ($redirect_to !== '' ? ['redirect_to' => $redirect_to] : []) + $extra;
+    $_SERVER['REQUEST_URI'] = '/avpvh-sso/' . ($_GET ? '?' . http_build_query($_GET) : '');
     try {
         $sso->handle_sso_callback();
     } catch (AVPVH_Test_Exit $exit) {
@@ -339,6 +339,20 @@ check('identity without tenant access gets 403 and no session', $exit->kind === 
 $test_remote = authz(503);
 $exit = callback($sso);
 check('Authelia failure gives no session', $exit->kind === 'die' && $test_current === 0);
+check('Authelia failure says try again later (503)', $exit->status === 503);
+
+// No session at the callback: once back to Authelia, then advice to log out.
+$saved_cookie = $_COOKIE;
+$_COOKIE = [];
+$exit = callback($sso, 'https://site.example.invalid/leden/');
+check('anonymous callback goes back to Authelia once', $exit->kind === 'redirect'
+    && str_starts_with($exit->detail, 'https://auth.example.invalid/?rd=')
+    && str_contains(rawurldecode($exit->detail), '/avpvh-sso/?redirect_to=') && str_contains(rawurldecode($exit->detail), 'avpvh_retry=1')
+    && str_contains(rawurldecode(rawurldecode($exit->detail)), 'https://site.example.invalid/leden/'));
+$exit = callback($sso, 'https://site.example.invalid/leden/', ['avpvh_retry' => '1']);
+check('anonymous again after the retry: advice to log out, no loop', $exit->kind === 'die' && $exit->status === 401
+    && str_contains($exit->detail, 'Log uit') && $test_current === 0);
+$_COOKIE = $saved_cookie;
 
 // A local account with the same login is never taken over.
 $local = new WP_User(50);
