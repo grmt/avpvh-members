@@ -104,7 +104,7 @@ class AVPVH_Tenant_OAuth {
             'provider'    => $name,
             'verifier'    => $flow['verifier'],
             'nonce'       => $flow['nonce'],
-            'redirect_to' => $this->sso->safe_target(sanitize_text_field(wp_unslash((string) $request->get_param('redirect_to')))),
+            'redirect_to' => $this->sso->safe_target(esc_url_raw(wp_unslash((string) $request->get_param('redirect_to')))),
         ], self::STATE_TTL);
         $params = [
             'client_id'     => $provider['client_id'],
@@ -239,12 +239,12 @@ class AVPVH_Tenant_OAuth {
 
     /** The login page: Google, Microsoft, or username and password. */
     public function render_chooser(): void {
-        $path = wp_parse_url(sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'] ?? '')), PHP_URL_PATH);
+        $path = wp_parse_url(esc_url_raw(wp_unslash($_SERVER['REQUEST_URI'] ?? '')), PHP_URL_PATH);
         if (!is_string($path) || trim($path, '/') !== trim(AVPVH_Tenant_SSO::CHOOSER_PATH, '/')) {
             return;
         }
         // phpcs:disable WordPress.Security.NonceVerification.Recommended -- a page view; both values are validated
-        $target = $this->sso->safe_target(sanitize_text_field(wp_unslash($_GET['redirect_to'] ?? '')));
+        $target = $this->sso->safe_target(esc_url_raw(wp_unslash($_GET['redirect_to'] ?? '')));
         $reason = sanitize_key(wp_unslash($_GET['fout'] ?? ''));
         // phpcs:enable
         if ($reason === '' && (is_user_logged_in() || $this->sso->try_authelia_login())) {

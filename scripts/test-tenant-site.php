@@ -52,6 +52,7 @@ function add_filter(string $h, mixed $cb, int $prio = 10, int $args = 1): void {
 function wp_parse_url(string $u, int $c = -1): mixed { return parse_url($u, $c); }
 function home_url(string $p = '/'): string { return 'https://site.example.invalid/' . ltrim($p, '/'); }
 function sanitize_text_field(string $v): string { return trim($v); }
+function esc_url_raw($url, $protocols = null): string { return (string) filter_var((string) $url, FILTER_SANITIZE_URL); }
 function wp_unslash(mixed $v): mixed { return $v; }
 function is_user_logged_in(): bool { return $GLOBALS['test_user'] > 0; }
 function get_current_user_id(): int { return $GLOBALS['test_user']; }
@@ -234,6 +235,9 @@ function file_status(ReflectionMethod $decide, AVPVH_Tenant_Files $files, string
     $_SERVER['HTTP_X_ORIGINAL_URI'] = $uri;
     return $decide->invoke($files);
 }
+$_SERVER['REQUEST_URI'] = '/leden/?q=' . rawurlencode('a/b');
+$site_files->handle();
+check('the file check leaves other requests alone', true);
 $image = '/wp-content/uploads/2025/07/image.png';
 $private = '/wp-content/uploads/private/notulen.pdf';
 

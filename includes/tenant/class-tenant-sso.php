@@ -113,7 +113,7 @@ class AVPVH_Tenant_SSO {
     }
 
     private function is_probe_request(): bool {
-        $path = wp_parse_url(sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'] ?? '')), PHP_URL_PATH);
+        $path = wp_parse_url(esc_url_raw(wp_unslash($_SERVER['REQUEST_URI'] ?? '')), PHP_URL_PATH);
         return is_string($path) && trim($path, '/') === trim((string) $this->config->get('identity_probe_path'), '/');
     }
 
@@ -154,7 +154,7 @@ class AVPVH_Tenant_SSO {
             return;
         }
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the redirect target is validated against this site
-        $target = $this->safe_target(sanitize_text_field(wp_unslash($_GET['redirect_to'] ?? '')));
+        $target = $this->safe_target(esc_url_raw(wp_unslash($_GET['redirect_to'] ?? '')));
 
         $identity = AVPVH_Tenant_Identity::probe($this->config);
         if ($identity['status'] === AVPVH_Tenant_Identity::ANONYMOUS) {
@@ -689,7 +689,7 @@ class AVPVH_Tenant_SSO {
             return;
         }
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- validated by safe_target() and login_url()
-        $redirect_to = sanitize_text_field(wp_unslash($_GET['redirect_to'] ?? ''));
+        $redirect_to = esc_url_raw(wp_unslash($_GET['redirect_to'] ?? ''));
         if ($this->try_authelia_login()) {
             wp_safe_redirect($this->safe_target($redirect_to));
             exit;
@@ -733,7 +733,7 @@ class AVPVH_Tenant_SSO {
             return;
         }
         // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- validated by safe_target()
-        avpvh_safe_redirect_exit($this->safe_target(sanitize_text_field(wp_unslash($_GET[self::CONTINUE_ARG]))));
+        avpvh_safe_redirect_exit($this->safe_target(esc_url_raw(wp_unslash($_GET[self::CONTINUE_ARG]))));
     }
 
     public function filter_admin_bar(bool $show): bool {
