@@ -95,6 +95,13 @@ class AVPVH_Member_Profile_Sections {
         return count(array_filter($identities, static fn($i) => empty($i->alias_of))) < 3;
     }
 
+    /** Tooltip for the "—" where a Verwijderen button would be (AVPVH_DB::can_delete_identity()). */
+    private static function why_not_removable(object $identity): string {
+        return !empty($identity->is_primary)
+            ? __('Het primaire adres kan niet worden verwijderd. Maak eerst een ander adres primair.', 'avpvh-members')
+            : __('Verwijder eerst eventuele aliassen en zorg dat er een ander bevestigd adres overblijft.', 'avpvh-members');
+    }
+
     public static function identity_label(object $identity): string {
         if (empty($identity->alias_of)) {
             return $identity->email;
@@ -169,6 +176,16 @@ class AVPVH_Member_Profile_Sections {
                         <td>
                             <?php if (empty($identity->verified_at)) : ?>
                                 <span class="avpvh-identity-unverified" title="<?php esc_attr_e('Toegevoegd door een beheerder, niet zelf geverifieerd', 'avpvh-members'); ?>"><?php esc_html_e('Niet geverifieerd', 'avpvh-members'); ?></span>
+                                <?php if ($self && AVPVH_Email_Identity::is_confirmable($identity)) : ?>
+                                <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block"
+                                    title="<?php esc_attr_e('Stuurt een bevestigingslink naar dit adres.', 'avpvh-members'); ?>">
+                                    <?php wp_nonce_field('avpvh_start_email_identity'); ?>
+                                    <input type="hidden" name="action" value="avpvh_start_email_identity">
+                                    <input type="hidden" name="member_id" value="<?php echo esc_attr($member->id); ?>">
+                                    <input type="hidden" name="email" value="<?php echo esc_attr($identity->email); ?>">
+                                    <button type="submit" class="button button-small"><?php esc_html_e('Bevestigen', 'avpvh-members'); ?></button>
+                                </form>
+                                <?php endif; ?>
                             <?php endif; ?>
                         </td>
                         <td><?php echo $identity->is_primary ? esc_html__('Primair', 'avpvh-members') : ''; ?></td>
@@ -197,7 +214,7 @@ class AVPVH_Member_Profile_Sections {
                                 <button type="submit" class="button"><?php esc_html_e('Verwijderen', 'avpvh-members'); ?></button>
                             </form>
                             <?php else : ?>
-                            <span title="<?php esc_attr_e('Verwijder eerst eventuele aliassen en zorg dat er een ander bevestigd adres overblijft.', 'avpvh-members'); ?>">—</span>
+                            <span title="<?php echo esc_attr(self::why_not_removable($identity)); ?>">—</span>
                             <?php endif; ?>
                         </td>
                     </tr>
@@ -434,6 +451,10 @@ class AVPVH_Member_Profile_Sections {
                 <p class="avpvh-identity-notice"><?php esc_html_e('Account losgekoppeld. Je inlogadres is behouden.', 'avpvh-members'); ?></p>
             <?php elseif (!empty($_GET['identity_added'])) : ?>
                 <p class="avpvh-identity-notice"><?php esc_html_e('E-mailadres toegevoegd.', 'avpvh-members'); ?></p>
+            <?php elseif (!empty($_GET['identity_confirmed'])) : ?>
+                <p class="avpvh-identity-notice"><?php esc_html_e('E-mailadres bevestigd.', 'avpvh-members'); ?></p>
+            <?php elseif (!empty($_GET['identity_confirmation_requested'])) : ?>
+                <p class="avpvh-identity-notice"><?php esc_html_e('Bevestigingslink verstuurd naar dat adres.', 'avpvh-members'); ?></p>
             <?php elseif (!empty($_GET['identity_error'])) : ?>
                 <p class="avpvh-identity-notice avpvh-identity-notice--error">
                     <?php
@@ -444,7 +465,8 @@ class AVPVH_Member_Profile_Sections {
                         'limit'         => __('Dit adres kon niet worden toegevoegd (maximaal drie).', 'avpvh-members'),
                         'invalid_email' => __('Dat is geen geldig e-mailadres.', 'avpvh-members'),
                         'too_many_mails' => __('Er zijn het afgelopen uur al te veel bevestigingsmails verstuurd. Probeer het later opnieuw.', 'avpvh-members'),
-                        'last_identity' => __('Verwijder eerst eventuele aliassen en zorg dat er een ander bevestigd adres overblijft.', 'avpvh-members'),
+                        'not_confirmable' => __('Voor dit adres kan geen bevestigingslink worden verstuurd: het is al bevestigd, of het is geen echt e-mailadres.', 'avpvh-members'),
+                        'last_identity' => __('Dit adres kan niet worden verwijderd: het primaire adres blijft altijd staan, en er moet een ander bevestigd adres overblijven. Verwijder ook eerst eventuele aliassen.', 'avpvh-members'),
                     ];
                     echo esc_html($errors[sanitize_key(wp_unslash($_GET['identity_error']))] ?? __('Er ging iets mis.', 'avpvh-members'));
                     ?>
@@ -509,7 +531,21 @@ class AVPVH_Member_Profile_Sections {
                     <tr>
                         <td><?php echo esc_html(self::identity_label($identity)); ?></td>
                         <td><?php echo esc_html(self::login_methods($identity)); ?></td>
-                        <td><?php echo empty($identity->verified_at) ? '<span class="avpvh-identity-unverified">' . esc_html__('Niet geverifieerd', 'avpvh-members') . '</span>' : ''; ?></td>
+                        <td>
+                            <?php if (empty($identity->verified_at)) : ?>
+                                <span class="avpvh-identity-unverified"><?php esc_html_e('Niet geverifieerd', 'avpvh-members'); ?></span>
+                                <?php if (AVPVH_Email_Identity::is_confirmable($identity)) : ?>
+                                <form method="post" action="<?php echo esc_url($post_url); ?>" style="display:inline-block"
+                                    data-avpvh-confirm="<?php echo esc_attr(__('Een bevestigingslink naar dit adres sturen?', 'avpvh-members')); ?>">
+                                    <?php wp_nonce_field('avpvh_request_email_confirmation'); ?>
+                                    <input type="hidden" name="action" value="avpvh_request_email_confirmation">
+                                    <input type="hidden" name="member_id" value="<?php echo esc_attr($member->id); ?>">
+                                    <input type="hidden" name="identity_id" value="<?php echo esc_attr($identity->id); ?>">
+                                    <button type="submit" class="button button-small"><?php esc_html_e('Vraag om bevestiging', 'avpvh-members'); ?></button>
+                                </form>
+                                <?php endif; ?>
+                            <?php endif; ?>
+                        </td>
                         <td><?php echo $identity->is_primary ? esc_html__('Primair', 'avpvh-members') : ''; ?></td>
                         <td>
                             <?php if (!$identity->is_primary && empty($identity->alias_of)) : ?>
@@ -531,7 +567,7 @@ class AVPVH_Member_Profile_Sections {
                                 <button type="submit" class="button button-small"><?php esc_html_e('Verwijderen', 'avpvh-members'); ?></button>
                             </form>
                             <?php else : ?>
-                            <span title="<?php esc_attr_e('Verwijder eerst eventuele aliassen en zorg dat er een ander bevestigd adres overblijft.', 'avpvh-members'); ?>">—</span>
+                            <span title="<?php echo esc_attr(self::why_not_removable($identity)); ?>">—</span>
                             <?php endif; ?>
                         </td>
                     </tr>

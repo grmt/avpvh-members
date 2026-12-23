@@ -858,6 +858,11 @@ class AVPVH_Admin {
         if (is_wp_error($result)) {
             $this->redirect_after_member_action($member_id, ['tab' => 'contact', 'email_error' => '1'], ['email_error' => '1']);
         }
+        // Show a typed-in address on the member's own page right away, as
+        // unconfirmed, instead of only after their first login.
+        if (!str_ends_with(strtolower($email), '@avpvh.local')) {
+            AVPVH_DB::sync_primary_email_identity($member_id, $email, false);
+        }
 
         $this->redirect_after_member_action($member_id, ['tab' => 'contact', 'email_updated' => '1'], ['email_updated' => '1']);
     }

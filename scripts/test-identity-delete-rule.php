@@ -20,7 +20,7 @@ function check(string $label, mixed $actual, mixed $expected): void {
     }
 }
 
-$identity = fn(int $id, bool $verified): object => (object) ['id' => $id, 'verified_at' => $verified ? '2026-01-01 00:00:00' : null];
+$identity = fn(int $id, bool $verified, bool $primary = false): object => (object) ['id' => $id, 'verified_at' => $verified ? '2026-01-01 00:00:00' : null, 'is_primary' => $primary ? 1 : 0];
 $can = [AVPVH_DB::class, 'can_delete_identity'];
 
 $one_verified = [$identity(1, true), $identity(2, false)];
@@ -28,6 +28,10 @@ check('unverified next to the only verified one can go', $can($one_verified, 2),
 check('the only verified one stays', $can($one_verified, 1), false);
 check('a verified one can go while another verified one remains', $can([$identity(1, true), $identity(2, true)], 1), true);
 check('unverified when none is verified can go', $can([$identity(1, false)], 1), true);
+$with_primary = [$identity(1, true, true), $identity(2, true), $identity(3, false)];
+check('the primary one stays, even with another verified one', $can($with_primary, 1), false);
+check('a verified non-primary one can go next to a verified primary', $can($with_primary, 2), true);
+check('an unverified primary one stays too', $can([$identity(1, false, true), $identity(2, true)], 1), false);
 check('unknown id is refused', $can($one_verified, 9), false);
 
 echo "Identity delete rule tests: OK\n";

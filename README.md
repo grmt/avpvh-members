@@ -60,6 +60,14 @@ email-based linking takes place.
 - If an account is already linked to another member, the website cannot
   transfer it. A member must remove an old link before replacing it. Removing
   an address removes its links. A member merge transfers its identity rows.
+- The primary address can never be removed: make another address primary
+  first. An unconfirmed address (one an administrator added) has a
+  **Bevestigen** button that sends the usual one-hour confirmation link.
+  Member administrators can send that link from the member's e-mail block
+  (**Vraag om bevestiging**); a link they request is valid for seven days.
+  Confirming keeps the address's login method.
+- A contact address an administrator types in also appears in the member's
+  own list right away, unconfirmed, instead of only after their next login.
 
 The address lookup, per-address throttle and delivery run after the browser
 response on PHP-FPM. Other PHP environments need a working WP-Cron runner
