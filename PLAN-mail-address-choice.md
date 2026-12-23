@@ -1,0 +1,132 @@
+# Plan: een eigen adres voor de nieuwsbrief en voor clubmail
+
+Status: voorstel (2026-12-23). Nog niet gebouwd.
+
+## Wat we willen
+
+Een lid kiest zelf naar welk adres de **nieuwsbrief** gaat en naar welk adres
+de **clubmail** gaat (ledenmails, activiteiten, betalingen). Dat mogen twee
+verschillende adressen zijn, en allebei mogen ze afwijken van het adres waarmee
+het lid inlogt.
+
+Aanleiding: bij de aanmelding voor 50 jaar archeo gaven leden voor de
+nieuwsbrief vaak een ander adres op dan het adres dat de site van hen kent.
+Nu kan de site maar één adres per lid gebruiken, en moest de lijst voor
+Mailchimp met de hand worden samengesteld.
+
+## Hoe het nu zit
+
+| Onderdeel | Nu |
+|---|---|
+| Hoofdadres | Staat in de directory (`mail` van het account). Is het inlogadres en het enige adres waar mail heen gaat. Leden zonder echt adres hebben `<uid>@avpvh.local`. |
+| Extra adressen | `avm_member_identities`: maximaal 3 per lid (e-mail, Google, Microsoft), met `is_primary` en `verified_at`. Alleen gebruikt voor inloggen en herkennen. |
+| Bevestigen | `AVPVH_Email_Identity` stuurt een bevestigingslink; na klikken krijgt het adres `verified_at`. |
+| Mailinglijsten | `AVPVH_Mailing_Lists::resolve()` / `combine()` nemen `$member->email`; zonder eigen adres valt `mail_recipient()` terug op partner of ouder. Soort `newsletter` vereist het kenmerk `nieuwsbrief`. |
+| Nieuwsbrief | Wordt door een vrijwilliger via Mailchimp verstuurd, met een met de hand gemaakte lijst. |
+
+## Besluiten
+
+1. **Twee keuzes per lid: clubmail en nieuwsbrief.** Elk wijst naar één van de
+   eigen adressen van het lid (een rij in `avm_member_identities`). Niets
+   gekozen betekent: het hoofdadres. Wie niets doet, merkt dus niets.
+2. **Alleen bevestigde adressen.** Een adres kan pas voor mail gekozen worden als
+   het `verified_at` heeft (of het hoofdadres is). Zo gaat mail nooit naar een
+   tikfout of naar iemand anders. Een onbevestigd adres krijgt in het profiel een
+   knop *bevestigen*, die de bestaande bevestigingsmail stuurt.
+   Het bestuur mag in het beheer een onbevestigd adres kiezen (bijvoorbeeld een
+   adres dat iemand in een formulier opgaf), maar het beheer laat dan zien dat het
+   onbevestigd is.
+3. **Het hoofdadres blijft het inlog- en directory-adres.** De keuzes veranderen
+   niets aan inloggen of aan de directory.
+4. **Mailchimp zolang de nieuwsbrief daar vandaan gaat.** De site levert de lijst:
+   een nieuwsbrieflijst krijgt een CSV-export met de gekozen adressen, in de
+   kolommen die Mailchimp verwacht. De voorkeur van de eigenaar is om op termijn
+   vanaf de site zelf te versturen; de keuze van het adres werkt daar dan al voor
+   (zie *Later*).
+5. **Wie het adres weghaalt, valt terug op het hoofdadres.** Verwijdert een lid
+   een gekozen adres, dan vervalt de keuze. De mail gaat dan weer naar het
+   hoofdadres, niet nergens heen.
+
+## Opslag
+
+Twee kolommen op `avm_member_identities`: `use_for_club TINYINT` en
+`use_for_newsletter TINYINT`, elk hooguit één keer `1` per lid (afgedwongen in de
+code bij het opslaan, in één transactie: eerst de oude op `0`, dan de nieuwe op
+`1`). Een kolom per keuze houdt de vraag "welk adres voor wat" bij het adres
+zelf, zodat verwijderen van het adres de keuze vanzelf meeneemt (besluit 5).
+
+Het hoofdadres staat niet altijd als rij in de tabel. Daarom: geen rij met `1`
+betekent hoofdadres. `sync_primary_email_identity()` blijft zoals hij is.
+
+Een db-versiesprong met `dbDelta`; bestaande rijen krijgen `0`.
+
+## Waar het adres gekozen wordt
+
+- **Mijn gegevens** (`AVPVH_Member_Profile_Sections`, het blok met
+  inlogadressen): bij elk bevestigd adres twee keuzerondjes *clubmail* en
+  *nieuwsbrief*, plus *hoofdadres* als standaard. Een korte uitleg erboven.
+- **Beheer, ledendetail, tabblad Contact**: dezelfde keuzes, voor wie leden mag
+  beheren (`can_manage_members()`), met de aantekening *onbevestigd* waar dat geldt.
+- Elke wijziging komt in de wijzigingslog (`log_member_change()`, velden
+  `mail_club` en `mail_newsletter`).
+
+## Waar het adres gebruikt wordt
+
+Eén functie bepaalt het adres: `AVPVH_Mailing_Lists::address_for(int $member_id,
+string $purpose)` met `$purpose` `club` of `newsletter`. Zij geeft het gekozen
+adres, anders het hoofdadres, anders de terugval op partner of ouder zoals nu.
+
+- `resolve()` / `combine()`: lijsten van soort `newsletter` nemen
+  `address_for(…, 'newsletter')`, alle andere `address_for(…, 'club')`. Het
+  ontdubbelen per adres blijft.
+- `mail_recipient()` wordt `address_for(…, 'club')`.
+- Losse mails aan één lid in deze plugin (`AVPVH_Mailing_Mail`,
+  profielformulier) gaan langs dezelfde functie. Inlog- en bevestigingsmails
+  niet: die horen bij het inlogadres of het te bevestigen adres.
+- **Andere plugins** (boekhouding stuurt betaalherinneringen en
+  bestelbevestigingen): eerst nagaan waar die het adres vandaan halen. Ze krijgen
+  een publieke functie `avpvh_mbrs_mail_address(int $member_id, string $purpose)`
+  (prefix volgens de naamregels). Ombouwen daar is een aparte PR in die repo.
+
+## Export voor Mailchimp
+
+Op de pagina van een mailinglijst van soort `newsletter`: knop *Exporteer voor
+Mailchimp* (CSV, UTF-8). Kolommen `Email Address`, `First Name`, `Last Name`.
+Eén rij per adres, met de adressen uit `address_for(…, 'newsletter')`. De
+overgeslagen leden (geen adres, overleden, uitgesloten) staan zoals nu op het
+scherm, niet in de CSV. Alleen voor wie mailinglijsten mag beheren; nonce en
+`Content-Disposition: attachment`.
+
+Mailchimp kan uitschrijvingen niet terugmelden aan de site zolang er geen
+koppeling is. Daarom staat bij de knop dat een uitschrijving in Mailchimp ook op
+de site moet (het kenmerk *nieuwsbrief* uitzetten).
+
+## Fasen
+
+1. **Opslag en `address_for()`**, met tests (gekozen, onbevestigd in beheer,
+   geen keuze, adres verwijderd, terugval op partner/ouder).
+2. **Lijsten en losse mails** langs `address_for()`.
+3. **Keuze in Mijn gegevens en in het beheer**, met de knop *bevestigen*.
+4. **CSV-export voor Mailchimp.**
+5. **Andere plugins**: inventaris en de publieke functie; ombouw in hun eigen repo.
+
+Elke fase een eigen PR, met versiesprong. Eerst op pvh.
+
+## Later
+
+- **De nieuwsbrief vanaf de site versturen** in plaats van via Mailchimp. Dan
+  nodig: een uitschrijflink in elke nieuwsbrief (zet het kenmerk uit), een
+  `List-Unsubscribe`-kop, verzending in porties via de bestaande uitgestelde mail,
+  en nagaan of de huidige mailroute (FluentSMTP via Workspace) de aantallen en de
+  eisen van grote mailproviders aankan. Een eigen plan als het zover is.
+- **Een koppeling met Mailchimp** (API) zodat uitschrijvingen vanzelf terugkomen.
+  Alleen als versturen vanaf de site er niet komt.
+
+## Open vragen
+
+- Mag een lid voor clubmail een adres kiezen dat ook bij een ander lid hoort
+  (bijvoorbeeld een gezinsadres)? Nu is een adres in `avm_member_identities`
+  uniek per lid. Voorstel: nee; gezinnen gaan via de bestaande terugval op
+  partner of ouder.
+- Moet het bestuur een lid kunnen laten weten dat er een adres is toegevoegd dat
+  nog bevestigd moet worden (een mail met de bevestigingslink)?
