@@ -557,9 +557,9 @@ class AVPVH_Member_Profile_Sections {
                                 <button type="submit" class="button button-small"><?php esc_html_e('Maak primair', 'avpvh-members'); ?></button>
                             </form>
                             <?php endif; ?>
-                            <?php if (AVPVH_DB::can_delete_identity($identities, (int) $identity->id)) : ?>
+                            <?php if (AVPVH_DB::can_delete_identity($identities, (int) $identity->id, true)) : ?>
                             <form method="post" action="<?php echo esc_url($post_url); ?>" style="display:inline-block"
-                                data-avpvh-confirm="<?php echo esc_attr(__('Dit e-mailadres verwijderen? Het lid kan er dan niet meer mee inloggen.', 'avpvh-members')); ?>">
+                                data-avpvh-confirm="<?php echo esc_attr($identity->is_primary ? __('Dit is het primaire adres. Een ander adres van het lid wordt primair; is er geen, dan heeft het lid geen e-mailadres meer. Doorgaan?', 'avpvh-members') : __('Dit e-mailadres verwijderen? Het lid kan er dan niet meer mee inloggen.', 'avpvh-members')); ?>">
                                 <?php wp_nonce_field('avpvh_remove_identity'); ?>
                                 <input type="hidden" name="action" value="avpvh_remove_identity">
                                 <input type="hidden" name="member_id" value="<?php echo esc_attr($member->id); ?>">
@@ -567,7 +567,7 @@ class AVPVH_Member_Profile_Sections {
                                 <button type="submit" class="button button-small"><?php esc_html_e('Verwijderen', 'avpvh-members'); ?></button>
                             </form>
                             <?php else : ?>
-                            <span title="<?php echo esc_attr(self::why_not_removable($identity)); ?>">—</span>
+                            <span title="<?php esc_attr_e('Verwijder eerst de aliassen van dit adres.', 'avpvh-members'); ?>">—</span>
                             <?php endif; ?>
                         </td>
                     </tr>

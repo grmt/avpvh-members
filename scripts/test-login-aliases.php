@@ -216,6 +216,8 @@ try {
     AVPVH_DB::set_primary_identity(1, (int) AVPVH_DB::get_identity_by_email('google@example.test')->id);
     AVPVH_Directory::update_user('fixture.member', ['mail' => 'google@example.test']);
     check('choosing a new primary preserves the old verified login', $backend->users['fixture.member']['login_aliases'] === ['primary@example.test'] && AVPVH_DB::get_member(1)->email === 'google@example.test');
+    $google = AVPVH_DB::get_identity_by_email('google@example.test');
+    check('a member cannot remove the primary address', !AVPVH_DB::delete_identity_by_id(1, (int) $google->id) && AVPVH_DB::get_identity_by_email('google@example.test') !== null);
     check('old primary can now be removed', AVPVH_DB::delete_identity_by_id(1, (int) $primary->id) && $backend->users['fixture.member']['login_aliases'] === []);
     $backend->fail = true;
     AVPVH_DB::ensure_identity(1, 'email', 'retry@example.test', false, true);

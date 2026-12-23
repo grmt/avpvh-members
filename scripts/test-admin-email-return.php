@@ -30,11 +30,13 @@ class AVPVH_Roles {
     public static function sync_status_group(int $id): bool { return true; }
 }
 class AVPVH_DB {
-    public static function get_member_identities(int $member): array { return []; }
+    public static function get_member_identities(int $member): array { return $GLOBALS['identities'] ?? [(object) ['id' => 2, 'email' => 'login@example.invalid', 'is_primary' => 0, 'verified_at' => '2026-01-01', 'alias_of' => null]]; }
+    public static function set_primary_identity(int $member, int $identity): bool { $GLOBALS['admin_writes'][] = ['primary' => $identity]; return true; }
+    public static function log_member_change(int $member, string $field, ?string $old, ?string $new): void { $GLOBALS['admin_writes'][] = compact('field', 'old', 'new'); }
     public static function get_member(int $id): ?object { return (object) ['id' => $id, 'lldap_user_id' => 'fixture.' . $id]; }
     public static function sync_primary_email_identity(int $member, string $email, bool $verified = true): void { $GLOBALS['admin_writes'][] = compact('member', 'email', 'verified'); }
-    public static function can_delete_identity(array $identities, int $identity): bool { return true; }
-    public static function delete_identity_by_id(int $member, int $identity): bool {
+    public static function can_delete_identity(array $identities, int $identity, bool $by_admin = false): bool { return $by_admin; }
+    public static function delete_identity_by_id(int $member, int $identity, bool $by_admin = false): bool {
         if ($GLOBALS['delete_error'] ?? false) { return false; }
         $GLOBALS['admin_writes'][] = compact('member', 'identity');
         return true;
@@ -165,6 +167,30 @@ $GLOBALS['delete_error'] = false;
 $url = '';
 try { $admin->handle_delete_identity(); } catch (Redirected $exit) { $url = $exit->getMessage(); }
 check('successful alias revocation returns the admin to the correct member with a success notice', $GLOBALS['admin_writes'] === [['member' => 46, 'identity' => 2]] && str_contains($url, 'identity_deleted=1') && str_contains($url, 'id=46'), true);
+$GLOBALS['admin_writes'] = [];
+$GLOBALS['identities'] = [
+    (object) ['id' => 2, 'email' => 'wrong@example.invalid', 'is_primary' => 1, 'verified_at' => '2026-01-01', 'alias_of' => null],
+    (object) ['id' => 3, 'email' => 'unconfirmed@example.invalid', 'is_primary' => 0, 'verified_at' => null, 'alias_of' => null],
+    (object) ['id' => 4, 'email' => 'confirmed@example.invalid', 'is_primary' => 0, 'verified_at' => '2026-01-02', 'alias_of' => null],
+    (object) ['id' => 5, 'email' => 'alias@example.invalid', 'is_primary' => 0, 'verified_at' => '2026-01-02', 'alias_of' => 4],
+];
+$_POST = ['member_id' => 46, 'identity_id' => 2];
+try { $admin->handle_delete_identity(); } catch (Redirected $exit) {}
+check('removing a primary address makes a confirmed one primary, in the directory too, then removes it', $GLOBALS['admin_writes'], [
+    ['uid' => 'fixture.46', 'fields' => ['mail' => 'confirmed@example.invalid']],
+    ['primary' => 4],
+    ['field' => 'email', 'old' => 'wrong@example.invalid', 'new' => 'confirmed@example.invalid'],
+    ['member' => 46, 'identity' => 2],
+]);
+$GLOBALS['admin_writes'] = [];
+$GLOBALS['identities'] = [(object) ['id' => 2, 'email' => 'wrong@example.invalid', 'is_primary' => 1, 'verified_at' => '2026-01-01', 'alias_of' => null]];
+try { $admin->handle_delete_identity(); } catch (Redirected $exit) {}
+check('removing the only address leaves the directory placeholder', $GLOBALS['admin_writes'], [
+    ['uid' => 'fixture.46', 'fields' => ['mail' => 'fixture.46@avpvh.local']],
+    ['field' => 'email', 'old' => 'wrong@example.invalid', 'new' => null],
+    ['member' => 46, 'identity' => 2],
+]);
+unset($GLOBALS['identities']);
 $GLOBALS['admin_writes'] = [];
 $_POST = ['member_id' => 46, 'email' => 'typed@example.invalid'];
 try { $admin->handle_update_email(); } catch (Redirected $exit) {}

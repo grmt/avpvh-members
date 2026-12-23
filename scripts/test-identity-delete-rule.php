@@ -32,6 +32,11 @@ $with_primary = [$identity(1, true, true), $identity(2, true), $identity(3, fals
 check('the primary one stays, even with another verified one', $can($with_primary, 1), false);
 check('a verified non-primary one can go next to a verified primary', $can($with_primary, 2), true);
 check('an unverified primary one stays too', $can([$identity(1, false, true), $identity(2, true)], 1), false);
+check('a member administrator may remove the primary one', $can($with_primary, 1, true), true);
+check('a member administrator may remove the only verified one', $can($one_verified, 1, true), true);
+$with_alias = [$identity(1, true, true), (object) ['id' => 2, 'verified_at' => '2026-01-01', 'is_primary' => 0, 'alias_of' => 1]];
+check('not even an administrator removes a parent before its alias', $can($with_alias, 1, true), false);
+check('an administrator still cannot remove an unknown id', $can($one_verified, 9, true), false);
 check('unknown id is refused', $can($one_verified, 9), false);
 
 echo "Identity delete rule tests: OK\n";
