@@ -47,6 +47,39 @@ Mailchimp met de hand worden samengesteld.
    een gekozen adres, dan vervalt de keuze. De mail gaat dan weer naar het
    hoofdadres, niet nergens heen.
 
+6. **Een lid beheert zijn eigen adressen** (besluit eigenaar 2026-12-23), zie
+   *Adressen beheren*. Het primaire adres kan nooit verwijderd worden.
+7. **Het bestuur mag om bevestiging vragen.** Bij een onbevestigd adres staat in
+   het beheer een knop *Vraag om bevestiging*; die stuurt de bestaande
+   bevestigingsmail naar dat adres.
+8. **Gezinnen lopen via de bestaande terugval** op partner of ouder (besluit
+   eigenaar 2026-12-23). Een adres blijft uniek per lid; een gezinsadres hoort bij
+   één lid, de anderen krijgen hun mail via die terugval.
+
+## Adressen beheren
+
+Wat een lid in *Mijn gegevens* met zijn eigen adressen kan:
+
+| Actie | Nu | Straks |
+|---|---|---|
+| Adres toevoegen | Kan, met bevestigingslink | Blijft zo |
+| Onbevestigd adres bevestigen | Kan niet: een adres dat het bestuur toevoegde toont alleen *Niet geverifieerd* | Knop *Bevestigen*: stuurt de bevestigingsmail naar dat adres; na klikken krijgt het `verified_at` |
+| Primair maken | Kan, alleen voor bevestigde adressen | Blijft zo |
+| Verwijderen | Kan, ook het primaire adres als er nog een ander bevestigd adres is (`can_delete_identity()`) | Kan voor elk adres behalve het primaire. Wie het primaire adres kwijt wil, maakt eerst een ander adres primair. |
+
+- `can_delete_identity()` krijgt de regel *nooit het primaire adres*, en
+  `handle_remove_identity()` controleert dat ook (een vervalste POST mag het niet
+  omzeilen). Tests voor beide.
+- De bevestigingsknop gebruikt `AVPVH_Email_Identity` met dezelfde limiet
+  (`MAILS_PER_HOUR`) en dezelfde vervaltijd als bij toevoegen, maar maakt geen
+  nieuwe rij: hij zet `verified_at` op de bestaande.
+- Het primaire adres komt soms alleen uit de directory, zonder rij in
+  `avm_member_identities` (bijvoorbeeld als het bestuur het in het beheer
+  invulde). `sync_primary_email_identity()` maakt die rij nu pas aan bij het
+  eerste inloggen. Het beheer maakt hem voortaan meteen aan bij het opslaan van
+  het adres, als *onbevestigd*, zodat het lid hem in *Mijn gegevens* ziet en kan
+  bevestigen.
+
 ## Opslag
 
 Twee kolommen op `avm_member_identities`: `use_for_club TINYINT` en
@@ -106,9 +139,12 @@ de site moet (het kenmerk *nieuwsbrief* uitzetten).
 1. **Opslag en `address_for()`**, met tests (gekozen, onbevestigd in beheer,
    geen keuze, adres verwijderd, terugval op partner/ouder).
 2. **Lijsten en losse mails** langs `address_for()`.
-3. **Keuze in Mijn gegevens en in het beheer**, met de knop *bevestigen*.
-4. **CSV-export voor Mailchimp.**
-5. **Andere plugins**: inventaris en de publieke functie; ombouw in hun eigen repo.
+3. **Adressen beheren**: primair adres niet verwijderbaar, knop *Bevestigen*
+   voor het lid, *Vraag om bevestiging* voor het bestuur, rij voor het primaire
+   adres bij opslaan in het beheer. Kan los van de rest en eerst.
+4. **Keuze in Mijn gegevens en in het beheer.**
+5. **CSV-export voor Mailchimp.**
+6. **Andere plugins**: inventaris en de publieke functie; ombouw in hun eigen repo.
 
 Elke fase een eigen PR, met versiesprong. Eerst op pvh.
 
@@ -124,9 +160,5 @@ Elke fase een eigen PR, met versiesprong. Eerst op pvh.
 
 ## Open vragen
 
-- Mag een lid voor clubmail een adres kiezen dat ook bij een ander lid hoort
-  (bijvoorbeeld een gezinsadres)? Nu is een adres in `avm_member_identities`
-  uniek per lid. Voorstel: nee; gezinnen gaan via de bestaande terugval op
-  partner of ouder.
-- Moet het bestuur een lid kunnen laten weten dat er een adres is toegevoegd dat
-  nog bevestigd moet worden (een mail met de bevestigingslink)?
+Geen. Beantwoord op 2026-12-23: gezinnen via de terugval (besluit 8); het
+bestuur mag om bevestiging vragen (besluit 7).
