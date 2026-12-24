@@ -1,5 +1,7 @@
 <?php
 defined('ABSPATH') || exit; // @codeCoverageIgnore
+
+require_once __DIR__ . '/redirect.php';
 require_once __DIR__ . '/class-deferred-mail.php';
 
 /**
@@ -66,15 +68,13 @@ class AVPVH_Email_Identity {
         $parent_id = absint(wp_unslash($_POST['alias_of'] ?? 0));
         if (!is_email($email) || str_ends_with($email, '@avpvh.local')
             || ($parent_id && !AVPVH_Login_Aliases::valid_parent($member_id, $parent_id))) {
-            wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_error' => 'invalid_email'], $profile_url));
-            exit;
+            avpvh_safe_redirect_exit(add_query_arg(['member_id' => $member_id, 'identity_error' => 'invalid_email'], $profile_url));
         }
 
         // Apply the hourly limit before checking whether the address is in use
         // or at the identity limit, so repeated probes are throttled too.
         if (!self::count_mail($member_id)) {
-            wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_error' => 'too_many_mails'], $profile_url));
-            exit;
+            avpvh_safe_redirect_exit(add_query_arg(['member_id' => $member_id, 'identity_error' => 'too_many_mails'], $profile_url));
         }
 
         // Translate now, in the visitor's language: deliver() may run later
@@ -116,12 +116,10 @@ class AVPVH_Email_Identity {
         $back = remove_query_arg(['identity_error', 'identity_confirmation_requested', 'identity_email_sent'], wp_get_referer() ?: admin_url('admin.php?page=avpvh-member-detail&id=' . $member_id));
         $identity = self::confirmable_identity($member_id, $identity_id);
         if (!$identity) {
-            wp_safe_redirect(add_query_arg(['identity_error' => 'not_confirmable'], $back));
-            exit;
+            avpvh_safe_redirect_exit(add_query_arg(['identity_error' => 'not_confirmable'], $back));
         }
         if (!self::count_mail($member_id)) {
-            wp_safe_redirect(add_query_arg(['identity_error' => 'too_many_mails'], $back));
-            exit;
+            avpvh_safe_redirect_exit(add_query_arg(['identity_error' => 'too_many_mails'], $back));
         }
 
         $payload = [
@@ -262,8 +260,7 @@ class AVPVH_Email_Identity {
                 ? AVPVH_Login_Aliases::add_confirmed_alias($member_id, $payload['alias_of'], $email)
                 : AVPVH_DB::ensure_identity($member_id, $own && !empty($existing->provider) ? (string) $existing->provider : 'email', $email, false, true));
         if (!$saved) {
-            wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_error' => 'in_use'], $profile_url));
-            exit;
+            avpvh_safe_redirect_exit(add_query_arg(['member_id' => $member_id, 'identity_error' => 'in_use'], $profile_url));
         }
 
         $actor_user = !empty($member->wp_user_id) ? get_userdata((int) $member->wp_user_id) : null;
@@ -271,8 +268,7 @@ class AVPVH_Email_Identity {
             AVPVH_Member_Profile_Form::notify_identity_change($member, $member, $own ? 'bevestigd' : 'toegevoegd', 'email', $email, $actor_user);
         }
 
-        wp_safe_redirect(add_query_arg(['member_id' => $member_id, $own ? 'identity_confirmed' : 'identity_added' => '1'], $profile_url));
-        exit;
+        avpvh_safe_redirect_exit(add_query_arg(['member_id' => $member_id, $own ? 'identity_confirmed' : 'identity_added' => '1'], $profile_url));
     }
 
     // -------------------------------------------------------------------
