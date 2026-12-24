@@ -76,6 +76,7 @@ final class AVPVH_DB extends Test_Empty_Stub {
     public static function get_member_identities($id) { return [(object) ['id' => 11, 'provider' => 'email', 'email' => 'fixture@example.invalid', 'verified_at' => '2026-01-01', 'is_primary' => 0,
         'is_incorrect' => (int) self::$identity_incorrect, 'incorrect_reason' => self::$identity_incorrect ? 'Mail kwam terug' : '']]; }
     public static bool $identity_deletable = true;
+    public static function can_pick_for_mail($identity, $by_admin = false) { return $by_admin && empty($identity->is_incorrect); }
     public static function can_delete_identity($identities, $id) { return self::$identity_deletable; }
     public static function get_name_aliases($id) { return [(object) ['id' => 12, 'first_name' => 'Fictief', 'last_name' => 'Alias', 'conflicts' => [], 'alias_type' => 'historical', 'valid_from' => null, 'valid_until' => null, 'source' => 'Fixture', 'note' => 'Fixture']]; }
     public static function get_addresses($id) {
@@ -200,14 +201,19 @@ $history_html = (static function (): string { ob_start(); include AVPVH_PLUGIN_D
 check('Ledendetail: address question link opens history immediately', str_contains($history_html, 'id="avpvh-address-history" open')
     && str_contains($history_html, 'page=avpvh-address-review&amp;member_id=7#persoon-7'));
 unset($_GET['section']);
+check('Ledendetail: the board picks where club mail and the newsletter go', str_contains($html, 'value="avpvh_save_mail_choice"')
+    && str_contains($html, 'name="mail_newsletter"') && str_contains($html, '<option value="11"'));
 check('Ledendetail: an address can be marked as wrong', str_contains($html, 'Markeer als onjuist') && str_contains($html, 'value="avpvh_mark_identity_incorrect"'));
 AVPVH_DB::$identity_incorrect = true;
 $_GET['identity_marked_incorrect'] = '1';
 $incorrect_html = (static function (): string { ob_start(); include AVPVH_PLUGIN_DIR . 'admin/member-detail.php'; return (string) ob_get_clean(); })();
 AVPVH_DB::$identity_incorrect = false;
 unset($_GET['identity_marked_incorrect']);
-foreach (['identity_marked_correct' => 'Markering onjuist weggehaald.', 'identity_error' => 'Markeren is niet gelukt.'] as $param => $notice) {
-    $_GET[$param] = $param === 'identity_error' ? 'not_marked' : '1';
+foreach (['identity_marked_correct' => 'Markering onjuist weggehaald.', 'identity_error' => 'Markeren is niet gelukt.',
+    'mail_choice_saved' => 'Keuze voor de mail opgeslagen.', 'mail_choice' => 'Dat adres kan niet gekozen worden.'] as $param => $notice) {
+    $value = ['identity_error' => 'not_marked', 'mail_choice' => 'mail_choice'][$param] ?? '1';
+    $param = $param === 'mail_choice' ? 'identity_error' : $param;
+    $_GET[$param] = $value;
     $notice_html = (static function (): string { ob_start(); include AVPVH_PLUGIN_DIR . 'admin/member-detail.php'; return (string) ob_get_clean(); })();
     unset($_GET[$param]);
     check('Ledendetail: notice ' . $notice, str_contains($notice_html, $notice));

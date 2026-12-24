@@ -100,6 +100,9 @@ class AVPVH_DB {
         for ($i = 1; $i <= $n; $i++) {
             $out[] = (object) ['id' => $id * 10 + $i, 'email' => "lid$id-$i@example.test", 'provider' => $i === 1 ? 'google' : 'email', 'google_subject' => $i === 3 ? 'opaque-fixture' : null, 'verified_at' => $i === 2 ? null : '2026-01-01', 'is_primary' => $i === 1 ? 1 : 0];
         }
+        if ($id === 5 && !empty($GLOBALS['test_newsletter_pick'])) {
+            $out[2]->use_for_newsletter = 1;
+        }
         if ($id === 5 && !empty($GLOBALS['test_identity_incorrect'])) {
             $out[2]->is_incorrect = 1;
             $out[2]->incorrect_reason = '<b>bounce</b>';
@@ -108,6 +111,9 @@ class AVPVH_DB {
             $out[] = (object) ['id' => 14, 'email' => 'alias@example.test', 'alias_of' => 11, 'parent_email' => $out[0]->email, 'verified_at' => '2026-01-01', 'is_primary' => 0];
         }
         return $out;
+    }
+    public static function can_pick_for_mail($i, $by_admin = false) {
+        return empty($i->alias_of) && empty($i->is_incorrect) && ($by_admin || !empty($i->verified_at) || !empty($i->is_primary));
     }
     public static function can_delete_identity($ids, $id) { return count($ids) > 1 && $id % 10 !== 1; }
     public static function get_relationships($id) {
@@ -249,6 +255,26 @@ $h3 = render(['user' => 900, 'admin' => true], ['member_id' => '1', 'identity_co
 check('notice after confirming an address', $has($h3, 'E-mailadres bevestigd.'));
 check('admin edit: birth year when no date', $has($h, 'value="1980"', 'alfa@example.test'));
 check('admin edit: birthplace field', $has($h, 'name="birth_place"', 'value="Fictiefdorp"') && $lacks($h, 'Geboortedatum en -plaats'));
+
+// Which address gets club mail and which the newsletter.
+$GLOBALS['test_newsletter_pick'] = true;
+$h = render(['user' => 105]);
+$select = static function (string $html, string $purpose): string {
+    preg_match('~<select[^>]*name="mail_' . $purpose . '"[^>]*>(.*?)</select>~s', $html, $m);
+    return $m[1] ?? '';
+};
+check('own profile: a mail choice per kind, primary by default, confirmed addresses only',
+    $has($h, 'avpvh_save_mail_choice', 'Waar gaat de mail heen?', 'Primair adres (lid5-1@example.test)')
+    && str_contains($select($h, 'club'), 'value="53" >lid5-3') && !str_contains($select($h, 'club'), 'value="52"')
+    && !str_contains($select($h, 'club'), 'value="51"'));
+check('own profile: the current pick is selected', str_contains($select($h, 'newsletter'), 'value="53"  selected') && !str_contains($select($h, 'club'), 'selected'));
+$h = render(['user' => 900, 'admin' => true], ['member_id' => '5']);
+check('admin edit: unconfirmed addresses can be picked too, marked as such',
+    str_contains($select($h, 'club'), 'lid5-2@example.test (onbevestigd)') && $has($h, 'Kies per soort mail een adres van het lid.'));
+unset($GLOBALS['test_newsletter_pick']);
+check('nothing to pick: no mail choice', $lacks(render(['user' => 900, 'admin' => true], ['member_id' => '3']), 'avpvh_save_mail_choice'));
+check('notice after saving the mail choice', $has(render(['user' => 105], ['mail_choice_saved' => '1']), 'Keuze voor de mail opgeslagen.')
+    && $has(render(['user' => 105], ['identity_error' => 'mail_choice']), 'Dat adres kan niet gekozen worden.'));
 
 // An address the board marked as wrong.
 $make_primary = static fn(string $html, int $id): bool => (bool) preg_match('~value="avpvh_make_primary_identity">\s*<input[^>]*>\s*<input type="hidden" name="identity_id" value="' . $id . '"~', $html);

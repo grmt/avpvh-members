@@ -22,6 +22,7 @@ class AVPVH_Access {
         'avpvh_unlink_oauth',
         'avpvh_make_primary_identity',
         'avpvh_request_identity',
+        'avpvh_save_mail_choice',
         'avpvh_start_email_identity',
         'avpvh_gallery_share_hide',
         'avpvh_gallery_share_tidy',

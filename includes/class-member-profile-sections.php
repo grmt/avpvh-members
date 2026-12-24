@@ -81,6 +81,7 @@ class AVPVH_Member_Profile_Sections {
             </table>
 
             <?php
+            self::render_mail_choice($member, $identities, false);
             if (self::has_address_slot($identities) && $is_household_edit) {
                 self::render_identity_request_form($member);
             } elseif (self::has_address_slot($identities)) {
@@ -153,6 +154,55 @@ class AVPVH_Member_Profile_Sections {
             <?php endif; ?>
         </form>
         <?php if (!$marked) : ?></details><?php endif; ?>
+        <?php
+    }
+
+    /**
+     * Which address gets club mail and which the newsletter: one choice
+     * each, the primary address by default. Lists the member's own addresses
+     * that may be picked (AVPVH_DB::can_pick_for_mail()); $by_admin also
+     * lists unconfirmed ones, marked as such. Nothing to pick: no form.
+     */
+    public static function render_mail_choice(object $member, array $identities, bool $by_admin): void {
+        $options = array_filter($identities, static fn($i) => empty($i->is_primary) && AVPVH_DB::can_pick_for_mail($i, $by_admin));
+        if (!$options) {
+            return;
+        }
+        $primary = current(array_filter($identities, static fn($i) => !empty($i->is_primary)));
+        /* translators: %s: e-mail address */
+        $primary_label = $primary ? sprintf(__('Primair adres (%s)', 'avpvh-members'), $primary->email) : __('Primair adres', 'avpvh-members');
+        $purposes = [
+            'club'       => __('Clubmail (ledenmail, activiteiten, betalingen)', 'avpvh-members'),
+            'newsletter' => __('Nieuwsbrief', 'avpvh-members'),
+        ];
+        ?>
+        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="avpvh-mail-choice">
+            <?php wp_nonce_field('avpvh_save_mail_choice'); ?>
+            <input type="hidden" name="action" value="avpvh_save_mail_choice">
+            <input type="hidden" name="member_id" value="<?php echo esc_attr($member->id); ?>">
+            <p><strong><?php esc_html_e('Waar gaat de mail heen?', 'avpvh-members'); ?></strong></p>
+            <p class="avpvh-field-hint"><?php echo $by_admin
+                ? esc_html__('Kies per soort mail een adres van het lid. Inloggen verandert er niet door.', 'avpvh-members')
+                : esc_html__('Kies per soort mail een van je bevestigde adressen. Inloggen verandert er niet door.', 'avpvh-members'); ?></p>
+            <?php foreach ($purposes as $purpose => $label) :
+                $column = 'use_for_' . $purpose; ?>
+            <p>
+                <label for="avpvh-mail-<?php echo esc_attr($purpose . '-' . $member->id); ?>"><?php echo esc_html($label); ?></label>
+                <select id="avpvh-mail-<?php echo esc_attr($purpose . '-' . $member->id); ?>" name="mail_<?php echo esc_attr($purpose); ?>">
+                    <option value=""><?php echo esc_html($primary_label); ?></option>
+                    <?php foreach ($options as $identity) : ?>
+                    <option value="<?php echo esc_attr($identity->id); ?>" <?php selected(!empty($identity->$column), true); ?>><?php
+                        echo esc_html(empty($identity->verified_at)
+                            /* translators: %s: e-mail address */
+                            ? sprintf(__('%s (onbevestigd)', 'avpvh-members'), $identity->email)
+                            : $identity->email);
+                    ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </p>
+            <?php endforeach; ?>
+            <button type="submit" class="button"><?php esc_html_e('Opslaan', 'avpvh-members'); ?></button>
+        </form>
         <?php
     }
 
@@ -509,6 +559,8 @@ class AVPVH_Member_Profile_Sections {
                 <p class="avpvh-identity-notice"><?php esc_html_e('E-mailadres bevestigd.', 'avpvh-members'); ?></p>
             <?php elseif (!empty($_GET['identity_confirmation_requested'])) : ?>
                 <p class="avpvh-identity-notice"><?php esc_html_e('Bevestigingslink verstuurd naar dat adres.', 'avpvh-members'); ?></p>
+            <?php elseif (!empty($_GET['mail_choice_saved'])) : ?>
+                <p class="avpvh-identity-notice"><?php esc_html_e('Keuze voor de mail opgeslagen.', 'avpvh-members'); ?></p>
             <?php elseif (!empty($_GET['identity_marked_incorrect'])) : ?>
                 <p class="avpvh-identity-notice"><?php esc_html_e('Adres gemarkeerd als onjuist: er gaat geen mail meer naartoe.', 'avpvh-members'); ?></p>
             <?php elseif (!empty($_GET['identity_marked_correct'])) : ?>
@@ -523,6 +575,7 @@ class AVPVH_Member_Profile_Sections {
                         'limit'         => __('Dit adres kon niet worden toegevoegd (maximaal drie).', 'avpvh-members'),
                         'invalid_email' => __('Dat is geen geldig e-mailadres.', 'avpvh-members'),
                         'too_many_mails' => __('Er zijn het afgelopen uur al te veel bevestigingsmails verstuurd. Probeer het later opnieuw.', 'avpvh-members'),
+                        'mail_choice'   => __('Dat adres kan niet gekozen worden. Kies een bevestigd adres dat niet als onjuist gemarkeerd staat.', 'avpvh-members'),
                         'not_marked'    => __('Markeren is niet gelukt. Probeer het opnieuw.', 'avpvh-members'),
                         'incorrect'     => __('Een adres dat als onjuist gemarkeerd staat, kan niet primair worden. Bevestig het eerst.', 'avpvh-members'),
                         'not_confirmable' => __('Voor dit adres kan geen bevestigingslink worden verstuurd: het is al bevestigd en niet als onjuist gemarkeerd, of het is geen echt e-mailadres.', 'avpvh-members'),
@@ -637,6 +690,8 @@ class AVPVH_Member_Profile_Sections {
                     <tr><td colspan="5"><em><?php esc_html_e('Nog geen e-mailadressen gekoppeld.', 'avpvh-members'); ?></em></td></tr>
                 <?php endif; ?>
             </table>
+
+            <?php self::render_mail_choice($member, $identities, true); ?>
 
             <?php if (self::has_address_slot($identities)) : ?>
             <form method="post" action="<?php echo esc_url($post_url); ?>" class="avpvh-identities-add">
