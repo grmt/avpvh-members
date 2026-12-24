@@ -262,8 +262,10 @@ class AVPVH_Mailing_Lists {
         $members = [];
         $contacts = [];
         $incorrect = AVPVH_DB::incorrect_identity_emails();
+        // The address each member picked for this kind of mail (address_for()).
+        $choices = AVPVH_DB::mail_choices(self::purpose_of($list));
         foreach (AVPVH_DB::get_members() as $member) {
-            $member = self::without_incorrect_email($member, $incorrect);
+            $member = self::mail_address_of($member, $choices, $incorrect);
             // Keep relatives' own contact addresses separate from order-specific mail.
             $contacts[(int) $member->id] = $member;
             $id = (int) $member->id;
@@ -324,6 +326,11 @@ class AVPVH_Mailing_Lists {
             }
         }
         return null;
+    }
+
+    /** 'newsletter' for a newsletter list, 'club' for every other list. */
+    public static function purpose_of(object $list): string {
+        return ($list->kind ?? '') === 'newsletter' ? 'newsletter' : 'club';
     }
 
     /**

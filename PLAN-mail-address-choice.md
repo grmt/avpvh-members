@@ -172,6 +172,14 @@ de site moet (het kenmerk *nieuwsbrief* uitzetten).
    een gekozen adres dat later als onjuist gemarkeerd wordt, telt niet meer.
    Bij de terugval op partner of ouder telt hun keuze voor dezelfde soort mail.
 2. **Lijsten en losse mails** langs `address_for()`.
+   Gebouwd in 1.0.196: `resolve()` neemt per lid de keuze voor de soort mail
+   van de lijst (`purpose_of()`: nieuwsbrieflijst → nieuwsbrief, anders
+   clubmail), ook bij de terugval op partner of ouder. Mailings, activiteiten
+   en bestandsverzending lopen via `resolve()`, losse clubmail via
+   `mail_recipient()`. Staat iemand op een clublijst én een nieuwsbrieflijst
+   van dezelfde mailing, dan krijgt hij één mail, op het adres van de eerste
+   lijst. Proefmails aan de verzender en inlog- en bevestigingsmails gaan niet
+   langs de keuze.
 3. **Adressen beheren**: primair adres niet verwijderbaar, knop *Bevestigen*
    voor het lid, *Vraag om bevestiging* voor het bestuur, rij voor het primaire
    adres bij opslaan in het beheer. Kan los van de rest en eerst.
