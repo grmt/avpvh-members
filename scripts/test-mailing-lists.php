@@ -159,6 +159,21 @@ check('a member with a real address is mailed directly', avpvh_member_mail_recip
     'email' => TEST_PEOPLE[2][3], 'via' => 'self', 'member_id' => 2, 'name' => avpvh_format_name(AVPVH_DB::get_member(2))]);
 $GLOBALS['test']['relationships'] = [$relative(4, 6, 'partner'), $relative(4, 2, 'kind')];
 check('nobody reachable: no deceased partner, never a child', avpvh_member_mail_recipient(4) === null && avpvh_member_mail_recipient(999) === null);
+// Addresses the board marked as wrong get no mail.
+$GLOBALS['test']['incorrect'] = [strtolower(TEST_PEOPLE[2][3])];
+$GLOBALS['test']['relationships'] = [$relative(2, 1, 'ouder')];
+check('a wrong own address: the mail goes to the parent instead', avpvh_member_mail_recipient(2)['via'] === 'ouder'
+    && avpvh_member_mail_recipient(2)['email'] === TEST_PEOPLE[1][3]);
+$GLOBALS['test']['relationships'] = [$relative(4, 2, 'partner')];
+check('a partner with a wrong address is no fallback', avpvh_member_mail_recipient(4) === null);
+$GLOBALS['test']['relationships'] = [];
+$alone = make_list('Alleen', 'practical', [], [], [], [['member', 2]]);
+$resolved = AVPVH_Mailing_Lists::resolve(AVPVH_Mailing_Lists::get_list($alone));
+check('a list skips a wrong address, with its own reason', $resolved['recipients'] === []
+    && $resolved['skipped'][0]['reason'] === AVPVH_Mailing_Lists::SKIP_INCORRECT_EMAIL
+    && isset(AVPVH_Mailing_Lists::skip_labels()[AVPVH_Mailing_Lists::SKIP_INCORRECT_EMAIL]));
+AVPVH_Mailing_Lists::delete_list($alone);
+unset($GLOBALS['test']['incorrect']);
 unset($GLOBALS['test']['newsletter'], $GLOBALS['test']['relationships']);
 AVPVH_Mailing_Lists::delete_list($family);
 AVPVH_Mailing_Lists::delete_list($book);
@@ -184,7 +199,7 @@ check('logged out: no groups', AVPVH_Mailing_List_Rights::current_user_groups() 
 $GLOBALS['test']['user_id'] = 1;
 
 // --- Labels ------------------------------------------------------------------
-check('every skip reason has a label', count(AVPVH_Mailing_Lists::skip_labels()) === 5);
+check('every skip reason has a label', count(AVPVH_Mailing_Lists::skip_labels()) === 6);
 $label = static fn(string $type, string $value): string => AVPVH_Mailing_List_Sources::label($source($type, $value));
 check('labels per source type',
     $label('group', 'boek') === 'Groep: boek'

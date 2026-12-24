@@ -110,6 +110,52 @@ class AVPVH_Member_Profile_Sections {
         return sprintf(__('%1$s (alias van %2$s)', 'avpvh-members'), $identity->email, $identity->parent_email ?? '');
     }
 
+    /** The address, struck through with the board's reason when it is marked wrong. */
+    public static function render_identity_email(object $identity): void {
+        $label = self::identity_label($identity);
+        if (empty($identity->is_incorrect)) {
+            echo esc_html($label);
+            return;
+        }
+        $reason = trim((string) ($identity->incorrect_reason ?? ''));
+        printf(
+            '<del class="avpvh-identity-incorrect" title="%1$s">%2$s</del> <span class="avpvh-identity-unverified">%3$s</span>',
+            esc_attr__('Hier gaat geen mail naartoe. Klopt het adres wel? Bevestig het dan opnieuw.', 'avpvh-members'),
+            esc_html($label),
+            /* translators: %s: why the address is wrong */
+            esc_html($reason !== '' ? sprintf(__('Onjuist: %s', 'avpvh-members'), $reason) : __('Onjuist', 'avpvh-members'))
+        );
+    }
+
+    /**
+     * For the board: mark an address as wrong, with an optional reason, or
+     * take the mark away. Aliases get no mail, so they have no mark.
+     */
+    public static function render_incorrect_form(int $member_id, object $identity): void {
+        if (!empty($identity->alias_of)) {
+            return;
+        }
+        $marked = !empty($identity->is_incorrect);
+        ?>
+        <?php if (!$marked) : ?><details class="avpvh-identity-incorrect-form" style="display:inline-block"><summary><?php esc_html_e('Onjuist…', 'avpvh-members'); ?></summary><?php endif; ?>
+        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block">
+            <?php wp_nonce_field('avpvh_mark_identity_incorrect'); ?>
+            <input type="hidden" name="action" value="avpvh_mark_identity_incorrect">
+            <input type="hidden" name="member_id" value="<?php echo esc_attr($member_id); ?>">
+            <input type="hidden" name="identity_id" value="<?php echo esc_attr($identity->id); ?>">
+            <input type="hidden" name="incorrect" value="<?php echo $marked ? '0' : '1'; ?>">
+            <?php if ($marked) : ?>
+            <button type="submit" class="button button-small"><?php esc_html_e('Toch juist', 'avpvh-members'); ?></button>
+            <?php else : ?>
+            <label class="screen-reader-text" for="avpvh-incorrect-reason-<?php echo esc_attr($identity->id); ?>"><?php esc_html_e('Waarom onjuist', 'avpvh-members'); ?></label>
+            <input type="text" id="avpvh-incorrect-reason-<?php echo esc_attr($identity->id); ?>" name="incorrect_reason" maxlength="255" placeholder="<?php esc_attr_e('Toelichting (optioneel)', 'avpvh-members'); ?>">
+            <button type="submit" class="button button-small"><?php esc_html_e('Markeer als onjuist', 'avpvh-members'); ?></button>
+            <?php endif; ?>
+        </form>
+        <?php if (!$marked) : ?></details><?php endif; ?>
+        <?php
+    }
+
     public static function login_methods(object $identity): string {
         $methods = [];
         if (!empty($identity->google_subject)) {
@@ -161,7 +207,7 @@ class AVPVH_Member_Profile_Sections {
     private static function render_identity_row(object $member, object $identity, array $identities, bool $is_current_login, bool $self): void {
         ?>
                     <tr>
-                        <td><?php echo esc_html(self::identity_label($identity)); ?></td>
+                        <td><?php self::render_identity_email($identity); ?></td>
                         <td>
                             <?php echo esc_html(self::login_methods($identity)); ?>
                             <?php
@@ -176,7 +222,7 @@ class AVPVH_Member_Profile_Sections {
                         <td><?php self::render_verification($member, $identity, $self); ?></td>
                         <td><?php echo $identity->is_primary ? esc_html__('Primair', 'avpvh-members') : ''; ?></td>
                         <td>
-                            <?php if (!$identity->is_primary && empty($identity->alias_of)) : ?>
+                            <?php if (!$identity->is_primary && empty($identity->alias_of) && empty($identity->is_incorrect)) : ?>
                             <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block"
                                 title="<?php esc_attr_e('Wordt ook het contactadres van je account, los van waarmee je inlogt.', 'avpvh-members'); ?>">
                                 <?php wp_nonce_field('avpvh_make_primary_identity'); ?>
@@ -209,11 +255,13 @@ class AVPVH_Member_Profile_Sections {
 
     /** "Niet geverifieerd" for an unconfirmed address, with a Bevestigen button for the member. */
     private static function render_verification(object $member, object $identity, bool $self): void {
-        if (!empty($identity->verified_at)) {
+        if (!empty($identity->verified_at) && empty($identity->is_incorrect)) {
             return;
         }
         ?>
+                                <?php if (empty($identity->verified_at)) : ?>
                                 <span class="avpvh-identity-unverified" title="<?php esc_attr_e('Toegevoegd door een beheerder, niet zelf geverifieerd', 'avpvh-members'); ?>"><?php esc_html_e('Niet geverifieerd', 'avpvh-members'); ?></span>
+                                <?php endif; ?>
                                 <?php if ($self && AVPVH_Email_Identity::is_confirmable($identity)) : ?>
                                 <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block"
                                     title="<?php esc_attr_e('Stuurt een bevestigingslink naar dit adres.', 'avpvh-members'); ?>">
@@ -461,6 +509,10 @@ class AVPVH_Member_Profile_Sections {
                 <p class="avpvh-identity-notice"><?php esc_html_e('E-mailadres bevestigd.', 'avpvh-members'); ?></p>
             <?php elseif (!empty($_GET['identity_confirmation_requested'])) : ?>
                 <p class="avpvh-identity-notice"><?php esc_html_e('Bevestigingslink verstuurd naar dat adres.', 'avpvh-members'); ?></p>
+            <?php elseif (!empty($_GET['identity_marked_incorrect'])) : ?>
+                <p class="avpvh-identity-notice"><?php esc_html_e('Adres gemarkeerd als onjuist: er gaat geen mail meer naartoe.', 'avpvh-members'); ?></p>
+            <?php elseif (!empty($_GET['identity_marked_correct'])) : ?>
+                <p class="avpvh-identity-notice"><?php esc_html_e('Markering onjuist weggehaald.', 'avpvh-members'); ?></p>
             <?php elseif (!empty($_GET['identity_error'])) : ?>
                 <p class="avpvh-identity-notice avpvh-identity-notice--error">
                     <?php
@@ -471,7 +523,9 @@ class AVPVH_Member_Profile_Sections {
                         'limit'         => __('Dit adres kon niet worden toegevoegd (maximaal drie).', 'avpvh-members'),
                         'invalid_email' => __('Dat is geen geldig e-mailadres.', 'avpvh-members'),
                         'too_many_mails' => __('Er zijn het afgelopen uur al te veel bevestigingsmails verstuurd. Probeer het later opnieuw.', 'avpvh-members'),
-                        'not_confirmable' => __('Voor dit adres kan geen bevestigingslink worden verstuurd: het is al bevestigd, of het is geen echt e-mailadres.', 'avpvh-members'),
+                        'not_marked'    => __('Markeren is niet gelukt. Probeer het opnieuw.', 'avpvh-members'),
+                        'incorrect'     => __('Een adres dat als onjuist gemarkeerd staat, kan niet primair worden. Bevestig het eerst.', 'avpvh-members'),
+                        'not_confirmable' => __('Voor dit adres kan geen bevestigingslink worden verstuurd: het is al bevestigd en niet als onjuist gemarkeerd, of het is geen echt e-mailadres.', 'avpvh-members'),
                         'last_identity' => __('Dit adres kan niet worden verwijderd: het primaire adres blijft altijd staan, en er moet een ander bevestigd adres overblijven. Verwijder ook eerst eventuele aliassen.', 'avpvh-members'),
                     ];
                     echo esc_html($errors[sanitize_key(wp_unslash($_GET['identity_error']))] ?? __('Er ging iets mis.', 'avpvh-members'));
@@ -535,11 +589,12 @@ class AVPVH_Member_Profile_Sections {
                 <thead class="screen-reader-text"><tr><th scope="col"><?php esc_html_e('E-mailadres', 'avpvh-members'); ?></th><th scope="col"><?php esc_html_e('Inlogmethode', 'avpvh-members'); ?></th><th scope="col"><?php esc_html_e('Verificatie', 'avpvh-members'); ?></th><th scope="col"><?php esc_html_e('Primair', 'avpvh-members'); ?></th><th scope="col"><?php esc_html_e('Acties', 'avpvh-members'); ?></th></tr></thead>
                 <?php foreach ($identities as $identity) : ?>
                     <tr>
-                        <td><?php echo esc_html(self::identity_label($identity)); ?></td>
+                        <td><?php self::render_identity_email($identity); ?></td>
                         <td><?php echo esc_html(self::login_methods($identity)); ?></td>
                         <td>
                             <?php if (empty($identity->verified_at)) : ?>
                                 <span class="avpvh-identity-unverified"><?php esc_html_e('Niet geverifieerd', 'avpvh-members'); ?></span>
+                            <?php endif; ?>
                                 <?php if (AVPVH_Email_Identity::is_confirmable($identity)) : ?>
                                 <form method="post" action="<?php echo esc_url($post_url); ?>" style="display:inline-block"
                                     data-avpvh-confirm="<?php echo esc_attr(__('Een bevestigingslink naar dit adres sturen?', 'avpvh-members')); ?>">
@@ -550,11 +605,10 @@ class AVPVH_Member_Profile_Sections {
                                     <button type="submit" class="button button-small"><?php esc_html_e('Vraag om bevestiging', 'avpvh-members'); ?></button>
                                 </form>
                                 <?php endif; ?>
-                            <?php endif; ?>
                         </td>
                         <td><?php echo $identity->is_primary ? esc_html__('Primair', 'avpvh-members') : ''; ?></td>
                         <td>
-                            <?php if (!$identity->is_primary && empty($identity->alias_of)) : ?>
+                            <?php if (!$identity->is_primary && empty($identity->alias_of) && empty($identity->is_incorrect)) : ?>
                             <form method="post" action="<?php echo esc_url($post_url); ?>" style="display:inline-block">
                                 <?php wp_nonce_field('avpvh_make_primary_identity'); ?>
                                 <input type="hidden" name="action" value="avpvh_make_primary_identity">
@@ -575,6 +629,7 @@ class AVPVH_Member_Profile_Sections {
                             <?php else : ?>
                             <span title="<?php esc_attr_e('Verwijder eerst de aliassen van dit adres.', 'avpvh-members'); ?>">—</span>
                             <?php endif; ?>
+                            <?php self::render_incorrect_form((int) $member->id, $identity); ?>
                         </td>
                     </tr>
                 <?php endforeach; ?>

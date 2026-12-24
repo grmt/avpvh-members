@@ -80,6 +80,34 @@ Wat een lid in *Mijn gegevens* met zijn eigen adressen kan:
   het adres, als *onbevestigd*, zodat het lid hem in *Mijn gegevens* ziet en kan
   bevestigen.
 
+## Een adres als onjuist markeren
+
+Besluit eigenaar 2026-12-24: een adres dat niet klopt (mail komt terug, het is
+van iemand anders) krijgt een streep erdoor in plaats van te verdwijnen.
+
+- **Wie:** het bestuur (`can_manage_members()`; een lid met verhoogde rechten
+  alleen door een sitebeheerder), in *Ledendetail* en in het beheerblok op het
+  profiel. Knop *Onjuist…* met een korte toelichting (optioneel), en
+  *Toch juist* om de markering weg te halen. Aliassen krijgen geen mail en
+  dus geen markering.
+- **Wat het lid ziet:** het adres doorgestreept, met *Onjuist: <toelichting>*,
+  en een knop *Bevestigen*. Wie op de bevestigingslink klikt, laat zien dat
+  de mailbox werkt: de markering gaat dan weg. Het bestuur kan ook om
+  bevestiging vragen.
+- **Gevolg:** er gaat geen mail meer naartoe. Lijsten slaan het lid over met
+  de reden *e-mailadres staat als onjuist gemarkeerd*, of vallen terug op
+  partner of ouder; een partner of ouder met een onjuist adres is geen
+  terugval. Meldingen over gewijzigde inloggegevens gaan er ook niet heen.
+  Inloggen met het adres blijft werken.
+- **Primair:** een onjuist primair adres blijft primair (en in de directory)
+  tot er een ander adres primair wordt. Een onjuist adres kan zelf niet
+  primair worden, en bij het verwijderen van het primaire adres kiest het
+  beheer nooit een onjuist adres als opvolger.
+- **Opslag:** kolommen `is_incorrect` en `incorrect_reason` op
+  `avm_member_identities` (db 2.51), dezelfde namen als bij postadressen.
+  Elke wijziging komt in de wijzigingslog (veld `email_incorrect`).
+- Gebouwd in 1.0.194.
+
 ## Opslag
 
 Twee kolommen op `avm_member_identities`: `use_for_club TINYINT` en
@@ -142,6 +170,7 @@ de site moet (het kenmerk *nieuwsbrief* uitzetten).
 3. **Adressen beheren**: primair adres niet verwijderbaar, knop *Bevestigen*
    voor het lid, *Vraag om bevestiging* voor het bestuur, rij voor het primaire
    adres bij opslaan in het beheer. Kan los van de rest en eerst.
+   Gebouwd in 1.0.193; *onjuist markeren* in 1.0.194.
 4. **Keuze in Mijn gegevens en in het beheer.**
 5. **CSV-export voor Mailchimp.**
 6. **Andere plugins**: inventaris en de publieke functie; ombouw in hun eigen repo.

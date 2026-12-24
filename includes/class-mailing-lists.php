@@ -35,6 +35,7 @@ class AVPVH_Mailing_Lists {
     const SKIP_NO_EMAIL = 'no_email';
     const SKIP_DECEASED = 'deceased';
     const SKIP_SAME_EMAIL = 'same_email';
+    const SKIP_INCORRECT_EMAIL = 'incorrect_email';
 
     // ------------------------------------------------------------------
     // Storage
@@ -260,7 +261,9 @@ class AVPVH_Mailing_Lists {
         }
         $members = [];
         $contacts = [];
+        $incorrect = AVPVH_DB::incorrect_identity_emails();
         foreach (AVPVH_DB::get_members() as $member) {
+            $member = self::without_incorrect_email($member, $incorrect);
             // Keep relatives' own contact addresses separate from order-specific mail.
             $contacts[(int) $member->id] = $member;
             $id = (int) $member->id;
@@ -268,6 +271,7 @@ class AVPVH_Mailing_Lists {
                 // No real address on the record: the one from the order form.
                 $member = clone $member;
                 $member->email = $order_emails[$id];
+                $member = self::without_incorrect_email($member, $incorrect);
             }
             $members[$id] = $member;
         }
@@ -334,17 +338,35 @@ class AVPVH_Mailing_Lists {
         if (!$member) {
             return null;
         }
-        $own = self::real_email((string) ($member->email ?? ''));
+        $incorrect = AVPVH_DB::incorrect_identity_emails();
+        $own = self::real_email((string) (self::without_incorrect_email($member, $incorrect)->email ?? ''));
         if ($own !== '') {
             return ['email' => $own, 'via' => 'self', 'member_id' => $member_id, 'name' => avpvh_format_name($member)];
         }
         $family = self::relatives_by_role(AVPVH_DB::mailing_relationships());
         $contacts = [];
         foreach (array_merge($family[$member_id]['partner'] ?? [], $family[$member_id]['ouder'] ?? []) as $other_id) {
-            $contacts[$other_id] ??= AVPVH_DB::get_member((int) $other_id);
+            $other = $contacts[$other_id] ?? AVPVH_DB::get_member((int) $other_id);
+            $contacts[$other_id] = $other ? self::without_incorrect_email($other, $incorrect) : null;
         }
         $via = self::relative_address($member_id, $family, array_filter($contacts));
         return $via ? $via + ['name' => avpvh_format_name($contacts[$via['member_id']])] : null;
+    }
+
+    /**
+     * A copy of $member without its address when the board marked that
+     * address as wrong ($incorrect: lower-case address => true), flagged
+     * email_incorrect so the skip reason can say so.
+     */
+    private static function without_incorrect_email(object $member, array $incorrect): object {
+        $email = strtolower(trim((string) ($member->email ?? '')));
+        if ($email === '' || !isset($incorrect[$email])) {
+            return $member;
+        }
+        $member = clone $member;
+        $member->email = '';
+        $member->email_incorrect = true;
+        return $member;
     }
 
     /** Partner links work both ways. A child never becomes a parent's fallback. */
@@ -397,6 +419,7 @@ class AVPVH_Mailing_Lists {
                 isset($excluded[$id])                    => self::SKIP_EXCLUDED,
                 $needs_consent && !isset($consented[$id]) => self::SKIP_NO_CONSENT,
                 !empty($member->death_date)              => self::SKIP_DECEASED,
+                $email === '' && !empty($member->email_incorrect) => self::SKIP_INCORRECT_EMAIL,
                 $email === ''                            => self::SKIP_NO_EMAIL,
                 isset($emails[$email])                   => self::SKIP_SAME_EMAIL,
                 default                                  => '',
@@ -428,6 +451,7 @@ class AVPVH_Mailing_Lists {
             self::SKIP_NO_EMAIL   => __('geen e-mailadres', 'avpvh-members'),
             self::SKIP_DECEASED   => __('overleden', 'avpvh-members'),
             self::SKIP_SAME_EMAIL => __('zelfde e-mailadres als een ander op de lijst', 'avpvh-members'),
+            self::SKIP_INCORRECT_EMAIL => __('e-mailadres staat als onjuist gemarkeerd', 'avpvh-members'),
         ];
     }
 

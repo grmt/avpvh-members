@@ -145,6 +145,8 @@ const TEST_PEOPLE = [
 
 class AVPVH_DB {
     public static function mailing_relationships(): array { return $GLOBALS['test']['relationships'] ?? []; }
+    /** Lower-case addresses marked as wrong (AVPVH_DB::incorrect_identity_emails()). */
+    public static function incorrect_identity_emails(): array { return array_fill_keys($GLOBALS['test']['incorrect'] ?? [], true); }
     public static function get_members(array $args = []): array {
         $flag_members = [7 => $GLOBALS['test']['newsletter'] ?? [1, 2, 5]];
         $out = [];

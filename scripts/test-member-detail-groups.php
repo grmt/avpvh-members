@@ -72,7 +72,9 @@ final class AVPVH_DB extends Test_Empty_Stub {
     public static bool $without_addresses = false;
     public static function get_member($id) { return (int) $id === 7 ? self::$member : null; }
     public static function get_login_stats_for_email($email) { return (object) ['first_login' => null, 'last_login' => null]; }
-    public static function get_member_identities($id) { return [(object) ['id' => 11, 'provider' => 'email', 'email' => 'fixture@example.invalid', 'verified_at' => '2026-01-01', 'is_primary' => 0]]; }
+    public static bool $identity_incorrect = false;
+    public static function get_member_identities($id) { return [(object) ['id' => 11, 'provider' => 'email', 'email' => 'fixture@example.invalid', 'verified_at' => '2026-01-01', 'is_primary' => 0,
+        'is_incorrect' => (int) self::$identity_incorrect, 'incorrect_reason' => self::$identity_incorrect ? 'Mail kwam terug' : '']]; }
     public static bool $identity_deletable = true;
     public static function can_delete_identity($identities, $id) { return self::$identity_deletable; }
     public static function get_name_aliases($id) { return [(object) ['id' => 12, 'first_name' => 'Fictief', 'last_name' => 'Alias', 'conflicts' => [], 'alias_type' => 'historical', 'valid_from' => null, 'valid_until' => null, 'source' => 'Fixture', 'note' => 'Fixture']]; }
@@ -127,7 +129,7 @@ final class AVPVH_Member_Merge extends Test_Empty_Stub {
 final class AVPVH_Address_Cleanup extends Test_Empty_Stub { public static function outdated_badge($address, $status) { return ''; } }
 final class AVPVH_Address_Normalizer extends Test_Empty_Stub { public static function format_house_number($number, $addition) { return trim($number . ' ' . $addition); } }
 final class AVPVH_Fees_Admin extends Test_Empty_Stub {}
-final class AVPVH_Member_Profile_Sections extends Test_Empty_Stub {}
+require_once AVPVH_PLUGIN_DIR . 'includes/class-member-profile-sections.php';
 
 require_once AVPVH_PLUGIN_DIR . 'includes/class-member-status.php';
 if (!function_exists('wp_parse_url')) {
@@ -198,6 +200,22 @@ $history_html = (static function (): string { ob_start(); include AVPVH_PLUGIN_D
 check('Ledendetail: address question link opens history immediately', str_contains($history_html, 'id="avpvh-address-history" open')
     && str_contains($history_html, 'page=avpvh-address-review&amp;member_id=7#persoon-7'));
 unset($_GET['section']);
+check('Ledendetail: an address can be marked as wrong', str_contains($html, 'Markeer als onjuist') && str_contains($html, 'value="avpvh_mark_identity_incorrect"'));
+AVPVH_DB::$identity_incorrect = true;
+$_GET['identity_marked_incorrect'] = '1';
+$incorrect_html = (static function (): string { ob_start(); include AVPVH_PLUGIN_DIR . 'admin/member-detail.php'; return (string) ob_get_clean(); })();
+AVPVH_DB::$identity_incorrect = false;
+unset($_GET['identity_marked_incorrect']);
+foreach (['identity_marked_correct' => 'Markering onjuist weggehaald.', 'identity_error' => 'Markeren is niet gelukt.'] as $param => $notice) {
+    $_GET[$param] = $param === 'identity_error' ? 'not_marked' : '1';
+    $notice_html = (static function (): string { ob_start(); include AVPVH_PLUGIN_DIR . 'admin/member-detail.php'; return (string) ob_get_clean(); })();
+    unset($_GET[$param]);
+    check('Ledendetail: notice ' . $notice, str_contains($notice_html, $notice));
+}
+check('Ledendetail: a wrong address is struck through, cannot be made primary, and the mark can go',
+    str_contains($incorrect_html, 'fixture@example.invalid</del>') && str_contains($incorrect_html, 'Onjuist: Mail kwam terug')
+    && str_contains($incorrect_html, 'Toch juist') && !str_contains($incorrect_html, 'value="avpvh_primary_identity"')
+    && str_contains($incorrect_html, 'Adres gemarkeerd als onjuist'));
 AVPVH_DB::$identity_deletable = false;
 $_GET['identity_error'] = 'laatste';
 $alias_html = (static function (): string { ob_start(); include AVPVH_PLUGIN_DIR . 'admin/member-detail.php'; return (string) ob_get_clean(); })();

@@ -1,6 +1,8 @@
 <?php
 defined('ABSPATH') || exit; // @codeCoverageIgnore
 
+require_once __DIR__ . '/redirect.php';
+
 class AVPVH_Member_Profile_Form {
 
     /** Query args that carry a one-off notice; stripped before redirecting back with a new one. */
@@ -385,11 +387,11 @@ class AVPVH_Member_Profile_Form {
         return true;
     }
 
-    /** The member's other own address to make primary, a confirmed one first; null when there is none. */
+    /** The member's other own address to make primary, a confirmed one first, never a wrong one; null when there is none. */
     private static function next_primary(array $identities, int $leaving_id): ?object {
         $next = null;
         foreach ($identities as $row) {
-            if ((int) $row->id === $leaving_id || !empty($row->alias_of)) {
+            if ((int) $row->id === $leaving_id || !empty($row->alias_of) || !empty($row->is_incorrect)) {
                 continue;
             }
             if (!$next || (!empty($row->verified_at) && empty($next->verified_at))) {
@@ -427,19 +429,13 @@ class AVPVH_Member_Profile_Form {
             wp_die(esc_html__('Geen toegang.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 403]);
         }
 
-        $target = null;
-        foreach (AVPVH_DB::get_member_identities($member_id) as $identity) {
-            if ((int) $identity->id === $identity_id) {
-                $target = $identity;
-                break;
-            }
+        $target  = self::find_identity($member_id, $identity_id);
+        $refusal = $target ? self::primary_refusal($target) : '';
+        if ($refusal !== '') {
+            avpvh_safe_redirect_exit(add_query_arg(['member_id' => $member_id, 'identity_error' => $refusal], self::back_url()));
         }
 
         if ($target) {
-            if (empty($target->verified_at)) {
-                wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_error' => 'unverified'], self::back_url()));
-                exit;
-            }
             if (!empty($target->alias_of) || !AVPVH_DB::set_primary_identity($member_id, $identity_id)) {
                 wp_die(esc_html__('Dit adres kan niet als primair adres worden ingesteld.', 'avpvh-members'), '', ['response' => 400]);
             }
@@ -452,6 +448,24 @@ class AVPVH_Member_Profile_Form {
 
         wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_primary' => '1'], self::back_url()));
         exit;
+    }
+
+    /** One of the member's identity rows by id, or null. */
+    private static function find_identity(int $member_id, int $identity_id): ?object {
+        foreach (AVPVH_DB::get_member_identities($member_id) as $identity) {
+            if ((int) $identity->id === $identity_id) {
+                return $identity;
+            }
+        }
+        return null;
+    }
+
+    /** Why an address cannot become primary ('unverified', 'incorrect'), or '' when it can. */
+    private static function primary_refusal(object $identity): string {
+        if (empty($identity->verified_at)) {
+            return 'unverified';
+        }
+        return empty($identity->is_incorrect) ? '' : 'incorrect';
     }
 
     /**
@@ -647,7 +661,7 @@ class AVPVH_Member_Profile_Form {
             $email
         );
         foreach (AVPVH_DB::get_member_identities((int) $member->id) as $identity) {
-            if (empty($identity->alias_of)) {
+            if (empty($identity->alias_of) && empty($identity->is_incorrect)) {
                 wp_mail($identity->email, $subject, $body);
             }
         }
@@ -679,7 +693,7 @@ class AVPVH_Member_Profile_Form {
                 esc_html($actor_user->display_name ?: $actor_user->user_login)
             );
             foreach (AVPVH_DB::get_member_identities((int) $member->id) as $identity) {
-                if (empty($identity->alias_of)) {
+                if (empty($identity->alias_of) && empty($identity->is_incorrect)) {
                     wp_mail($identity->email, $subject, $body_member);
                 }
             }
