@@ -106,11 +106,13 @@ $csv = AVPVH_Mailing_Lists::mailchimp_csv([
     (object) ['email' => 'a@example.test', 'first_name' => 'Anna', 'suffix' => 'van der', 'last_name' => 'Voorbeeld'],
     (object) ['email' => 'b@example.test', 'first_name' => '=SOM(1)', 'suffix' => '', 'last_name' => 'Proef, Jr'],
     (object) ['email' => 'x@avpvh.local', 'first_name' => 'Geen', 'last_name' => 'Adres'],
+    (object) ['email' => 'c@example.test', 'first_name' => 'Cor', 'suffix' => '', 'last_name' => 'de "Kleine"'],
 ]);
 check('Mailchimp CSV: header, tussenvoegsel in the last name, quoting, formula guard, no row without an address', $csv === implode("\n", [
     '"Email Address","First Name","Last Name"',
     'a@example.test,Anna,"van der Voorbeeld"',
     "b@example.test,'=SOM(1),\"Proef, Jr\"",
+    'c@example.test,Cor,"de ""Kleine"""',
     '',
 ]));
 check('real e-mail: placeholder is not real', AVPVH_Mailing_Lists::real_email('x@avpvh.local') === '');
