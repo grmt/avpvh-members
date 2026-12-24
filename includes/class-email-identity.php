@@ -155,7 +155,8 @@ class AVPVH_Email_Identity {
         if (!$identity || !AVPVH_DB::set_identity_incorrect($member_id, $identity_id, $incorrect, $reason)) {
             avpvh_safe_redirect_exit(add_query_arg(['identity_error' => 'not_marked'], $back));
         }
-        AVPVH_DB::log_member_change($member_id, 'email_incorrect', (string) $identity->email, $incorrect ? ($reason !== '' ? $reason : __('onjuist', 'avpvh-members')) : null);
+        $logged = $reason !== '' ? $reason : __('onjuist', 'avpvh-members');
+        AVPVH_DB::log_member_change($member_id, 'email_incorrect', (string) $identity->email, $incorrect ? $logged : null);
         avpvh_safe_redirect_exit(add_query_arg([$incorrect ? 'identity_marked_incorrect' : 'identity_marked_correct' => '1'], $back));
     }
 
@@ -305,10 +306,8 @@ class AVPVH_Email_Identity {
         if (!$saved) {
             avpvh_safe_redirect_exit(add_query_arg(['member_id' => $member_id, 'identity_error' => 'in_use'], $profile_url));
         }
-        // Clicking the link proves the mailbox works: a wrong-mark goes.
-        if ($own && !empty($existing->is_incorrect)) {
-            AVPVH_DB::set_identity_incorrect($member_id, (int) $existing->id, false);
-            AVPVH_DB::log_member_change($member_id, 'email_incorrect', $email, null);
+        if ($own) {
+            self::clear_incorrect_mark($member_id, $existing, $email);
         }
 
         $actor_user = !empty($member->wp_user_id) ? get_userdata((int) $member->wp_user_id) : null;
@@ -322,6 +321,14 @@ class AVPVH_Email_Identity {
     // -------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------
+
+    /** Clicking the link proves the mailbox works: a wrong-mark on the member's own address goes. */
+    private static function clear_incorrect_mark(int $member_id, object $identity, string $email): void {
+        if (!empty($identity->is_incorrect)) {
+            AVPVH_DB::set_identity_incorrect($member_id, (int) $identity->id, false);
+            AVPVH_DB::log_member_change($member_id, 'email_incorrect', $email, null);
+        }
+    }
 
     private function email_claimed_by_someone_else(string $email, int $member_id): bool {
         $existing_identity = AVPVH_DB::get_identity_by_email($email);

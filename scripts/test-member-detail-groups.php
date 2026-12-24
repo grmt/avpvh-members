@@ -206,6 +206,12 @@ $_GET['identity_marked_incorrect'] = '1';
 $incorrect_html = (static function (): string { ob_start(); include AVPVH_PLUGIN_DIR . 'admin/member-detail.php'; return (string) ob_get_clean(); })();
 AVPVH_DB::$identity_incorrect = false;
 unset($_GET['identity_marked_incorrect']);
+foreach (['identity_marked_correct' => 'Markering onjuist weggehaald.', 'identity_error' => 'Markeren is niet gelukt.'] as $param => $notice) {
+    $_GET[$param] = $param === 'identity_error' ? 'not_marked' : '1';
+    $notice_html = (static function (): string { ob_start(); include AVPVH_PLUGIN_DIR . 'admin/member-detail.php'; return (string) ob_get_clean(); })();
+    unset($_GET[$param]);
+    check('Ledendetail: notice ' . $notice, str_contains($notice_html, $notice));
+}
 check('Ledendetail: a wrong address is struck through, cannot be made primary, and the mark can go',
     str_contains($incorrect_html, 'fixture@example.invalid</del>') && str_contains($incorrect_html, 'Onjuist: Mail kwam terug')
     && str_contains($incorrect_html, 'Toch juist') && !str_contains($incorrect_html, 'value="avpvh_primary_identity"')

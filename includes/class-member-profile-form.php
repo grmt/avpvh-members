@@ -427,19 +427,14 @@ class AVPVH_Member_Profile_Form {
             wp_die(esc_html__('Geen toegang.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 403]);
         }
 
-        $target = null;
-        foreach (AVPVH_DB::get_member_identities($member_id) as $identity) {
-            if ((int) $identity->id === $identity_id) {
-                $target = $identity;
-                break;
-            }
+        $target  = self::find_identity($member_id, $identity_id);
+        $refusal = $target ? self::primary_refusal($target) : '';
+        if ($refusal !== '') {
+            wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_error' => $refusal], self::back_url()));
+            exit;
         }
 
         if ($target) {
-            if (empty($target->verified_at) || !empty($target->is_incorrect)) {
-                wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_error' => empty($target->verified_at) ? 'unverified' : 'incorrect'], self::back_url()));
-                exit;
-            }
             if (!empty($target->alias_of) || !AVPVH_DB::set_primary_identity($member_id, $identity_id)) {
                 wp_die(esc_html__('Dit adres kan niet als primair adres worden ingesteld.', 'avpvh-members'), '', ['response' => 400]);
             }
@@ -452,6 +447,24 @@ class AVPVH_Member_Profile_Form {
 
         wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_primary' => '1'], self::back_url()));
         exit;
+    }
+
+    /** One of the member's identity rows by id, or null. */
+    private static function find_identity(int $member_id, int $identity_id): ?object {
+        foreach (AVPVH_DB::get_member_identities($member_id) as $identity) {
+            if ((int) $identity->id === $identity_id) {
+                return $identity;
+            }
+        }
+        return null;
+    }
+
+    /** Why an address cannot become primary ('unverified', 'incorrect'), or '' when it can. */
+    private static function primary_refusal(object $identity): string {
+        if (empty($identity->verified_at)) {
+            return 'unverified';
+        }
+        return empty($identity->is_incorrect) ? '' : 'incorrect';
     }
 
     /**

@@ -264,6 +264,7 @@ $h = render(['user' => 900, 'admin' => true], ['member_id' => '5', 'identity_mar
 check('admin edit: the mark can be taken away and confirmation asked',
     $has($h, 'Toch juist', 'name="incorrect" value="0"', 'name="identity_id" value="53"', 'Adres gemarkeerd als onjuist') && substr_count($h, 'Markeer als onjuist') === 2);
 unset($GLOBALS['test_identity_incorrect']);
+check('admin edit: notice after taking the mark away', $has(render(['user' => 900, 'admin' => true], ['member_id' => '5', 'identity_marked_correct' => '1']), 'Markering onjuist weggehaald.'));
 
 $h = render(['user' => 105]);
 check('alias actions at address limit', $has($h, 'name="alias_of" value="51"', 'name="alias_of" value="53"'));
