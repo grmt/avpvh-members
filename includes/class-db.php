@@ -1409,12 +1409,7 @@ class AVPVH_DB {
      */
     public static function set_mail_choice(int $member_id, string $purpose, ?int $identity_id, bool $by_admin = false): bool {
         $identities = self::get_member_identities($member_id);
-        $target = null;
-        foreach ($identity_id === null ? [] : $identities as $row) {
-            if ((int) $row->id === $identity_id) {
-                $target = $row;
-            }
-        }
+        $target = $identity_id === null ? null : self::identity_in($identities, $identity_id);
         $pick = $target && empty($target->is_primary) ? (int) $target->id : 0;
         if (!in_array($purpose, self::MAIL_PURPOSES, true)
             || ($identity_id !== null && (!$target || !self::can_pick_for_mail($target, $by_admin)))
@@ -1427,6 +1422,16 @@ class AVPVH_DB {
             self::log_member_change($member_id, 'mail_' . $purpose, $old !== '' ? $old : null, $new !== '' ? $new : null);
         }
         return true;
+    }
+
+    /** The row with $identity_id among $identities, or null. */
+    private static function identity_in(array $identities, int $identity_id): ?object {
+        foreach ($identities as $row) {
+            if ((int) $row->id === $identity_id) {
+                return $row;
+            }
+        }
+        return null;
     }
 
     /** Sets the $purpose pick of the member to identity $pick (0: none), in one statement. */

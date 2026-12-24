@@ -295,7 +295,7 @@ try {
         && AVPVH_DB::can_pick_for_mail($row(['verified_at' => null, 'is_primary' => 1])) && AVPVH_DB::can_pick_for_mail($row([])));
     check('a member administrator can pick an unconfirmed one', AVPVH_DB::set_mail_choice(2, 'newsletter', $second, true)
         && $choice('use_for_newsletter') === ['second@example.test'] && !$choice('use_for_club')
-        && AVPVH_DB::mail_choices('newsletter') === [2 => 'second@example.test'] && AVPVH_DB::mail_choices('club') === []);
+        && AVPVH_DB::mail_choices('newsletter') === [2 => 'second@example.test'] && AVPVH_DB::mail_choices('club') === [] && AVPVH_DB::mail_choices('bogus') === []);
     $logged = $log_rows();
     check('the pick is logged', count($logged) === 1 && $logged[0]->field_name === 'mail_newsletter' && $logged[0]->old_value === null && $logged[0]->new_value === 'second@example.test');
     $wpdb->db->exec("UPDATE wp_avm_member_identities SET verified_at = '2026-01-02' WHERE id = $second");
