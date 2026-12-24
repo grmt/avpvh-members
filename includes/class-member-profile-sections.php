@@ -173,21 +173,7 @@ class AVPVH_Member_Profile_Sections {
                             }
                             ?>
                         </td>
-                        <td>
-                            <?php if (empty($identity->verified_at)) : ?>
-                                <span class="avpvh-identity-unverified" title="<?php esc_attr_e('Toegevoegd door een beheerder, niet zelf geverifieerd', 'avpvh-members'); ?>"><?php esc_html_e('Niet geverifieerd', 'avpvh-members'); ?></span>
-                                <?php if ($self && AVPVH_Email_Identity::is_confirmable($identity)) : ?>
-                                <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block"
-                                    title="<?php esc_attr_e('Stuurt een bevestigingslink naar dit adres.', 'avpvh-members'); ?>">
-                                    <?php wp_nonce_field('avpvh_start_email_identity'); ?>
-                                    <input type="hidden" name="action" value="avpvh_start_email_identity">
-                                    <input type="hidden" name="member_id" value="<?php echo esc_attr($member->id); ?>">
-                                    <input type="hidden" name="email" value="<?php echo esc_attr($identity->email); ?>">
-                                    <button type="submit" class="button button-small"><?php esc_html_e('Bevestigen', 'avpvh-members'); ?></button>
-                                </form>
-                                <?php endif; ?>
-                            <?php endif; ?>
-                        </td>
+                        <td><?php self::render_verification($member, $identity, $self); ?></td>
                         <td><?php echo $identity->is_primary ? esc_html__('Primair', 'avpvh-members') : ''; ?></td>
                         <td>
                             <?php if (!$identity->is_primary && empty($identity->alias_of)) : ?>
@@ -218,6 +204,26 @@ class AVPVH_Member_Profile_Sections {
                             <?php endif; ?>
                         </td>
                     </tr>
+        <?php
+    }
+
+    /** "Niet geverifieerd" for an unconfirmed address, with a Bevestigen button for the member. */
+    private static function render_verification(object $member, object $identity, bool $self): void {
+        if (!empty($identity->verified_at)) {
+            return;
+        }
+        ?>
+                                <span class="avpvh-identity-unverified" title="<?php esc_attr_e('Toegevoegd door een beheerder, niet zelf geverifieerd', 'avpvh-members'); ?>"><?php esc_html_e('Niet geverifieerd', 'avpvh-members'); ?></span>
+                                <?php if ($self && AVPVH_Email_Identity::is_confirmable($identity)) : ?>
+                                <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block"
+                                    title="<?php esc_attr_e('Stuurt een bevestigingslink naar dit adres.', 'avpvh-members'); ?>">
+                                    <?php wp_nonce_field('avpvh_start_email_identity'); ?>
+                                    <input type="hidden" name="action" value="avpvh_start_email_identity">
+                                    <input type="hidden" name="member_id" value="<?php echo esc_attr($member->id); ?>">
+                                    <input type="hidden" name="email" value="<?php echo esc_attr($identity->email); ?>">
+                                    <button type="submit" class="button button-small"><?php esc_html_e('Bevestigen', 'avpvh-members'); ?></button>
+                                </form>
+                                <?php endif; ?>
         <?php
     }
 

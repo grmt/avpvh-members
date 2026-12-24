@@ -255,10 +255,11 @@ class AVPVH_Email_Identity {
         // an address the member already has keeps its login method.
         $existing = AVPVH_DB::get_identity_by_email($email);
         $own      = $existing && (int) $existing->member_id === $member_id && empty($payload['alias_of']);
+        $provider = $own && !empty($existing->provider) ? (string) $existing->provider : 'email';
         $saved = !$this->email_claimed_by_someone_else($email, $member_id)
             && (!empty($payload['alias_of'])
                 ? AVPVH_Login_Aliases::add_confirmed_alias($member_id, $payload['alias_of'], $email)
-                : AVPVH_DB::ensure_identity($member_id, $own && !empty($existing->provider) ? (string) $existing->provider : 'email', $email, false, true));
+                : AVPVH_DB::ensure_identity($member_id, $provider, $email, false, true));
         if (!$saved) {
             avpvh_safe_redirect_exit(add_query_arg(['member_id' => $member_id, 'identity_error' => 'in_use'], $profile_url));
         }

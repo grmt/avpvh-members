@@ -361,32 +361,42 @@ class AVPVH_Member_Profile_Form {
      * contact address is cleared. False when a step failed.
      */
     public static function remove_identity_as_admin(object $member, object $identity): bool {
+        return (empty($identity->is_primary) || self::hand_over_primary($member, $identity))
+            && AVPVH_DB::delete_identity_by_id((int) $member->id, (int) $identity->id, true);
+    }
+
+    /** Moves the primary role away from $identity before it is removed. */
+    private static function hand_over_primary(object $member, object $identity): bool {
         $member_id = (int) $member->id;
-        if (!empty($identity->is_primary)) {
-            $next = null;
-            foreach (AVPVH_DB::get_member_identities($member_id) as $row) {
-                if ((int) $row->id === (int) $identity->id || !empty($row->alias_of)) {
-                    continue;
-                }
-                if (!$next || (!empty($row->verified_at) && empty($next->verified_at))) {
-                    $next = $row;
-                }
-            }
-            // Directory first: if the flag below then fails, the next login
-            // re-marks the primary from the directory's address.
-            $mail = $next ? (string) $next->email : $member->lldap_user_id . '@avpvh.local';
-            $result = AVPVH_Directory::update_user((string) $member->lldap_user_id, ['mail' => $mail]);
-            if (is_wp_error($result)) {
-                // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- operational directory failure, no address
-                error_log("AVPVH_Member_Profile_Form: new contact e-mail for member {$member_id} not stored: " . $result->get_error_message());
-                return false;
-            }
-            if ($next && !AVPVH_DB::set_primary_identity($member_id, (int) $next->id)) {
-                return false;
-            }
-            AVPVH_DB::log_member_change($member_id, 'email', (string) $identity->email, $next ? $mail : null);
+        $next      = self::next_primary(AVPVH_DB::get_member_identities($member_id), (int) $identity->id);
+        // Directory first: if the flag below then fails, the next login
+        // re-marks the primary from the directory's address.
+        $mail   = $next ? (string) $next->email : $member->lldap_user_id . '@avpvh.local';
+        $result = AVPVH_Directory::update_user((string) $member->lldap_user_id, ['mail' => $mail]);
+        if (is_wp_error($result)) {
+            // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- operational directory failure, no address
+            error_log("AVPVH_Member_Profile_Form: new contact e-mail for member {$member_id} not stored: " . $result->get_error_message());
+            return false;
         }
-        return AVPVH_DB::delete_identity_by_id($member_id, (int) $identity->id, true);
+        if ($next && !AVPVH_DB::set_primary_identity($member_id, (int) $next->id)) {
+            return false;
+        }
+        AVPVH_DB::log_member_change($member_id, 'email', (string) $identity->email, $next ? $mail : null);
+        return true;
+    }
+
+    /** The member's other own address to make primary, a confirmed one first; null when there is none. */
+    private static function next_primary(array $identities, int $leaving_id): ?object {
+        $next = null;
+        foreach ($identities as $row) {
+            if ((int) $row->id === $leaving_id || !empty($row->alias_of)) {
+                continue;
+            }
+            if (!$next || (!empty($row->verified_at) && empty($next->verified_at))) {
+                $next = $row;
+            }
+        }
+        return $next;
     }
 
     /**
