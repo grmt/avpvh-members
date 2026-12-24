@@ -174,6 +174,26 @@ check('a list skips a wrong address, with its own reason', $resolved['recipients
     && isset(AVPVH_Mailing_Lists::skip_labels()[AVPVH_Mailing_Lists::SKIP_INCORRECT_EMAIL]));
 AVPVH_Mailing_Lists::delete_list($alone);
 unset($GLOBALS['test']['incorrect']);
+
+// A picked address per kind of mail (address_for()).
+$GLOBALS['test']['relationships'] = [];
+$GLOBALS['test']['choices'] = ['newsletter' => [2 => 'bram.nieuws@example.test'], 'club' => [1 => 'anna.club@example.test']];
+check('no pick: the primary address', AVPVH_Mailing_Lists::address_for(2, 'club')['email'] === TEST_PEOPLE[2][3]);
+check('a pick for the newsletter only changes newsletter mail', AVPVH_Mailing_Lists::address_for(2, 'newsletter')['email'] === 'bram.nieuws@example.test'
+    && AVPVH_Mailing_Lists::address_for(2, 'newsletter')['via'] === 'self');
+check('club mail for other plugins follows the club pick', avpvh_member_mail_recipient(1)['email'] === 'anna.club@example.test'
+    && AVPVH_Mailing_Lists::address_for(1, 'newsletter')['email'] === TEST_PEOPLE[1][3]);
+$GLOBALS['test']['choices']['club'][4] = 'dien.eigen@example.test';
+check('a pick also works for someone without a primary address', AVPVH_Mailing_Lists::address_for(4, 'club')['email'] === 'dien.eigen@example.test');
+unset($GLOBALS['test']['choices']['club'][4]);
+$GLOBALS['test']['relationships'] = [$relative(4, 1, 'ouder')];
+check('the parent fallback uses the parent\'s pick for that kind of mail', AVPVH_Mailing_Lists::address_for(4, 'club')['email'] === 'anna.club@example.test'
+    && AVPVH_Mailing_Lists::address_for(4, 'club')['via'] === 'ouder' && AVPVH_Mailing_Lists::address_for(4, 'newsletter')['email'] === TEST_PEOPLE[1][3]);
+$GLOBALS['test']['incorrect'] = [strtolower(TEST_PEOPLE[1][3])];
+check('a wrong primary does not matter when there is a pick', AVPVH_Mailing_Lists::address_for(1, 'club')['email'] === 'anna.club@example.test'
+    && AVPVH_Mailing_Lists::address_for(1, 'newsletter') === null);
+check('an unknown member: nobody', AVPVH_Mailing_Lists::address_for(999, 'club') === null);
+unset($GLOBALS['test']['incorrect'], $GLOBALS['test']['choices']);
 unset($GLOBALS['test']['newsletter'], $GLOBALS['test']['relationships']);
 AVPVH_Mailing_Lists::delete_list($family);
 AVPVH_Mailing_Lists::delete_list($book);

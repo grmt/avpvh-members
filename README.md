@@ -73,6 +73,11 @@ email-based linking takes place.
   Confirming keeps the address's login method.
 - A contact address an administrator types in also appears in the member's
   own list right away, unconfirmed, instead of only after their next login.
+- Per address the member can pick it for club mail or for the newsletter
+  (`use_for_club`, `use_for_newsletter`; `AVPVH_DB::set_mail_choice()`).
+  `AVPVH_Mailing_Lists::address_for($member_id, 'club'|'newsletter')` gives
+  the pick, otherwise the primary address, otherwise a partner's or parent's.
+  There is no screen for the pick yet (`PLAN-mail-address-choice.md`, phase 4).
 - A member administrator can mark an address as wrong (**Onjuist…**, with an
   optional reason) and take the mark away again (**Toch juist**). The member
   sees it struck through, with the reason. No mail goes to it: mailing lists

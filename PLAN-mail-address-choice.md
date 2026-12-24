@@ -166,6 +166,11 @@ de site moet (het kenmerk *nieuwsbrief* uitzetten).
 
 1. **Opslag en `address_for()`**, met tests (gekozen, onbevestigd in beheer,
    geen keuze, adres verwijderd, terugval op partner/ouder).
+   Gebouwd in 1.0.195 (db 2.52): `AVPVH_DB::set_mail_choice()`,
+   `mail_choices()` en `can_pick_for_mail()`; `mail_recipient()` is nu
+   `address_for(…, 'club')`. Een keuze voor het primaire adres wist de keuze;
+   een gekozen adres dat later als onjuist gemarkeerd wordt, telt niet meer.
+   Bij de terugval op partner of ouder telt hun keuze voor dezelfde soort mail.
 2. **Lijsten en losse mails** langs `address_for()`.
 3. **Adressen beheren**: primair adres niet verwijderbaar, knop *Bevestigen*
    voor het lid, *Vraag om bevestiging* voor het bestuur, rij voor het primaire
