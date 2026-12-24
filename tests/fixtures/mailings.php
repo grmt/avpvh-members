@@ -63,7 +63,8 @@ function is_wp_error($value) { return $value instanceof WP_Error; }
 function absint($value) { return abs((int) $value); }
 function wp_json_encode($value) { return json_encode($value); }
 function is_email($email) { return (bool) filter_var($email, FILTER_VALIDATE_EMAIL); }
-function current_time($type) { return '2026-11-29 10:00:00'; }
+function current_time($type) { return $type === 'Y-m-d' ? '2026-11-29' : '2026-11-29 10:00:00'; }
+function sanitize_file_name($name) { return preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $name); }
 function get_current_user_id() { return $GLOBALS['test']['user_id']; }
 function is_user_logged_in() { return $GLOBALS['test']['user_id'] > 0; }
 function number_format_i18n($n) { return (string) $n; }

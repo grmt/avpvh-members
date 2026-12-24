@@ -271,6 +271,13 @@ $list_errors = [
         /* translators: %s: number of people */
         echo esc_html(sprintf(_n('Ontvangers (%s)', 'Ontvangers (%s)', count($resolved['recipients']), 'avpvh-members'), number_format_i18n(count($resolved['recipients']))));
     ?></h3>
+    <?php if ($own && $list->kind === 'newsletter') : ?>
+        <form method="post" action="<?php echo esc_url($post_url); ?>">
+            <?php $hidden('avpvh_mailing_list_export', $list->id); ?>
+            <button type="submit" class="button"><?php esc_html_e('Exporteer voor Mailchimp', 'avpvh-members'); ?></button>
+        </form>
+        <p class="description"><?php esc_html_e('Een CSV met e-mailadres, voornaam en achternaam van de ontvangers hieronder, met het adres dat elk lid voor de nieuwsbrief koos. Schrijft iemand zich in Mailchimp uit, zet dan ook op de site het kenmerk nieuwsbrief uit: Mailchimp meldt dat niet terug.', 'avpvh-members'); ?></p>
+    <?php endif; ?>
     <table class="widefat striped">
         <thead><tr>
             <th><?php esc_html_e('Naam', 'avpvh-members'); ?></th>

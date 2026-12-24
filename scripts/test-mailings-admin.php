@@ -155,6 +155,17 @@ AVPVH_Mailing_Lists::exclude($news, 5, 'dubbel');
 $html = render_page(['view' => 'list', 'id' => $news]);
 check('list page for the bestuur: settings, sources, addresses, exclusions', str_contains($html, 'Instellingen wijzigen') && str_contains($html, 'Status: Lid')
     && str_contains($html, 'anna@example.test') && str_contains($html, 'Uitsluiting opheffen') && str_contains($html, 'dubbel') && str_contains($html, 'Verzendlijst verwijderen'));
+check('a newsletter list offers the Mailchimp export to its owners', str_contains($html, 'value="avpvh_mailing_list_export"') && str_contains($html, 'Mailchimp meldt dat niet terug'));
+check('a practical list has no Mailchimp export', !str_contains(render_page(['view' => 'list', 'id' => $boek]), 'avpvh_mailing_list_export'));
+$GLOBALS['test']['choices'] = ['newsletter' => [2 => 'bram.nieuws@example.test']];
+$export = AVPVH_Mailing_Lists_Admin::export(AVPVH_Mailing_Lists::get_list($news));
+unset($GLOBALS['test']['choices']);
+check('the export: the list\'s recipients with their newsletter address, as a CSV file', $export['filename'] === 'mailchimp-Nieuwsbrief-2026-11-29.csv'
+    && $export['body'] === "\"Email Address\",\"First Name\",\"Last Name\"\nanna@example.test,Anna,Voorbeeld\nbram.nieuws@example.test,Bram,Proef\n");
+check('a practical list cannot be exported', str_starts_with(post('handle_list_export', ['id' => $boek]), 'die: Alleen een nieuwsbrieflijst'));
+as_boek();
+check('only owners may export', str_starts_with(post('handle_list_export', ['id' => $news]), 'die: Geen toegang'));
+as_manager();
 $html = render_page(['view' => 'list', 'id' => $boek, 'person_search' => 'proef']);
 check('person search offers people from the administration', str_contains($html, 'Bram Proef (Lid)') && str_contains($html, 'value="member"'));
 $html = render_page(['view' => 'list', 'id' => $boek, 'person_search' => 'niemand']);

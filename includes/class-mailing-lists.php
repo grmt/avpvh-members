@@ -468,6 +468,40 @@ class AVPVH_Mailing_Lists {
         return ['recipients' => $recipients, 'skipped' => $skipped];
     }
 
+    /**
+     * The recipients of a newsletter list as a CSV for Mailchimp's import:
+     * Email Address, First Name, Last Name (tussenvoegsel included), one row
+     * per address as resolve() gives them; people resolve() skips, and rows
+     * without a real address, are not in it. A cell starting with = + - or @ gets a leading apostrophe, so a
+     * spreadsheet does not run it as a formula.
+     *
+     * @param list<object> $recipients
+     */
+    public static function mailchimp_csv(array $recipients): string {
+        $lines = [];
+        $row = static function (array $cells) use (&$lines): void {
+            $lines[] = implode(',', array_map(static function (string $cell): string {
+                $cell = preg_match('/^[=+\-@]/', $cell) ? "'" . $cell : $cell;
+                // Quoted like fputcsv(): when it holds a separator, quote, space or line break.
+                return preg_match('/[,"\s]/', $cell) ? '"' . str_replace('"', '""', $cell) . '"' : $cell;
+            }, $cells));
+        };
+        $row(['Email Address', 'First Name', 'Last Name']);
+        foreach ($recipients as $member) {
+            $email = self::real_email((string) ($member->email ?? ''));
+            if ($email === '') {
+                continue;
+            }
+            $suffix = trim((string) ($member->suffix ?? ''));
+            $row([
+                $email,
+                trim((string) ($member->first_name ?? '')),
+                trim(($suffix !== '' ? $suffix . ' ' : '') . (string) ($member->last_name ?? '')),
+            ]);
+        }
+        return implode("\n", $lines) . "\n";
+    }
+
     /** '' for an empty or @avpvh.local placeholder address. */
     public static function real_email(string $email): string {
         $email = trim($email);

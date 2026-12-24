@@ -16,6 +16,7 @@ class AVPVH_Mailing_Lists_Admin {
             'avpvh_mailing_list_unsource' => 'handle_list_unsource',
             'avpvh_mailing_list_exclude'  => 'handle_list_exclude',
             'avpvh_mailing_list_include'  => 'handle_list_include',
+            'avpvh_mailing_list_export'   => 'handle_list_export',
         ] as $action => $method) {
             add_action('admin_post_' . $action, [self::class, $method]);
         }
@@ -93,6 +94,41 @@ class AVPVH_Mailing_Lists_Admin {
         $list = self::require_list(absint(wp_unslash($_POST['id'] ?? 0)), 'own');
         AVPVH_Mailing_Lists::exclude($list->id, absint(wp_unslash($_POST['member_id'] ?? 0)), sanitize_text_field(wp_unslash($_POST['reason'] ?? '')));
         AVPVH_Mailings_Admin::back(['view' => 'list', 'id' => $list->id, 'excluded' => '1']);
+    }
+
+    /**
+     * The newsletter list's recipients as a CSV for Mailchimp, for its
+     * owners. Only newsletter lists: their addresses are the newsletter
+     * picks of people who asked for it.
+     */
+    public static function handle_list_export(): void {
+        check_admin_referer('avpvh_mailing_list_export');
+        $list = self::require_list(absint(wp_unslash($_POST['id'] ?? 0)), 'own');
+        if ($list->kind !== 'newsletter') {
+            wp_die(esc_html__('Alleen een nieuwsbrieflijst kan voor Mailchimp worden geëxporteerd.', 'avpvh-members'), '', ['response' => 400]);
+        }
+        $export = self::export($list);
+        self::send_download($export['filename'], $export['body']); // @codeCoverageIgnore
+    }
+
+    /** @return array{filename: string, body: string} the Mailchimp CSV of $list */
+    public static function export(object $list): array {
+        return [
+            'filename' => sanitize_file_name('mailchimp-' . $list->name . '-' . current_time('Y-m-d') . '.csv'),
+            'body'     => AVPVH_Mailing_Lists::mailchimp_csv(AVPVH_Mailing_Lists::resolve($list)['recipients']),
+        ];
+    }
+
+    /** @codeCoverageIgnore Sends a CSV download and ends the request. */
+    private static function send_download(string $filename, string $body): never {
+        nocache_headers();
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Content-Length: ' . strlen($body));
+        /** @psalm-suppress TaintedHtml, TaintedTextWithQuotes -- a text/csv attachment, never rendered as HTML; mailchimp_csv() guards formula cells */
+        // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CSV file download, not HTML
+        echo $body;
+        exit;
     }
 
     public static function handle_list_include(): void {
