@@ -200,6 +200,71 @@ de site moet (het kenmerk *nieuwsbrief* uitzetten).
    adres niet. Achternaam met tussenvoegsel. Een cel die met = + - of @
    begint, krijgt een apostrof ervoor. Bestand `mailchimp-<lijst>-<datum>.csv`.
 6. **Andere plugins**: inventaris en de publieke functie; ombouw in hun eigen repo.
+   De publieke functie is gebouwd in 1.0.199:
+   `avpvh_mbrs_mail_address(int $member_id, string $purpose = 'club')`, die
+   `address_for()` aanroept. Een onbekende soort mail telt als clubmail. De
+   oude `avpvh_member_mail_recipient()` blijft bestaan en is gelijk aan de
+   variant voor clubmail. Zie *Inventaris andere plugins* hieronder.
+
+## Inventaris andere plugins
+
+Stand van 2026-12-25, `main` van elke repo.
+
+**avpvh-bookkeeping**
+
+Al via de keuze (`avpvh_member_mail_recipient()`):
+
+- betaalherinneringen (`class-reminder-rules.php` `mail_recipient()`,
+  gebruikt door `class-reminders.php`).
+
+Nog rechtstreeks naar `$member->email`, het primaire adres. Zonder keuze,
+zonder terugval op partner of ouder, en ook naar een adres dat als onjuist
+gemarkeerd staat:
+
+| Waar | Mail |
+|---|---|
+| `class-admin.php` `maybe_send_donation_emails()` | bedankje voor een gift |
+| `class-admin.php` betaalverzoek (`payment_request`) | betaalverzoek voor een contributie- of activiteitspost |
+| `class-admin.php` `send_penningmeester_mail()` | mail van de penningmeester aan een lid |
+| `class-admin.php` `mail_credit_applied()` en `handle_donate_credit()` | tegoed verrekend of geschonken |
+| `class-document-requests.php` | verzoek om een document |
+| `class-disputes.php` `deliver()` | antwoord op een betwisting |
+
+Ombouw: deze plekken vragen `avpvh_mbrs_mail_address($id, 'club')`, en
+vallen terug op `$member->email` als de functie niet bestaat. Het log in
+*Verzonden mails* bewaart het adres waar de mail echt heen ging. Bij een
+terugval op partner of ouder noemt de mail het lid bij naam, zoals de
+herinneringen al doen. Dit wordt een eigen PR in de boekhouding-repo, in de
+sessie van die plugin.
+
+Geen ombouw nodig: die mails gaan niet naar het adres van een lid.
+
+- meldingen aan de penningmeester (functieadres);
+- bestel- en congresbevestigingen (adres uit het bestelformulier);
+- `order_lookup`;
+- antwoord op een ingestuurde bon (het adres van de afzender);
+- fotodeling (adres van de deling);
+- salarisherinnering.
+
+**avpvh-gallery**
+
+- Fotoselectie klaar (`class-photo-shares-mail.php`): gaat naar het
+  Google-account dat toegang tot de Drive-map heeft. Dat moet zo blijven:
+  geen ombouw.
+
+**avpvh-filelist**
+
+- Verstuurt naar adressen die iemand intypt.
+- Versturen naar een groep gaat via deze plugin (`AVPVH_Filelist_Send` en
+  `resolve()`), dus via de keuze sinds 1.0.196.
+
+**avpvh-find-and-view, avpvh-print-map, avpvh-print-website, avpvh-theme-fixes**
+
+- Geen mail aan leden.
+
+**avpvh-link-checker**
+
+- Mailt alleen beheerders over kapotte links: geen ombouw.
 
 Elke fase een eigen PR, met versiesprong. Eerst op pvh.
 

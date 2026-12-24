@@ -529,7 +529,23 @@ class AVPVH_Mailing_Lists {
  * For other plugins (e.g. bookkeeping reminders): where to mail a member.
  * ['email', 'via' => 'self'|'partner'|'ouder', 'member_id' (who owns the
  * address), 'name' (that person's name)], or null when nobody is reachable.
+ * Club mail; same as avpvh_mbrs_mail_address($member_id, 'club').
  */
 function avpvh_member_mail_recipient(int $member_id): ?array {
     return AVPVH_Mailing_Lists::mail_recipient($member_id);
+}
+
+/**
+ * For other plugins: where mail of one kind for a member goes. $purpose
+ * 'club' (payment requests, reminders, credit notices, anything from the
+ * club) or 'newsletter'. The address the member picked for it, otherwise
+ * the primary address, otherwise a current partner's or parent's; never an
+ * address marked wrong. Same shape as avpvh_member_mail_recipient(); null
+ * when nobody is reachable. Not for login or confirmation mail: those go to
+ * the login address itself.
+ *
+ * @return array{email: string, via: string, member_id: int, name: string}|null
+ */
+function avpvh_mbrs_mail_address(int $member_id, string $purpose = 'club'): ?array {
+    return AVPVH_Mailing_Lists::address_for($member_id, in_array($purpose, AVPVH_DB::MAIL_PURPOSES, true) ? $purpose : 'club');
 }
