@@ -102,6 +102,17 @@ check('combine: only allowed statuses, newsletter needs consent',
     array_map(static fn($m) => (int) $m->id, $result['recipients']) === [2]
     && $result['skipped'][0]['reason'] === AVPVH_Mailing_Lists::SKIP_NO_CONSENT && count($result['skipped']) === 1);
 
+$csv = AVPVH_Mailing_Lists::mailchimp_csv([
+    (object) ['email' => 'a@example.test', 'first_name' => 'Anna', 'suffix' => 'van der', 'last_name' => 'Voorbeeld'],
+    (object) ['email' => 'b@example.test', 'first_name' => '=SOM(1)', 'suffix' => '', 'last_name' => 'Proef, Jr'],
+    (object) ['email' => 'x@avpvh.local', 'first_name' => 'Geen', 'last_name' => 'Adres'],
+]);
+check('Mailchimp CSV: header, tussenvoegsel in the last name, quoting, formula guard, no row without an address', $csv === implode("\n", [
+    '"Email Address","First Name","Last Name"',
+    'a@example.test,Anna,"van der Voorbeeld"',
+    "b@example.test,'=SOM(1),\"Proef, Jr\"",
+    '',
+]));
 check('real e-mail: placeholder is not real', AVPVH_Mailing_Lists::real_email('x@avpvh.local') === '');
 check('real e-mail: invalid is not real', AVPVH_Mailing_Lists::real_email('geen adres') === '');
 check('real e-mail: trimmed', AVPVH_Mailing_Lists::real_email(' a@example.test ') === 'a@example.test');

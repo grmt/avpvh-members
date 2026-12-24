@@ -194,6 +194,11 @@ de site moet (het kenmerk *nieuwsbrief* uitzetten).
    In plaats van keuzerondjes per adres: een keuzelijst per soort mail, zodat
    het geen formulier in de tabel wordt.
 5. **CSV-export voor Mailchimp.**
+   Gebouwd in 1.0.198: knop *Exporteer voor Mailchimp* op de pagina van een
+   nieuwsbrieflijst, voor de eigenaars van de lijst. De ontvangers zoals de
+   pagina ze toont (met de terugval op partner of ouder), rijen zonder echt
+   adres niet. Achternaam met tussenvoegsel. Een cel die met = + - of @
+   begint, krijgt een apostrof ervoor. Bestand `mailchimp-<lijst>-<datum>.csv`.
 6. **Andere plugins**: inventaris en de publieke functie; ombouw in hun eigen repo.
 
 Elke fase een eigen PR, met versiesprong. Eerst op pvh.
