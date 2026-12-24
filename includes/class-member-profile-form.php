@@ -1,6 +1,8 @@
 <?php
 defined('ABSPATH') || exit; // @codeCoverageIgnore
 
+require_once __DIR__ . '/redirect.php';
+
 class AVPVH_Member_Profile_Form {
 
     /** Query args that carry a one-off notice; stripped before redirecting back with a new one. */
@@ -430,8 +432,7 @@ class AVPVH_Member_Profile_Form {
         $target  = self::find_identity($member_id, $identity_id);
         $refusal = $target ? self::primary_refusal($target) : '';
         if ($refusal !== '') {
-            wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_error' => $refusal], self::back_url()));
-            exit;
+            avpvh_safe_redirect_exit(add_query_arg(['member_id' => $member_id, 'identity_error' => $refusal], self::back_url()));
         }
 
         if ($target) {

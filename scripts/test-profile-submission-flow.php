@@ -241,6 +241,10 @@ try {
         check($case . ' identity change is rejected without an identity write', !$GLOBALS['primary'] && !$GLOBALS['deleted'] && !$GLOBALS['directory_writes'] && ($exit->kind === 'die' || str_contains((string) $exit->payload, 'identity_error=')));
     }
     reset_profile();
+    $_POST = ['member_id' => 10, 'identity_id' => 999];
+    $exit = profile_action([$form, 'handle_make_primary_identity']);
+    check('an unknown identity id changes nothing', !$GLOBALS['primary'] && !$GLOBALS['directory_writes'] && !$GLOBALS['mail']);
+    reset_profile();
     $_POST = ['member_id' => 10, 'identity_id' => 2];
     $exit = profile_action([$form, 'handle_make_primary_identity']);
     check('verified primary identity updates the directory address and notifies the actor', $GLOBALS['primary'] === [['member' => 10, 'identity' => 2]] && $GLOBALS['directory_writes'][0]['fields'] === ['mail' => 'second10@example.invalid'] && count($GLOBALS['mail']) === 1 && str_contains($exit->payload, 'identity_primary=1'));
