@@ -185,6 +185,14 @@ de site moet (het kenmerk *nieuwsbrief* uitzetten).
    adres bij opslaan in het beheer. Kan los van de rest en eerst.
    Gebouwd in 1.0.193; *onjuist markeren* in 1.0.194.
 4. **Keuze in Mijn gegevens en in het beheer.**
+   Gebouwd in 1.0.197: onder de adrestabel het blok *Waar gaat de mail heen?*
+   met twee keuzelijsten (clubmail, nieuwsbrief), standaard het primaire adres.
+   In *Mijn gegevens* alleen bevestigde adressen; in het beheerblok op het
+   profiel en in Ledendetail ook onbevestigde, met *(onbevestigd)* erachter.
+   Geen ander adres om te kiezen: geen blok. Wie de inlogadressen van het lid
+   mag beheren, mag ook kiezen (ook een ouder voor een minderjarig kind).
+   In plaats van keuzerondjes per adres: een keuzelijst per soort mail, zodat
+   het geen formulier in de tabel wordt.
 5. **CSV-export voor Mailchimp.**
 6. **Andere plugins**: inventaris en de publieke functie; ombouw in hun eigen repo.
 

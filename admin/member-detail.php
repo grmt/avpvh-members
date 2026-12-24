@@ -74,6 +74,7 @@ $identity_primary = !empty($_GET['identity_primary']);
 $identity_error = sanitize_key(wp_unslash($_GET['identity_error'] ?? ''));
 $identity_marked_incorrect = !empty($_GET['identity_marked_incorrect']);
 $identity_marked_correct = !empty($_GET['identity_marked_correct']);
+$mail_choice_saved = !empty($_GET['mail_choice_saved']);
 
 $tab_url = fn(string $tab): string => add_query_arg(
     ['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => $tab],
@@ -134,6 +135,10 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
         <div class="notice notice-success is-dismissible"><p><?php esc_html_e('E-mailadres verwijderd.', 'avpvh-members'); ?></p></div>
     <?php elseif ($identity_primary) : ?>
         <div class="notice notice-success is-dismissible"><p><?php esc_html_e('Primaire identiteit aangepast.', 'avpvh-members'); ?></p></div>
+    <?php elseif ($mail_choice_saved) : ?>
+        <div class="notice notice-success is-dismissible"><p><?php esc_html_e('Keuze voor de mail opgeslagen.', 'avpvh-members'); ?></p></div>
+    <?php elseif ($identity_error === 'mail_choice') : ?>
+        <div class="notice notice-error is-dismissible"><p><?php esc_html_e('Dat adres kan niet gekozen worden. Kies een adres dat niet als onjuist gemarkeerd staat.', 'avpvh-members'); ?></p></div>
     <?php elseif ($identity_marked_incorrect) : ?>
         <div class="notice notice-success is-dismissible"><p><?php esc_html_e('Adres gemarkeerd als onjuist: er gaat geen mail meer naartoe.', 'avpvh-members'); ?></p></div>
     <?php elseif ($identity_marked_correct) : ?>
@@ -367,6 +372,8 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
         </tbody>
     </table>
     </div>
+
+    <?php AVPVH_Member_Profile_Sections::render_mail_choice($member, $identities, true); ?>
 
     <h3 style="margin-top:1rem"><?php esc_html_e('Nieuw e-mailadres koppelen', 'avpvh-members'); ?></h3>
     <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="form-table">

@@ -6,7 +6,7 @@ require_once __DIR__ . '/redirect.php';
 class AVPVH_Member_Profile_Form {
 
     /** Query args that carry a one-off notice; stripped before redirecting back with a new one. */
-    const NOTICE_ARGS = ['identity_added', 'identity_error', 'identity_removed', 'identity_primary', 'identity_requested', 'identity_email_sent', 'email_updated', 'email_error'];
+    const NOTICE_ARGS = ['identity_added', 'identity_error', 'identity_removed', 'identity_primary', 'identity_requested', 'identity_email_sent', 'email_updated', 'email_error', 'mail_choice_saved'];
 
     public function __construct() {
         add_shortcode('avpvh_member_profile', [$this, 'render_shortcode']);
@@ -15,6 +15,7 @@ class AVPVH_Member_Profile_Form {
         add_action('admin_post_avpvh_remove_identity', [$this, 'handle_remove_identity']);
         add_action('admin_post_avpvh_make_primary_identity', [$this, 'handle_make_primary_identity']);
         add_action('admin_post_avpvh_request_identity', [$this, 'handle_request_identity']);
+        add_action('admin_post_avpvh_save_mail_choice', [$this, 'handle_save_mail_choice']);
         add_action('admin_post_avpvh_add_relationship', [$this, 'handle_add_relationship']);
         add_action('admin_post_avpvh_remove_relationship', [$this, 'handle_remove_relationship']);
     }
@@ -448,6 +449,37 @@ class AVPVH_Member_Profile_Form {
 
         wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_primary' => '1'], self::back_url()));
         exit;
+    }
+
+    /**
+     * Saves which address gets club mail and which the newsletter
+     * (AVPVH_DB::set_mail_choice()). Whoever may manage the member's login
+     * addresses may do this; a member administrator may also pick an
+     * unconfirmed address. An empty choice means the primary address.
+     */
+    public function handle_save_mail_choice(): void {
+        check_admin_referer('avpvh_save_mail_choice');
+        if (!is_user_logged_in()) {
+            wp_die(esc_html__('Je moet ingelogd zijn.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 403]);
+        }
+        $member_id  = absint(wp_unslash($_POST['member_id'] ?? 0));
+        $own_member = AVPVH_DB::get_member_by_wp_user(get_current_user_id());
+        $member     = $member_id ? AVPVH_DB::get_member($member_id) : null;
+        if (!$member) {
+            wp_die(esc_html__('Lid niet gevonden.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 404]);
+        }
+        if (!self::can_manage_identities($own_member, $member)) {
+            wp_die(esc_html__('Geen toegang.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 403]);
+        }
+
+        $by_admin = AVPVH_Roles::can_manage_members();
+        $saved = true;
+        foreach (AVPVH_DB::MAIL_PURPOSES as $purpose) {
+            $identity_id = absint(wp_unslash($_POST['mail_' . $purpose] ?? 0));
+            $saved = AVPVH_DB::set_mail_choice($member_id, $purpose, $identity_id ?: null, $by_admin) && $saved;
+        }
+        $notice = $saved ? ['mail_choice_saved' => '1'] : ['identity_error' => 'mail_choice'];
+        avpvh_safe_redirect_exit(add_query_arg(['member_id' => $member_id] + $notice, self::back_url()));
     }
 
     /** One of the member's identity rows by id, or null. */

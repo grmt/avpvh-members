@@ -67,6 +67,11 @@ class AVPVH_Directory {
     }
 }
 class AVPVH_DB {
+    const MAIL_PURPOSES = ['club', 'newsletter'];
+    public static function set_mail_choice(int $member, string $purpose, ?int $identity, bool $by_admin = false): bool {
+        $GLOBALS['choices'][] = compact('member', 'purpose', 'identity', 'by_admin');
+        return $identity !== 99;
+    }
     public static function get_member_by_wp_user(int $id): ?object {
         foreach ($GLOBALS['members'] as $member) { if ($member->wp_user_id === $id) { return $member; } }
         return null;
@@ -117,7 +122,7 @@ function reset_profile(): void {
             (object) ['id' => 2, 'provider' => 'google', 'email' => 'second' . $id . '@example.invalid', 'verified_at' => '2026-01-01', 'is_primary' => 0],
         ];
     }
-    foreach (['writes', 'addresses', 'directory_writes', 'meta', 'mail', 'transients', 'deleted', 'primary', 'relations', 'removed_relations', 'by_admin', 'audit'] as $key) { $GLOBALS[$key] = []; }
+    foreach (['writes', 'addresses', 'directory_writes', 'meta', 'mail', 'transients', 'deleted', 'primary', 'relations', 'removed_relations', 'by_admin', 'audit', 'choices'] as $key) { $GLOBALS[$key] = []; }
     $GLOBALS['remembered_locale'] = null;
     $_POST = ['member_id' => 10, 'first_name' => '<b>Fictief</b>', 'last_name' => 'Voorbeeld', 'passport_name' => 'Fictief (Voorbeeld)', 'initials' => 'f v', 'phone' => '0100000000', 'street' => 'Teststraat', 'postal_code' => '1234 AB', 'user_locale' => 'en_GB'];
 }
@@ -240,6 +245,33 @@ try {
         $exit = profile_action([$form, $handler]);
         check($case . ' identity change is rejected without an identity write', !$GLOBALS['primary'] && !$GLOBALS['deleted'] && !$GLOBALS['directory_writes'] && ($exit->kind === 'die' || str_contains((string) $exit->payload, 'identity_error=')));
     }
+    // Which address gets club mail and which the newsletter.
+    reset_profile();
+    $_POST = ['member_id' => 10, 'mail_club' => '2', 'mail_newsletter' => ''];
+    $exit = profile_action([$form, 'handle_save_mail_choice']);
+    check('a member saves both mail choices; empty means the primary', $GLOBALS['choices'] === [
+        ['member' => 10, 'purpose' => 'club', 'identity' => 2, 'by_admin' => false],
+        ['member' => 10, 'purpose' => 'newsletter', 'identity' => null, 'by_admin' => false],
+    ] && str_contains($exit->payload, 'mail_choice_saved=1') && str_contains($exit->payload, 'member_id=10'));
+    reset_profile();
+    $_POST = ['member_id' => 30, 'mail_club' => '2'];
+    $exit = profile_action([$form, 'handle_save_mail_choice']);
+    check('someone else\'s mail choice is refused', $exit->kind === 'die' && $exit->status === 403 && !$GLOBALS['choices']);
+    $GLOBALS['officer'] = true;
+    profile_action([$form, 'handle_save_mail_choice']);
+    check('a member administrator may, and may pick an unconfirmed address', ($GLOBALS['choices'][0]['by_admin'] ?? false) === true);
+    reset_profile();
+    $_POST = ['member_id' => 10, 'mail_club' => '99', 'mail_newsletter' => '2'];
+    $exit = profile_action([$form, 'handle_save_mail_choice']);
+    check('an address that cannot be picked says so; the other choice is still saved', str_contains($exit->payload, 'identity_error=mail_choice')
+        && count($GLOBALS['choices']) === 2);
+    reset_profile();
+    $_POST = ['member_id' => 999];
+    check('an unknown member is not found', profile_action([$form, 'handle_save_mail_choice'])->status === 404);
+    reset_profile();
+    $GLOBALS['actor'] = 0;
+    check('logged out: refused', profile_action([$form, 'handle_save_mail_choice'])->status === 403 && !$GLOBALS['choices']);
+
     reset_profile();
     $_POST = ['member_id' => 10, 'identity_id' => 999];
     $exit = profile_action([$form, 'handle_make_primary_identity']);
