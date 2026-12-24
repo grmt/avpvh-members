@@ -1408,28 +1408,30 @@ class AVPVH_DB {
      * (mail_club, mail_newsletter). False when the address does not qualify.
      */
     public static function set_mail_choice(int $member_id, string $purpose, ?int $identity_id, bool $by_admin = false): bool {
-        global $wpdb;
-        if (!in_array($purpose, self::MAIL_PURPOSES, true)) {
-            return false;
-        }
         $identities = self::get_member_identities($member_id);
         $target = null;
-        foreach ($identities as $row) {
-            if ($identity_id !== null && (int) $row->id === $identity_id) {
+        foreach ($identity_id === null ? [] : $identities as $row) {
+            if ((int) $row->id === $identity_id) {
                 $target = $row;
             }
         }
-        if ($identity_id !== null && (!$target || !self::can_pick_for_mail($target, $by_admin))) {
+        $pick = $target && empty($target->is_primary) ? (int) $target->id : 0;
+        if (!in_array($purpose, self::MAIL_PURPOSES, true)
+            || ($identity_id !== null && (!$target || !self::can_pick_for_mail($target, $by_admin)))
+            || !self::write_mail_choice($member_id, $purpose, $pick)) {
             return false;
         }
-        $column = 'use_for_' . $purpose;
-        $old = '';
-        foreach ($identities as $row) {
-            if (!empty($row->$column)) {
-                $old = (string) $row->email;
-            }
+        $old = self::picked_email($identities, $purpose);
+        $new = $pick ? (string) $target->email : '';
+        if ($old !== $new) {
+            self::log_member_change($member_id, 'mail_' . $purpose, $old !== '' ? $old : null, $new !== '' ? $new : null);
         }
-        $pick = $target && empty($target->is_primary) ? (int) $target->id : 0;
+        return true;
+    }
+
+    /** Sets the $purpose pick of the member to identity $pick (0: none), in one statement. */
+    private static function write_mail_choice(int $member_id, string $purpose, int $pick): bool {
+        global $wpdb;
         // One literal statement per purpose: a column name is no placeholder.
         if ($purpose === 'club') {
             $result = $wpdb->query($wpdb->prepare(
@@ -1442,14 +1444,18 @@ class AVPVH_DB {
                 $pick, $member_id
             ));
         }
-        if ($result === false) {
-            return false;
+        return $result !== false;
+    }
+
+    /** The address among $identities picked for $purpose, or ''. */
+    private static function picked_email(array $identities, string $purpose): string {
+        $column = 'use_for_' . $purpose;
+        foreach ($identities as $row) {
+            if (!empty($row->$column)) {
+                return (string) $row->email;
+            }
         }
-        $new = $pick ? (string) $target->email : '';
-        if ($old !== $new) {
-            self::log_member_change($member_id, 'mail_' . $purpose, $old !== '' ? $old : null, $new !== '' ? $new : null);
-        }
-        return true;
+        return '';
     }
 
     /** Whether an identity row may be picked for mail; unconfirmed only by a member administrator. */
