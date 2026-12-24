@@ -150,10 +150,10 @@ final class AVPVH_Login_Aliases {
     }
 
     /** Revoke in LDAP before reporting deletion; leave SQL intact on failure. */
-    public static function delete_identity(int $member_id, int $identity_id): bool {
+    public static function delete_identity(int $member_id, int $identity_id, bool $by_admin = false): bool {
         global $wpdb;
-        $result = self::with_lock($member_id, static function () use ($member_id, $identity_id, $wpdb) {
-            if (!AVPVH_DB::can_delete_identity(AVPVH_DB::get_member_identities($member_id), $identity_id)) {
+        $result = self::with_lock($member_id, static function () use ($member_id, $identity_id, $by_admin, $wpdb) {
+            if (!AVPVH_DB::can_delete_identity(AVPVH_DB::get_member_identities($member_id), $identity_id, $by_admin)) {
                 return new \WP_Error('avpvh_alias_parent', 'Controleer de resterende inlogadressen en aliassen.');
             }
             $result = self::enabled() ? self::write_aliases($member_id, $identity_id) : true;

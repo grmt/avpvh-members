@@ -137,7 +137,7 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
     <?php elseif ($identity_error === 'onvolledig') : ?>
         <div class="notice notice-error is-dismissible"><p><?php esc_html_e('Vul een e-mailadres in.', 'avpvh-members'); ?></p></div>
     <?php elseif ($identity_error === 'laatste') : ?>
-        <div class="notice notice-error is-dismissible"><p><?php esc_html_e('Dit is het enige geverifieerde inlogadres van dit lid en kan niet weg. Koppel hieronder een ander adres en laat het lid daarmee één keer inloggen; daarna kan dit adres weg. Een niet-geverifieerd adres kun je altijd verwijderen.', 'avpvh-members'); ?></p></div>
+        <div class="notice notice-error is-dismissible"><p><?php esc_html_e('Dit adres kan niet weg: verwijder eerst de aliassen eronder.', 'avpvh-members'); ?></p></div>
     <?php elseif (sanitize_key(wp_unslash($_GET['address_error'] ?? '')) === 'open') : ?>
         <div class="notice notice-error is-dismissible"><p><?php esc_html_e('Niet opgeslagen: er kan maar één adres doorlopen tot heden. Geef eerst het andere doorlopende adres een einddatum.', 'avpvh-members'); ?></p></div>
     <?php elseif (!empty($_GET['address_updated'])) : ?>
@@ -340,11 +340,11 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
                         <button type="submit" class="button button-small"><?php esc_html_e('Maak primair', 'avpvh-members'); ?></button>
                     </form>
                     <?php endif; ?>
-                    <?php if (!AVPVH_DB::can_delete_identity($identities, (int) $identity->id)) : ?>
-                    <span class="description" title="<?php esc_attr_e('Verwijder eerst eventuele aliassen en zorg dat er een ander bevestigd adres overblijft.', 'avpvh-members'); ?>"><?php esc_html_e('Niet verwijderbaar', 'avpvh-members'); ?></span>
+                    <?php if (!AVPVH_DB::can_delete_identity($identities, (int) $identity->id, true)) : ?>
+                    <span class="description" title="<?php esc_attr_e('Verwijder eerst de aliassen van dit adres.', 'avpvh-members'); ?>"><?php esc_html_e('Niet verwijderbaar', 'avpvh-members'); ?></span>
                     <?php else : ?>
                     <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block"
-                        data-avpvh-confirm="<?php echo esc_attr(__('Dit e-mailadres verwijderen?', 'avpvh-members')); ?>">
+                        data-avpvh-confirm="<?php echo esc_attr($identity->is_primary ? __('Dit is het primaire adres. Een ander adres van het lid wordt primair; is er geen, dan heeft het lid geen e-mailadres meer. Doorgaan?', 'avpvh-members') : __('Dit e-mailadres verwijderen?', 'avpvh-members')); ?>">
                         <?php wp_nonce_field('avpvh_delete_identity'); ?>
                         <input type="hidden" name="action" value="avpvh_delete_identity">
                         <input type="hidden" name="member_id" value="<?php echo esc_attr($member_id); ?>">

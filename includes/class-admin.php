@@ -694,14 +694,18 @@ class AVPVH_Admin {
         $this->require_elevated_target_admin($member_id);
         $identity_id = absint(wp_unslash($_POST['identity_id'] ?? 0));
 
-        // Same rule as the self-service member-profile page (see
-        // AVPVH_DB::can_delete_identity()): never the last verified login.
-        if (!AVPVH_DB::can_delete_identity(AVPVH_DB::get_member_identities($member_id), $identity_id)) {
+        // A member administrator may remove any address, the primary one
+        // included; only an alias must go before its parent (see
+        // AVPVH_DB::can_delete_identity()).
+        $identities = AVPVH_DB::get_member_identities($member_id);
+        $target = current(array_filter($identities, fn($i) => (int) $i->id === $identity_id));
+        $member = AVPVH_DB::get_member($member_id);
+        if (!$target || !$member || !AVPVH_DB::can_delete_identity($identities, $identity_id, true)) {
             wp_safe_redirect(add_query_arg(['page' => 'avpvh-member-detail', 'id' => $member_id, 'identity_error' => 'laatste'], admin_url('admin.php')));
             exit;
         }
 
-        if (AVPVH_DB::delete_identity_by_id($member_id, $identity_id) === false) {
+        if (!AVPVH_Member_Profile_Form::remove_identity_as_admin($member, $target)) {
             wp_die(esc_html__('Verwijderen is niet gelukt. Kies een ander primair adres als je dit adres als primair gebruikt. Probeer het anders later opnieuw.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 503]);
         }
 
@@ -857,6 +861,11 @@ class AVPVH_Admin {
         $result = AVPVH_Directory::update_user($member->lldap_user_id, ['mail' => $email]);
         if (is_wp_error($result)) {
             $this->redirect_after_member_action($member_id, ['tab' => 'contact', 'email_error' => '1'], ['email_error' => '1']);
+        }
+        // Show a typed-in address on the member's own page right away, as
+        // unconfirmed, instead of only after their first login.
+        if (!str_ends_with(strtolower($email), '@avpvh.local')) {
+            AVPVH_DB::sync_primary_email_identity($member_id, $email, false);
         }
 
         $this->redirect_after_member_action($member_id, ['tab' => 'contact', 'email_updated' => '1'], ['email_updated' => '1']);

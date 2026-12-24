@@ -73,7 +73,8 @@ final class AVPVH_DB extends Test_Empty_Stub {
     public static function get_member($id) { return (int) $id === 7 ? self::$member : null; }
     public static function get_login_stats_for_email($email) { return (object) ['first_login' => null, 'last_login' => null]; }
     public static function get_member_identities($id) { return [(object) ['id' => 11, 'provider' => 'email', 'email' => 'fixture@example.invalid', 'verified_at' => '2026-01-01', 'is_primary' => 0]]; }
-    public static function can_delete_identity($identities, $id) { return true; }
+    public static bool $identity_deletable = true;
+    public static function can_delete_identity($identities, $id) { return self::$identity_deletable; }
     public static function get_name_aliases($id) { return [(object) ['id' => 12, 'first_name' => 'Fictief', 'last_name' => 'Alias', 'conflicts' => [], 'alias_type' => 'historical', 'valid_from' => null, 'valid_until' => null, 'source' => 'Fixture', 'note' => 'Fixture']]; }
     public static function get_addresses($id) {
         if (self::$without_addresses) { return []; }
@@ -197,6 +198,15 @@ $history_html = (static function (): string { ob_start(); include AVPVH_PLUGIN_D
 check('Ledendetail: address question link opens history immediately', str_contains($history_html, 'id="avpvh-address-history" open')
     && str_contains($history_html, 'page=avpvh-address-review&amp;member_id=7#persoon-7'));
 unset($_GET['section']);
+AVPVH_DB::$identity_deletable = false;
+$_GET['identity_error'] = 'laatste';
+$alias_html = (static function (): string { ob_start(); include AVPVH_PLUGIN_DIR . 'admin/member-detail.php'; return (string) ob_get_clean(); })();
+AVPVH_DB::$identity_deletable = true;
+unset($_GET['identity_error']);
+check('Ledendetail: an address with aliases shows why it cannot go, and no delete form',
+    str_contains($alias_html, 'Dit adres kan niet weg: verwijder eerst de aliassen eronder.')
+    && str_contains($alias_html, 'title="Verwijder eerst de aliassen van dit adres."')
+    && !str_contains($alias_html, 'value="avpvh_delete_identity"'));
 
 $box = [];
 foreach ($boxes as [, $group, $attrs]) {

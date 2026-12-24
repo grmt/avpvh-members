@@ -82,8 +82,9 @@ class AVPVH_DB {
     }
     public static function add_member_address(int $id, array $address, bool $member_entered): void { $GLOBALS['addresses'][] = compact('id', 'address', 'member_entered'); }
     public static function get_member_identities(int $id): array { return $GLOBALS['identities'][$id] ?? []; }
-    public static function can_delete_identity(array $identities, int $id): bool { return $GLOBALS['allow_delete']; }
-    public static function delete_identity_by_id(int $member, int $identity): bool {
+    public static function can_delete_identity(array $identities, int $id, bool $by_admin = false): bool { $GLOBALS['by_admin'][] = $by_admin; return $GLOBALS['allow_delete']; }
+    public static function log_member_change(int $member, string $field, ?string $old, ?string $new): void { $GLOBALS['audit'][] = compact('member', 'field', 'old', 'new'); }
+    public static function delete_identity_by_id(int $member, int $identity, bool $by_admin = false): bool {
         if ($GLOBALS['delete_error']) { return false; }
         $GLOBALS['deleted'][] = compact('member', 'identity');
         return true;
@@ -116,7 +117,7 @@ function reset_profile(): void {
             (object) ['id' => 2, 'provider' => 'google', 'email' => 'second' . $id . '@example.invalid', 'verified_at' => '2026-01-01', 'is_primary' => 0],
         ];
     }
-    foreach (['writes', 'addresses', 'directory_writes', 'meta', 'mail', 'transients', 'deleted', 'primary', 'relations', 'removed_relations'] as $key) { $GLOBALS[$key] = []; }
+    foreach (['writes', 'addresses', 'directory_writes', 'meta', 'mail', 'transients', 'deleted', 'primary', 'relations', 'removed_relations', 'by_admin', 'audit'] as $key) { $GLOBALS[$key] = []; }
     $GLOBALS['remembered_locale'] = null;
     $_POST = ['member_id' => 10, 'first_name' => '<b>Fictief</b>', 'last_name' => 'Voorbeeld', 'passport_name' => 'Fictief (Voorbeeld)', 'initials' => 'f v', 'phone' => '0100000000', 'street' => 'Teststraat', 'postal_code' => '1234 AB', 'user_locale' => 'en_GB'];
 }
@@ -251,6 +252,25 @@ try {
     $GLOBALS['delete_error'] = true;
     $exit = profile_action([$form, 'handle_remove_identity']);
     check('failed directory revocation shows an error without a removal notification', $exit->kind === 'die' && $exit->status === 503 && !$GLOBALS['mail'] && !$GLOBALS['deleted']);
+    reset_profile();
+    $_POST = ['member_id' => 10, 'identity_id' => 2];
+    profile_action([$form, 'handle_remove_identity']);
+    check('a member removes an address under the member rule', $GLOBALS['by_admin'] === [false] && $GLOBALS['deleted'] === [['member' => 10, 'identity' => 2]] && !$GLOBALS['primary']);
+    reset_profile();
+    $GLOBALS['officer'] = true;
+    $_POST = ['member_id' => 10, 'identity_id' => 1];
+    $exit = profile_action([$form, 'handle_remove_identity']);
+    check('the secretary removes a primary address: the other one becomes primary, in the directory too',
+        $GLOBALS['by_admin'] === [true] && $GLOBALS['primary'] === [['member' => 10, 'identity' => 2]]
+        && $GLOBALS['directory_writes'][0]['fields'] === ['mail' => 'second10@example.invalid']
+        && $GLOBALS['audit'] === [['member' => 10, 'field' => 'email', 'old' => 'first10@example.invalid', 'new' => 'second10@example.invalid']]
+        && $GLOBALS['deleted'] === [['member' => 10, 'identity' => 1]] && str_contains($exit->payload, 'identity_removed=1'));
+    reset_profile();
+    $GLOBALS['officer'] = true;
+    $GLOBALS['directory_error'] = true;
+    $_POST = ['member_id' => 10, 'identity_id' => 1];
+    $exit = profile_action([$form, 'handle_remove_identity']);
+    check('a directory failure keeps the primary address', $exit->status === 503 && !$GLOBALS['deleted'] && !$GLOBALS['primary'] && !$GLOBALS['mail']);
     reset_profile();
     $_POST = ['member_id' => 10, 'identity_id' => 999];
     profile_action([$form, 'handle_remove_identity']);

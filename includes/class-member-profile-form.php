@@ -323,24 +323,27 @@ class AVPVH_Member_Profile_Form {
         }
 
         $identities = AVPVH_DB::get_member_identities($member_id);
-        // Never the last verified login; an unverified one can always go.
-        if (!AVPVH_DB::can_delete_identity($identities, $identity_id)) {
+        // A member: never the primary or the last verified login. A member
+        // administrator may remove any address (see can_delete_identity()).
+        $by_admin = AVPVH_Roles::can_manage_members();
+        if (!AVPVH_DB::can_delete_identity($identities, $identity_id, $by_admin)) {
             wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_error' => 'last_identity'], self::back_url()));
             exit;
         }
 
-        $removed_email = null;
-        $removed_provider = null;
+        $removed = null;
         foreach ($identities as $identity) {
             if ((int) $identity->id === $identity_id) {
-                $removed_email = $identity->email;
-                $removed_provider = $identity->provider;
+                $removed = $identity;
                 break;
             }
         }
 
-        if ($removed_email) {
-            if (AVPVH_DB::delete_identity_by_id($member_id, $identity_id) === false) {
+        if ($removed) {
+            $removed_email = $removed->email;
+            $removed_provider = $removed->provider;
+            $done = $by_admin ? self::remove_identity_as_admin($member, $removed) : AVPVH_DB::delete_identity_by_id($member_id, $identity_id);
+            if (!$done) {
                 wp_die(esc_html__('Verwijderen is niet gelukt. Kies een ander primair adres als je dit adres als primair gebruikt. Probeer het anders later opnieuw.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 503]);
             }
             self::notify_identity_change($member, $own_member, 'verwijderd', $removed_provider, $removed_email);
@@ -348,6 +351,52 @@ class AVPVH_Member_Profile_Form {
 
         wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_removed' => '1'], self::back_url()));
         exit;
+    }
+
+    /**
+     * A member administrator removes an address. When it is the primary one,
+     * another address of the member becomes primary first (a confirmed one
+     * if there is one) and the directory's contact e-mail follows it; with
+     * no other address left, the directory gets the placeholder, as when the
+     * contact address is cleared. False when a step failed.
+     */
+    public static function remove_identity_as_admin(object $member, object $identity): bool {
+        return (empty($identity->is_primary) || self::hand_over_primary($member, $identity))
+            && AVPVH_DB::delete_identity_by_id((int) $member->id, (int) $identity->id, true);
+    }
+
+    /** Moves the primary role away from $identity before it is removed. */
+    private static function hand_over_primary(object $member, object $identity): bool {
+        $member_id = (int) $member->id;
+        $next      = self::next_primary(AVPVH_DB::get_member_identities($member_id), (int) $identity->id);
+        // Directory first: if the flag below then fails, the next login
+        // re-marks the primary from the directory's address.
+        $mail   = $next ? (string) $next->email : $member->lldap_user_id . '@avpvh.local';
+        $result = AVPVH_Directory::update_user((string) $member->lldap_user_id, ['mail' => $mail]);
+        if (is_wp_error($result)) {
+            // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- operational directory failure, no address
+            error_log("AVPVH_Member_Profile_Form: new contact e-mail for member {$member_id} not stored: " . $result->get_error_message());
+            return false;
+        }
+        if ($next && !AVPVH_DB::set_primary_identity($member_id, (int) $next->id)) {
+            return false;
+        }
+        AVPVH_DB::log_member_change($member_id, 'email', (string) $identity->email, $next ? $mail : null);
+        return true;
+    }
+
+    /** The member's other own address to make primary, a confirmed one first; null when there is none. */
+    private static function next_primary(array $identities, int $leaving_id): ?object {
+        $next = null;
+        foreach ($identities as $row) {
+            if ((int) $row->id === $leaving_id || !empty($row->alias_of)) {
+                continue;
+            }
+            if (!$next || (!empty($row->verified_at) && empty($next->verified_at))) {
+                $next = $row;
+            }
+        }
+        return $next;
     }
 
     /**

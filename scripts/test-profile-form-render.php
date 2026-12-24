@@ -139,6 +139,12 @@ class AVPVH_I18n {
     public static function get_supported_locales() { return ['nl_NL' => 'Nederlands', 'en_GB' => 'English']; }
 }
 
+defined('HOUR_IN_SECONDS') || define('HOUR_IN_SECONDS', 3600);
+defined('DAY_IN_SECONDS') || define('DAY_IN_SECONDS', 86400);
+if (!function_exists('is_email')) {
+    function is_email($email) { return filter_var($email, FILTER_VALIDATE_EMAIL) !== false; }
+}
+require_once dirname(__DIR__) . '/includes/class-email-identity.php';
 require_once dirname(__DIR__) . '/tests/fixtures/access-session.php';
 require_once getenv('AVPVH_PROFILE_TEST_CLASS') ?: dirname(__DIR__) . '/includes/class-member-profile-form.php';
 if (!getenv('AVPVH_PROFILE_TEST_CLASS')) {
@@ -197,6 +203,9 @@ check('own profile: summary card with badges, groups, roles, household', $has($h
 check('own profile: current address, not the old one', $has($h, 'Fictieve Laan') && $lacks($h, 'Oude Straat'));
 check('own profile: self-service identities, consent, newsletter, blogging, audit', $has($h, 'Inlog-e-mailadressen', 'Zichtbaarheid in ledenlijst', 'Nieuwsbrief', 'Bloggen', 'Wijzigingsgeschiedenis'));
 check('own profile: no admin-only fields or notes', $lacks($h, 'name="birth_date"', 'Beheerder bewerkt', 'avpvh-admin-emails', 'Je bewerkt het profiel van'));
+check('own profile: an unverified address gets a Bevestigen button that resends its link',
+    $has($h, 'name="email" value="lid1-2@example.test"', '>Bevestigen</button>') && $lacks($h, 'name="email" value="lid1-1@example.test"', 'Vraag om bevestiging'));
+check('own profile: the primary address explains why it cannot be removed', $has($h, 'Het primaire adres kan niet worden verwijderd.'));
 check('own profile: initials warning, emergency member chosen, locale from user meta', $has($h, 'A.B.', 'value="3"  selected', 'value="en_GB"  selected'));
 check('own profile: no membership request for an active member', $lacks($h, 'Lidmaatschap aanvragen'));
 check('own profile: own birth year and birthplace, read-only', $has($h, 'Geboortedatum en -plaats', '1980, Fictiefdorp') && $lacks($h, 'name="birth_place"'));
@@ -228,6 +237,12 @@ check('admin edit: no self-service sections', $lacks($h, 'Zichtbaarheid in leden
 
 $h = render(['user' => 900, 'admin' => true], ['member_id' => '1']);
 check('admin cannot link someone else’s Google account', $lacks($h, '/oauth/google/', 'avpvh_unlink_oauth'));
+check('admin edit: ask for confirmation of an unverified address only',
+    $has($h, 'avpvh_request_email_confirmation', 'name="identity_id" value="12"', 'Vraag om bevestiging') && $lacks($h, '>Bevestigen</button>'));
+$h2 = render(['user' => 900, 'admin' => true], ['member_id' => '1', 'identity_confirmation_requested' => '1']);
+check('admin edit: notice after asking for confirmation', $has($h2, 'Bevestigingslink verstuurd naar dat adres.'));
+$h3 = render(['user' => 900, 'admin' => true], ['member_id' => '1', 'identity_confirmed' => '1']);
+check('notice after confirming an address', $has($h3, 'E-mailadres bevestigd.'));
 check('admin edit: birth year when no date', $has($h, 'value="1980"', 'alfa@example.test'));
 check('admin edit: birthplace field', $has($h, 'name="birth_place"', 'value="Fictiefdorp"') && $lacks($h, 'Geboortedatum en -plaats'));
 

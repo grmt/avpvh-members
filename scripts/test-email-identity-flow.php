@@ -4,6 +4,7 @@ declare(strict_types=1);
 /** Exercise the real e-mail confirmation handlers with fictional accounts and in-memory storage. */
 define('ABSPATH', __DIR__ . '/');
 define('HOUR_IN_SECONDS', 3600);
+define('DAY_IN_SECONDS', 86400);
 
 final class Email_Flow_Exit extends Error {
     public function __construct(public string $kind, public int $status = 0, public string $body = '') {}
@@ -29,7 +30,15 @@ function get_current_user_id(): int { return $GLOBALS['actor']; }
 function get_userdata(int $id): ?WP_User { return $id > 0 ? new WP_User($id) : null; }
 function home_url(string $path): string { return 'https://club.example.invalid' . $path; }
 function rest_url(string $path): string { return home_url('/wp-json/' . $path); }
-function add_query_arg(array $args, string $url): string { return $url . '?' . http_build_query($args); }
+function add_query_arg(array $args, string $url): string { return $url . (str_contains($url, '?') ? '&' : '?') . http_build_query($args); }
+function remove_query_arg(array $keys, string $url): string { return $url; }
+function wp_get_referer(): string|false { return $GLOBALS['referer'] ?? false; }
+function admin_url(string $path = ''): string { return home_url('/wp-admin/' . $path); }
+function current_user_can(string $cap): bool { return in_array($cap, $GLOBALS['caps'] ?? [], true); }
+class AVPVH_Roles {
+    public static function can_manage_members(): bool { return $GLOBALS['member_admin'] ?? false; }
+    public static function member_has_elevated_access(int $id): bool { return $id === 45; }
+}
 function add_action(string $hook, mixed ...$args): void {}
 function check_admin_referer(string $action): void { $GLOBALS['nonces'][] = $action; }
 function register_rest_route(string $namespace, string $path, array $args): void { $GLOBALS['route'] = [$namespace, $path, $args]; }
@@ -69,6 +78,7 @@ class AVPVH_DB {
     public static function normalize_identity_email(string $email): string { return strtolower(trim($email)); }
     public static function get_member_identity_count(int $id): int { return $GLOBALS['identity_count']; }
     public static function get_identity_by_email(string $email): ?object { return $GLOBALS['identity_owner']; }
+    public static function get_member_identities(int $id): array { return $GLOBALS['identities'][$id] ?? []; }
     public static function get_member_by_email(string $email): ?object { return $GLOBALS['directory_owner']; }
     public static function ensure_identity(int $id, string $provider, string $email, bool $primary, bool $verified): bool {
         $GLOBALS['saved'][] = compact('id', 'provider', 'email', 'primary', 'verified');
@@ -90,6 +100,9 @@ function reset_flow(): void {
     $GLOBALS['identity_owner'] = $GLOBALS['directory_owner'] = null;
     $GLOBALS['ensure_result'] = true;
     $GLOBALS['no_cache'] = false;
+    $GLOBALS['member_admin'] = false;
+    $GLOBALS['referer'] = false;
+    $GLOBALS['identities'] = [];
     $_POST = ['member_id' => 10, 'email' => 'NEW@example.invalid'];
 }
 function run_flow(callable $callback): Email_Flow_Exit {
@@ -194,6 +207,68 @@ foreach (['claimed_later', 'save_refused', 'member_deleted', 'no_wp_account'] as
 reset_flow();
 $GLOBALS['transients'][AVPVH_Email_Identity::token_key('wrong-mode')] = wp_json_encode(['mode' => 'login']);
 check('tokens with the wrong purpose are rejected', run_flow(fn() => $flow->handle_confirm(new WP_REST_Request('GET', ['token' => 'wrong-mode'])))->status === 400);
+
+// Confirming an address the member already has (the "Bevestigen" button).
+reset_flow();
+$GLOBALS['identity_owner'] = (object) ['member_id' => 10, 'provider' => 'google'];
+request_address($flow);
+$exit = run_flow(fn() => $flow->handle_confirm(new WP_REST_Request('POST', ['token' => token_from_mail()])));
+check('confirming an own address keeps its login method', ($GLOBALS['saved'][0]['provider'] ?? '') === 'google' && $GLOBALS['saved'][0]['verified'] === true);
+check('confirming an own address says so', str_contains($exit->body, 'identity_confirmed=1') && ($GLOBALS['notifications'][0][2] ?? '') === 'bevestigd');
+
+// The board asks a member to confirm an address ("Vraag om bevestiging").
+$unverified = (object) ['id' => 5, 'email' => 'typed@example.invalid', 'verified_at' => null, 'alias_of' => null];
+function board_request(AVPVH_Email_Identity $flow, int $member_id = 10, int $identity_id = 5): Email_Flow_Exit {
+    $_POST = ['member_id' => $member_id, 'identity_id' => $identity_id];
+    $exit = run_flow([$flow, 'handle_request_confirmation']);
+    if ($GLOBALS['jobs']) {
+        $flow->deliver(array_shift($GLOBALS['jobs']));
+    }
+    return $exit;
+}
+reset_flow();
+$GLOBALS['identities'][10] = [$unverified];
+$exit = board_request($flow);
+check('only member admins may ask for a confirmation', $exit->status === 403 && !$GLOBALS['mail']);
+reset_flow();
+$GLOBALS['member_admin'] = true;
+$GLOBALS['identities'][45] = [$unverified];
+check('a member with elevated access needs a site admin', board_request($flow, 45)->status === 403 && !$GLOBALS['mail']);
+$GLOBALS['caps'] = ['manage_options'];
+check('a site admin may ask a member with elevated access', board_request($flow, 45)->status === 302 && count($GLOBALS['mail']) === 1);
+$GLOBALS['caps'] = [];
+reset_flow();
+$GLOBALS['member_admin'] = true;
+$GLOBALS['referer'] = 'https://club.example.invalid/member-profile/?member_id=10';
+$GLOBALS['identities'][10] = [$unverified];
+$GLOBALS['identity_owner'] = (object) ['member_id' => 10, 'provider' => 'email'];
+$exit = board_request($flow);
+$token = token_from_mail();
+$key = AVPVH_Email_Identity::token_key($token);
+check('the request mails the address on file and returns to the page it came from',
+    ($GLOBALS['mail'][0]['to'] ?? '') === 'typed@example.invalid' && $exit->body === 'https://club.example.invalid/member-profile/?member_id=10&identity_confirmation_requested=1');
+check('the mail says the administration added the address', str_contains($GLOBALS['mail'][0]['body'], 'ledenadministratie'));
+check('a requested link stays valid for seven days', ($GLOBALS['ttls'][$key] ?? 0) === 7 * DAY_IN_SECONDS);
+check('the stored token holds no mail text or lifetime', json_decode($GLOBALS['transients'][$key], true) === ['mode' => 'add', 'member_id' => 10, 'email' => 'typed@example.invalid']);
+$exit = run_flow(fn() => $flow->handle_confirm(new WP_REST_Request('POST', ['token' => $token])));
+check('clicking the requested link confirms the address', str_contains($exit->body, 'identity_confirmed=1') && $GLOBALS['saved'][0]['verified'] === true);
+foreach ([
+    'verified' => (object) ['id' => 5, 'email' => 'typed@example.invalid', 'verified_at' => '2026-01-01', 'alias_of' => null],
+    'placeholder' => (object) ['id' => 5, 'email' => 'x@avpvh.local', 'verified_at' => null, 'alias_of' => null],
+    'alias' => (object) ['id' => 5, 'email' => 'typed@example.invalid', 'verified_at' => null, 'alias_of' => 4],
+] as $case => $identity) {
+    reset_flow();
+    $GLOBALS['member_admin'] = true;
+    $GLOBALS['identities'][10] = [$identity];
+    $exit = board_request($flow);
+    check($case . ' address gets no confirmation link', str_contains($exit->body, 'identity_error=not_confirmable') && !$GLOBALS['mail']);
+}
+reset_flow();
+$GLOBALS['member_admin'] = true;
+$GLOBALS['identities'][10] = [$unverified];
+check('another member\'s identity id is refused', str_contains(board_request($flow, 10, 6)->body, 'identity_error=not_confirmable'));
+$GLOBALS['transients']['avpvh_email_identity_sent_10'] = 5;
+check('board requests share the hourly limit', str_contains(board_request($flow)->body, 'identity_error=too_many_mails') && !$GLOBALS['mail']);
 
 $failures = 0;
 foreach ($results as [$label, $ok]) {

@@ -212,8 +212,12 @@ try {
     check('periodic retry never restores a deleted alias', $backend->users['fixture.member']['login_aliases'] === ['google@example.test']);
     $primary = AVPVH_DB::get_identity_by_email('primary@example.test');
     check('primary cannot be falsely reported as revoked', !AVPVH_DB::delete_identity_by_id(1, (int) $primary->id));
+    // As "Maak primair" does it: the flag first, then the directory.
+    AVPVH_DB::set_primary_identity(1, (int) AVPVH_DB::get_identity_by_email('google@example.test')->id);
     AVPVH_Directory::update_user('fixture.member', ['mail' => 'google@example.test']);
     check('choosing a new primary preserves the old verified login', $backend->users['fixture.member']['login_aliases'] === ['primary@example.test'] && AVPVH_DB::get_member(1)->email === 'google@example.test');
+    $google = AVPVH_DB::get_identity_by_email('google@example.test');
+    check('a member cannot remove the primary address', !AVPVH_DB::delete_identity_by_id(1, (int) $google->id) && AVPVH_DB::get_identity_by_email('google@example.test') !== null);
     check('old primary can now be removed', AVPVH_DB::delete_identity_by_id(1, (int) $primary->id) && $backend->users['fixture.member']['login_aliases'] === []);
     $backend->fail = true;
     AVPVH_DB::ensure_identity(1, 'email', 'retry@example.test', false, true);
@@ -248,6 +252,16 @@ try {
         count(AVPVH_DB::get_member_identities(1)) === 2
         && AVPVH_DB::get_identity_by_email('separate@example.test') !== null
         && $backend->users['fixture.member']['login_aliases'] === ['separate@example.test']);
+    $typed = fn(): ?object => $wpdb->get_row("SELECT email, is_primary, verified_at FROM wp_avm_member_identities WHERE member_id = 2 AND is_primary = 1");
+    AVPVH_DB::sync_primary_email_identity(2, 'typed@example.test', false);
+    check('an admin-typed primary address is recorded unconfirmed', ($typed()->email ?? '') === 'typed@example.test' && $typed()->verified_at === null);
+    AVPVH_DB::sync_primary_email_identity(2, 'typed@example.test');
+    check('a password login then confirms it', $typed()->verified_at !== null);
+    AVPVH_DB::sync_primary_email_identity(2, 'typed@example.test', false);
+    check('typing the same address again keeps it confirmed', $typed()->verified_at !== null);
+    AVPVH_DB::sync_primary_email_identity(2, 'changed@example.test', false);
+    check('typing a different address replaces it, unconfirmed', ($typed()->email ?? '') === 'changed@example.test' && $typed()->verified_at === null
+        && AVPVH_DB::get_identity_by_email('typed@example.test') === null);
     $wpdb->fail_write = true;
     $before = $backend->writes;
     check('failed identity storage does not publish an alias', !AVPVH_DB::ensure_identity(1, 'email', 'unsaved@example.test', false, true)

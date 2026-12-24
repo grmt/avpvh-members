@@ -1372,7 +1372,12 @@ class AVPVH_DB {
         ));
     }
 
-    public static function sync_primary_email_identity(int $member_id, string $email): void {
+    /**
+     * Makes $email the member's primary e-mail identity. $verified: whether
+     * a trusted login just proved it (Authelia/OpenLDAP); false when an
+     * admin typed it in, so the member sees it unconfirmed and can confirm it.
+     */
+    public static function sync_primary_email_identity(int $member_id, string $email, bool $verified = true): void {
         global $wpdb;
         $email = self::normalize_identity_email($email);
         if (!$email) {
@@ -1410,30 +1415,47 @@ class AVPVH_DB {
         ));
 
         if ($existing) {
-            // Authelia/OpenLDAP proxy auth is a real, trusted login — same as
-            // upgrading unverified → verified in ensure_identity(), never downgrade.
+            self::mark_primary_row((int) $existing->id, $email, $verified);
+        } else {
+            $wpdb->insert(
+                "{$wpdb->prefix}avm_member_identities",
+                [
+                    'member_id'   => $member_id,
+                    'provider'    => 'email',
+                    'email'       => $email,
+                    'is_primary'  => 1,
+                    'verified_at' => $verified ? current_time('mysql') : null,
+                ],
+                ['%d', '%s', '%s', '%d', '%s']
+            );
+        }
+        self::sync_login_aliases($member_id);
+    }
+
+    /**
+     * Gives an existing identity row the primary address. Authelia/OpenLDAP
+     * proxy auth is a real, trusted login — same as upgrading unverified →
+     * verified in ensure_identity(), never downgrade. An admin-typed address
+     * is no proof: it keeps the row's state when the address stays the same,
+     * and starts unconfirmed when it changes.
+     */
+    private static function mark_primary_row(int $identity_id, string $email, bool $verified): void {
+        global $wpdb;
+        if ($verified) {
             $wpdb->query($wpdb->prepare(
                 "UPDATE {$wpdb->prefix}avm_member_identities
                  SET email = %s, is_primary = 1, verified_at = COALESCE(verified_at, %s)
                  WHERE id = %d",
-                $email, current_time('mysql'), (int) $existing->id
+                $email, current_time('mysql'), $identity_id
             ));
-            self::sync_login_aliases($member_id);
-            return;
+        } else {
+            $wpdb->query($wpdb->prepare(
+                "UPDATE {$wpdb->prefix}avm_member_identities
+                 SET verified_at = CASE WHEN email = %s THEN verified_at ELSE NULL END, email = %s, is_primary = 1
+                 WHERE id = %d",
+                $email, $email, $identity_id
+            ));
         }
-
-        $wpdb->insert(
-            "{$wpdb->prefix}avm_member_identities",
-            [
-                'member_id'   => $member_id,
-                'provider'    => 'email',
-                'email'       => $email,
-                'is_primary'  => 1,
-                'verified_at' => current_time('mysql'),
-            ],
-            ['%d', '%s', '%s', '%d', '%s']
-        );
-        self::sync_login_aliases($member_id);
     }
 
     private static function finish_identity_write(int $member_id, int|false $result): bool {
@@ -1539,26 +1561,36 @@ class AVPVH_DB {
 
     /**
      * Whether identity $identity_id may be removed from $identities (one
-     * member's): an unverified one always, nobody can log in with it; a
-     * verified one only while another verified one remains, so nobody
-     * deletes a member down to zero working logins.
+     * member's). Never while an alias still hangs under it. A member never
+     * removes their primary address, the account's contact address (make
+     * another one primary first); an unverified one always, nobody can log
+     * in with it; a verified one only while another verified one remains,
+     * so nobody deletes themselves down to zero working logins.
+     * $by_admin: a member administrator may remove any of them, the primary
+     * included (a wrong address); the caller then picks a new primary, see
+     * AVPVH_Member_Profile_Form::remove_identity_as_admin(). Username and
+     * password still log in.
      */
-    public static function can_delete_identity(array $identities, int $identity_id): bool {
-        foreach ($identities as $row) {
-            if ((int) ($row->alias_of ?? 0) === $identity_id) {
-                return false; // Remove children explicitly before their parent.
-            }
+    public static function can_delete_identity(array $identities, int $identity_id, bool $by_admin = false): bool {
+        // Remove children explicitly before their parent.
+        $has_aliases = (bool) array_filter($identities, fn($i) => (int) ($i->alias_of ?? 0) === $identity_id);
+        $target      = current(array_filter($identities, fn($i) => (int) $i->id === $identity_id));
+        if ($has_aliases || $target === false) {
+            return false;
+        }
+        if ($by_admin) {
+            return true;
         }
         $verified = array_filter($identities, fn($i) => empty($i->alias_of) && !empty($i->verified_at));
-        $target = current(array_filter($identities, fn($i) => (int) $i->id === $identity_id));
-        return $target !== false && (!empty($target->alias_of) || empty($target->verified_at) || count($verified) > 1);
+        return empty($target->is_primary)
+            && (!empty($target->alias_of) || empty($target->verified_at) || count($verified) > 1);
     }
 
-    public static function delete_identity_by_id(int $member_id, int $identity_id): bool {
+    public static function delete_identity_by_id(int $member_id, int $identity_id, bool $by_admin = false): bool {
         global $wpdb;
 
         if (class_exists('AVPVH_Login_Aliases')) {
-            return AVPVH_Login_Aliases::delete_identity($member_id, $identity_id);
+            return AVPVH_Login_Aliases::delete_identity($member_id, $identity_id, $by_admin);
         }
         return false !== $wpdb->delete(
             "{$wpdb->prefix}avm_member_identities",
