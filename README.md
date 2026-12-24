@@ -81,7 +81,9 @@ email-based linking takes place.
   pick, all others the club pick). The member picks in *Mijn gegevens*
   (**Waar gaat de mail heen?**, confirmed addresses only); member
   administrators pick on the profile's admin block and in Ledendetail,
-  unconfirmed addresses included. A newsletter list's owners can download
+  unconfirmed addresses included. Other plugins ask
+  `avpvh_mbrs_mail_address($member_id, 'club'|'newsletter')` (same shape as
+  `avpvh_member_mail_recipient()`, which stays for club mail). A newsletter list's owners can download
   its recipients as a CSV for Mailchimp (**Exporteer voor Mailchimp**:
   Email Address, First Name, Last Name).
 - A member administrator can mark an address as wrong (**Onjuist…**, with an

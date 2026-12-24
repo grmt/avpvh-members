@@ -206,6 +206,9 @@ $GLOBALS['test']['incorrect'] = [strtolower(TEST_PEOPLE[1][3])];
 check('a wrong primary does not matter when there is a pick', AVPVH_Mailing_Lists::address_for(1, 'club')['email'] === 'anna.club@example.test'
     && AVPVH_Mailing_Lists::address_for(1, 'newsletter') === null);
 check('an unknown member: nobody', AVPVH_Mailing_Lists::address_for(999, 'club') === null);
+check('other plugins ask per kind of mail; an unknown kind is club mail',
+    avpvh_mbrs_mail_address(1, 'club')['email'] === 'anna.club@example.test' && avpvh_mbrs_mail_address(1)['email'] === 'anna.club@example.test'
+    && avpvh_mbrs_mail_address(2, 'newsletter')['email'] === 'bram.nieuws@example.test' && avpvh_mbrs_mail_address(2, 'bogus')['email'] === TEST_PEOPLE[2][3]);
 
 // Lists use the pick for their kind of mail.
 $GLOBALS['test']['incorrect'] = [];
