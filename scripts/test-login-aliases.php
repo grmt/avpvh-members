@@ -17,6 +17,7 @@ function is_email($v): bool { return filter_var($v, FILTER_VALIDATE_EMAIL) !== f
 function sanitize_key($v): string { return strtolower(trim($v)); }
 function sanitize_email($v): string { return trim($v); }
 function sanitize_text_field($v): string { return trim(strip_tags((string) $v)); }
+function get_current_user_id(): int { return 900; }
 function current_time($v): string { return '2026-01-01 12:00:00'; }
 function add_action(...$args): void {}
 require dirname(__DIR__) . '/includes/class-directory.php';
@@ -35,7 +36,8 @@ class Alias_Test_DB {
     public function __construct() {
         $this->db = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $this->db->exec("CREATE TABLE wp_avm_members (id INTEGER PRIMARY KEY, lldap_user_id TEXT, wp_user_id INTEGER, status TEXT DEFAULT 'active')");
-        $this->db->exec('CREATE TABLE wp_avm_member_identities (id INTEGER PRIMARY KEY, member_id INTEGER, provider TEXT, alias_of INTEGER, email TEXT UNIQUE, is_primary INTEGER, verified_at TEXT, is_incorrect INTEGER NOT NULL DEFAULT 0, incorrect_reason TEXT NOT NULL DEFAULT "", google_subject TEXT UNIQUE, microsoft_subject TEXT UNIQUE)');
+        $this->db->exec('CREATE TABLE wp_avm_member_identities (id INTEGER PRIMARY KEY, member_id INTEGER, provider TEXT, alias_of INTEGER, email TEXT UNIQUE, is_primary INTEGER, verified_at TEXT, is_incorrect INTEGER NOT NULL DEFAULT 0, incorrect_reason TEXT NOT NULL DEFAULT "", use_for_club INTEGER NOT NULL DEFAULT 0, use_for_newsletter INTEGER NOT NULL DEFAULT 0, google_subject TEXT UNIQUE, microsoft_subject TEXT UNIQUE)');
+        $this->db->exec('CREATE TABLE wp_avm_member_audit_log (id INTEGER PRIMARY KEY, member_id INTEGER, changed_by INTEGER, field_name TEXT, old_value TEXT, new_value TEXT, changed_at TEXT)');
         $this->db->exec('CREATE TABLE wp_avm_directory_users (user_id TEXT PRIMARY KEY, email TEXT, lowercase_email TEXT, display_name TEXT, synced_at TEXT)');
         $this->db->exec("INSERT INTO wp_avm_members (id, lldap_user_id) VALUES (1, 'fixture.member'), (2, 'other.member'), (3, '')");
     }
@@ -279,6 +281,38 @@ try {
     check('clearing the mark also clears the reason', AVPVH_DB::set_identity_incorrect(2, $changed, false, 'ignored')
         && (int) $mark()->is_incorrect === 0 && $mark()->incorrect_reason === ''
         && AVPVH_DB::incorrect_identity_emails() === ['second@example.test' => true]);
+    // Picking an address for club mail or the newsletter (member 2:
+    // primary changed@ (unconfirmed), second@ marked wrong).
+    $choice = fn(string $column): array => $wpdb->get_col("SELECT email FROM wp_avm_member_identities WHERE member_id = 2 AND $column = 1");
+    $log_rows = fn(): array => $wpdb->get_results("SELECT field_name, old_value, new_value FROM wp_avm_member_audit_log ORDER BY id");
+    AVPVH_DB::set_identity_incorrect(2, $second, false);
+    $wpdb->db->exec("UPDATE wp_avm_member_identities SET verified_at = NULL WHERE id = $second");
+    check('a member cannot pick an unconfirmed address, nor for an unknown purpose',
+        !AVPVH_DB::set_mail_choice(2, 'newsletter', $second) && !AVPVH_DB::set_mail_choice(2, 'bogus', $second) && !$choice('use_for_newsletter'));
+    $row = fn(array $fields): object => (object) ($fields + ['email' => 'a@example.test', 'verified_at' => '2026-01-01', 'alias_of' => null, 'is_incorrect' => 0, 'is_primary' => 0]);
+    check('never an alias or a placeholder; the primary always, unconfirmed or not',
+        !AVPVH_DB::can_pick_for_mail($row(['alias_of' => 4]), true) && !AVPVH_DB::can_pick_for_mail($row(['email' => 'x@avpvh.local']), true)
+        && AVPVH_DB::can_pick_for_mail($row(['verified_at' => null, 'is_primary' => 1])) && AVPVH_DB::can_pick_for_mail($row([])));
+    check('a member administrator can pick an unconfirmed one', AVPVH_DB::set_mail_choice(2, 'newsletter', $second, true)
+        && $choice('use_for_newsletter') === ['second@example.test'] && !$choice('use_for_club')
+        && AVPVH_DB::mail_choices('newsletter') === [2 => 'second@example.test'] && AVPVH_DB::mail_choices('club') === [] && AVPVH_DB::mail_choices('bogus') === []);
+    $logged = $log_rows();
+    check('the pick is logged', count($logged) === 1 && $logged[0]->field_name === 'mail_newsletter' && $logged[0]->old_value === null && $logged[0]->new_value === 'second@example.test');
+    $wpdb->db->exec("UPDATE wp_avm_member_identities SET verified_at = '2026-01-02' WHERE id = $second");
+    check('a confirmed address: the member picks it for club mail, separately', AVPVH_DB::set_mail_choice(2, 'club', $second)
+        && $choice('use_for_club') === ['second@example.test'] && $choice('use_for_newsletter') === ['second@example.test']);
+    $cleared = AVPVH_DB::set_mail_choice(2, 'club', $changed);
+    $logged = $log_rows();
+    check('picking the primary address clears the pick', $cleared && !$choice('use_for_club') && end($logged)->new_value === null);
+    $count = count($log_rows());
+    check('clearing again changes nothing and logs nothing', AVPVH_DB::set_mail_choice(2, 'club', null) && count($log_rows()) === $count);
+    AVPVH_DB::set_identity_incorrect(2, $second, true);
+    check('a pick marked wrong no longer counts, and cannot be picked', AVPVH_DB::mail_choices('newsletter') === []
+        && !AVPVH_DB::set_mail_choice(2, 'club', $second));
+    AVPVH_DB::set_identity_incorrect(2, $second, false);
+    check('another member\'s address cannot be picked', !AVPVH_DB::set_mail_choice(1, 'club', $second));
+    AVPVH_DB::delete_identity_by_id(2, $second, true);
+    check('removing the picked address removes the pick', AVPVH_DB::mail_choices('newsletter') === []);
     $wpdb->fail_write = true;
     $before = $backend->writes;
     check('failed identity storage does not publish an alias', !AVPVH_DB::ensure_identity(1, 'email', 'unsaved@example.test', false, true)

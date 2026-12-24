@@ -8,7 +8,7 @@ class AVPVH_Login_Attempt_Import_Exception extends \RuntimeException {}
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.51';
+    const SCHEMA_VERSION = '2.52';
 
     /** Activity types shown on the website agenda/archive by default when created. */
     const SITE_ACTIVITY_TYPES = ['Kamp', 'Weekend', 'Uitje', 'Wandeling', 'Feest', 'Congres', 'Anders'];
@@ -186,6 +186,8 @@ class AVPVH_DB {
             verified_at TIMESTAMP NULL DEFAULT NULL,
             is_incorrect TINYINT(1) NOT NULL DEFAULT 0,
             incorrect_reason VARCHAR(255) NOT NULL DEFAULT '',
+            use_for_club TINYINT(1) NOT NULL DEFAULT 0,
+            use_for_newsletter TINYINT(1) NOT NULL DEFAULT 0,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
@@ -815,6 +817,10 @@ class AVPVH_DB {
             '2.50' => $install,
             // An e-mail address the board marked as wrong: no mail goes to it.
             '2.51' => $install,
+            // Per address: whether the member picked it for club mail or
+            // for the newsletter (PLAN-mail-address-choice.md). Nothing
+            // picked means the primary address, so existing rows get 0.
+            '2.52' => $install,
         ];
     }
 
@@ -1385,6 +1391,106 @@ class AVPVH_DB {
             ['%d', '%s'],
             ['%d', '%d']
         );
+    }
+
+    /** Mail purposes a member can pick an own address for. */
+    const MAIL_PURPOSES = ['club', 'newsletter'];
+
+    /**
+     * Picks one of the member's addresses for club mail or the newsletter
+     * ($purpose), or clears the choice ($identity_id null), so the mail
+     * goes to the primary address again. Picking the primary address also
+     * clears it: no choice means "follow the primary". The address must be
+     * the member's own (no alias), not marked wrong and a real address;
+     * a member may only pick a confirmed one, a member administrator
+     * ($by_admin) an unconfirmed one too. One statement, so a member never
+     * has two picks for the same purpose. A change goes to the change log
+     * (mail_club, mail_newsletter). False when the address does not qualify.
+     */
+    public static function set_mail_choice(int $member_id, string $purpose, ?int $identity_id, bool $by_admin = false): bool {
+        $identities = self::get_member_identities($member_id);
+        $target = $identity_id === null ? null : self::identity_in($identities, $identity_id);
+        $pick = $target && empty($target->is_primary) ? (int) $target->id : 0;
+        if (!in_array($purpose, self::MAIL_PURPOSES, true)
+            || ($identity_id !== null && (!$target || !self::can_pick_for_mail($target, $by_admin)))
+            || !self::write_mail_choice($member_id, $purpose, $pick)) {
+            return false;
+        }
+        $old = self::picked_email($identities, $purpose);
+        $new = $pick ? (string) $target->email : '';
+        if ($old !== $new) {
+            self::log_member_change($member_id, 'mail_' . $purpose, $old !== '' ? $old : null, $new !== '' ? $new : null);
+        }
+        return true;
+    }
+
+    /** The row with $identity_id among $identities, or null. */
+    private static function identity_in(array $identities, int $identity_id): ?object {
+        foreach ($identities as $row) {
+            if ((int) $row->id === $identity_id) {
+                return $row;
+            }
+        }
+        return null;
+    }
+
+    /** Sets the $purpose pick of the member to identity $pick (0: none), in one statement. */
+    private static function write_mail_choice(int $member_id, string $purpose, int $pick): bool {
+        global $wpdb;
+        // One literal statement per purpose: a column name is no placeholder.
+        if ($purpose === 'club') {
+            $result = $wpdb->query($wpdb->prepare(
+                "UPDATE {$wpdb->prefix}avm_member_identities SET use_for_club = CASE WHEN id = %d THEN 1 ELSE 0 END WHERE member_id = %d",
+                $pick, $member_id
+            ));
+        } else {
+            $result = $wpdb->query($wpdb->prepare(
+                "UPDATE {$wpdb->prefix}avm_member_identities SET use_for_newsletter = CASE WHEN id = %d THEN 1 ELSE 0 END WHERE member_id = %d",
+                $pick, $member_id
+            ));
+        }
+        return $result !== false;
+    }
+
+    /** The address among $identities picked for $purpose, or ''. */
+    private static function picked_email(array $identities, string $purpose): string {
+        $column = 'use_for_' . $purpose;
+        foreach ($identities as $row) {
+            if (!empty($row->$column)) {
+                return (string) $row->email;
+            }
+        }
+        return '';
+    }
+
+    /** Whether an identity row may be picked for mail; unconfirmed only by a member administrator. */
+    public static function can_pick_for_mail(object $identity, bool $by_admin = false): bool {
+        $email = strtolower((string) ($identity->email ?? ''));
+        return empty($identity->alias_of) && empty($identity->is_incorrect)
+            && is_email($email) && !str_ends_with($email, '@avpvh.local')
+            && ($by_admin || !empty($identity->verified_at) || !empty($identity->is_primary));
+    }
+
+    /**
+     * The picked address per member for $purpose: member id => address.
+     * A pick marked wrong since does not count, so that mail falls back
+     * to the primary address.
+     *
+     * @return array<int, string>
+     */
+    public static function mail_choices(string $purpose): array {
+        global $wpdb;
+        if (!in_array($purpose, self::MAIL_PURPOSES, true)) {
+            return [];
+        }
+        $rows = $purpose === 'club'
+            ? $wpdb->get_results("SELECT member_id, email FROM {$wpdb->prefix}avm_member_identities WHERE use_for_club = 1 AND is_incorrect = 0 AND alias_of IS NULL ORDER BY id")
+            : $wpdb->get_results("SELECT member_id, email FROM {$wpdb->prefix}avm_member_identities WHERE use_for_newsletter = 1 AND is_incorrect = 0 AND alias_of IS NULL ORDER BY id");
+        $choices = [];
+        foreach ($rows ?: [] as $row) {
+            $choices[(int) $row->member_id] ??= (string) $row->email;
+        }
+        return $choices;
     }
 
     /** @return array<string, true> lower-case addresses marked as wrong. */

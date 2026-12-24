@@ -147,6 +147,8 @@ class AVPVH_DB {
     public static function mailing_relationships(): array { return $GLOBALS['test']['relationships'] ?? []; }
     /** Lower-case addresses marked as wrong (AVPVH_DB::incorrect_identity_emails()). */
     public static function incorrect_identity_emails(): array { return array_fill_keys($GLOBALS['test']['incorrect'] ?? [], true); }
+    /** Picked addresses per purpose (AVPVH_DB::mail_choices()). */
+    public static function mail_choices(string $purpose): array { return $GLOBALS['test']['choices'][$purpose] ?? []; }
     public static function get_members(array $args = []): array {
         $flag_members = [7 => $GLOBALS['test']['newsletter'] ?? [1, 2, 5]];
         $out = [];

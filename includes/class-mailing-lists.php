@@ -327,19 +327,31 @@ class AVPVH_Mailing_Lists {
     }
 
     /**
-     * Where mail for one member goes: the member's own address, otherwise a
-     * current partner or parent's (same rules as list mail). Null when
-     * nobody can be reached.
+     * Where club mail for one member goes: address_for($member_id, 'club').
      *
      * @return array{email: string, via: string, member_id: int, name: string}|null
      */
     public static function mail_recipient(int $member_id): ?array {
+        return self::address_for($member_id, 'club');
+    }
+
+    /**
+     * Where mail of one kind ($purpose 'club' or 'newsletter') for one
+     * member goes: the address the member picked for it, otherwise the
+     * primary address, otherwise a current partner's or parent's (their
+     * pick or primary; same rules as list mail). Never an address marked
+     * wrong. Null when nobody can be reached.
+     *
+     * @return array{email: string, via: string, member_id: int, name: string}|null
+     */
+    public static function address_for(int $member_id, string $purpose): ?array {
         $member = AVPVH_DB::get_member($member_id);
         if (!$member) {
             return null;
         }
         $incorrect = AVPVH_DB::incorrect_identity_emails();
-        $own = self::real_email((string) (self::without_incorrect_email($member, $incorrect)->email ?? ''));
+        $choices = AVPVH_DB::mail_choices($purpose);
+        $own = self::real_email((string) (self::mail_address_of($member, $choices, $incorrect)->email ?? ''));
         if ($own !== '') {
             return ['email' => $own, 'via' => 'self', 'member_id' => $member_id, 'name' => avpvh_format_name($member)];
         }
@@ -347,10 +359,25 @@ class AVPVH_Mailing_Lists {
         $contacts = [];
         foreach (array_merge($family[$member_id]['partner'] ?? [], $family[$member_id]['ouder'] ?? []) as $other_id) {
             $other = $contacts[$other_id] ?? AVPVH_DB::get_member((int) $other_id);
-            $contacts[$other_id] = $other ? self::without_incorrect_email($other, $incorrect) : null;
+            $contacts[$other_id] = $other ? self::mail_address_of($other, $choices, $incorrect) : null;
         }
         $via = self::relative_address($member_id, $family, array_filter($contacts));
         return $via ? $via + ['name' => avpvh_format_name($contacts[$via['member_id']])] : null;
+    }
+
+    /**
+     * $member with the address it gets mail on: its pick from $choices
+     * (member id => address, AVPVH_DB::mail_choices()), otherwise its own
+     * address unless that is marked wrong.
+     */
+    private static function mail_address_of(object $member, array $choices, array $incorrect): object {
+        $pick = $choices[(int) $member->id] ?? '';
+        if ($pick === '') {
+            return self::without_incorrect_email($member, $incorrect);
+        }
+        $member = clone $member;
+        $member->email = $pick;
+        return $member;
     }
 
     /**
