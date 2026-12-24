@@ -241,6 +241,8 @@ check('admin edit: ask for confirmation of an unverified address only',
     $has($h, 'avpvh_request_email_confirmation', 'name="identity_id" value="12"', 'Vraag om bevestiging') && $lacks($h, '>Bevestigen</button>'));
 $h2 = render(['user' => 900, 'admin' => true], ['member_id' => '1', 'identity_confirmation_requested' => '1']);
 check('admin edit: notice after asking for confirmation', $has($h2, 'Bevestigingslink verstuurd naar dat adres.'));
+$h3 = render(['user' => 900, 'admin' => true], ['member_id' => '1', 'identity_confirmed' => '1']);
+check('notice after confirming an address', $has($h3, 'E-mailadres bevestigd.'));
 check('admin edit: birth year when no date', $has($h, 'value="1980"', 'alfa@example.test'));
 check('admin edit: birthplace field', $has($h, 'name="birth_place"', 'value="Fictiefdorp"') && $lacks($h, 'Geboortedatum en -plaats'));
 

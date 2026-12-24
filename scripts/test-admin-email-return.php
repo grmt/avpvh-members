@@ -31,7 +31,11 @@ class AVPVH_Roles {
 }
 class AVPVH_DB {
     public static function get_member_identities(int $member): array { return $GLOBALS['identities'] ?? [(object) ['id' => 2, 'email' => 'login@example.invalid', 'is_primary' => 0, 'verified_at' => '2026-01-01', 'alias_of' => null]]; }
-    public static function set_primary_identity(int $member, int $identity): bool { $GLOBALS['admin_writes'][] = ['primary' => $identity]; return true; }
+    public static function set_primary_identity(int $member, int $identity): bool {
+        if ($GLOBALS['primary_error'] ?? false) { return false; }
+        $GLOBALS['admin_writes'][] = ['primary' => $identity];
+        return true;
+    }
     public static function log_member_change(int $member, string $field, ?string $old, ?string $new): void { $GLOBALS['admin_writes'][] = compact('field', 'old', 'new'); }
     public static function get_member(int $id): ?object { return (object) ['id' => $id, 'lldap_user_id' => 'fixture.' . $id]; }
     public static function sync_primary_email_identity(int $member, string $email, bool $verified = true): void { $GLOBALS['admin_writes'][] = compact('member', 'email', 'verified'); }
@@ -189,6 +193,19 @@ check('removing the only address leaves the directory placeholder', $GLOBALS['ad
     ['uid' => 'fixture.46', 'fields' => ['mail' => 'fixture.46@avpvh.local']],
     ['field' => 'email', 'old' => 'wrong@example.invalid', 'new' => null],
     ['member' => 46, 'identity' => 2],
+]);
+$GLOBALS['admin_writes'] = [];
+$GLOBALS['primary_error'] = true;
+$GLOBALS['identities'] = [
+    (object) ['id' => 2, 'email' => 'wrong@example.invalid', 'is_primary' => 1, 'verified_at' => '2026-01-01', 'alias_of' => null],
+    (object) ['id' => 4, 'email' => 'confirmed@example.invalid', 'is_primary' => 0, 'verified_at' => '2026-01-02', 'alias_of' => null],
+];
+$status = 0;
+try { $admin->handle_delete_identity(); } catch (Admin_Action_Denied $e) { $status = $e->status; } catch (Redirected $exit) {}
+unset($GLOBALS['primary_error']);
+check('if the new primary cannot be set, the old address stays and nothing is logged', [$GLOBALS['admin_writes'], (int) $status], [
+    [['uid' => 'fixture.46', 'fields' => ['mail' => 'confirmed@example.invalid']]],
+    503,
 ]);
 unset($GLOBALS['identities']);
 $GLOBALS['admin_writes'] = [];
