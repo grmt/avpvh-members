@@ -72,6 +72,8 @@ $identity_ok = !empty($_GET['identity_ok']);
 $identity_deleted = !empty($_GET['identity_deleted']);
 $identity_primary = !empty($_GET['identity_primary']);
 $identity_error = sanitize_key(wp_unslash($_GET['identity_error'] ?? ''));
+$identity_marked_incorrect = !empty($_GET['identity_marked_incorrect']);
+$identity_marked_correct = !empty($_GET['identity_marked_correct']);
 
 $tab_url = fn(string $tab): string => add_query_arg(
     ['page' => 'avpvh-member-detail', 'id' => $member_id, 'tab' => $tab],
@@ -132,6 +134,12 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
         <div class="notice notice-success is-dismissible"><p><?php esc_html_e('E-mailadres verwijderd.', 'avpvh-members'); ?></p></div>
     <?php elseif ($identity_primary) : ?>
         <div class="notice notice-success is-dismissible"><p><?php esc_html_e('Primaire identiteit aangepast.', 'avpvh-members'); ?></p></div>
+    <?php elseif ($identity_marked_incorrect) : ?>
+        <div class="notice notice-success is-dismissible"><p><?php esc_html_e('Adres gemarkeerd als onjuist: er gaat geen mail meer naartoe.', 'avpvh-members'); ?></p></div>
+    <?php elseif ($identity_marked_correct) : ?>
+        <div class="notice notice-success is-dismissible"><p><?php esc_html_e('Markering onjuist weggehaald.', 'avpvh-members'); ?></p></div>
+    <?php elseif ($identity_error === 'not_marked') : ?>
+        <div class="notice notice-error is-dismissible"><p><?php esc_html_e('Markeren is niet gelukt. Probeer het opnieuw.', 'avpvh-members'); ?></p></div>
     <?php elseif ($identity_error === 'limiet') : ?>
         <div class="notice notice-error is-dismissible"><p><?php esc_html_e('Dit lid heeft al het maximale aantal van 3 e-mailadressen.', 'avpvh-members'); ?></p></div>
     <?php elseif ($identity_error === 'onvolledig') : ?>
@@ -318,7 +326,7 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
         ?>
             <tr>
                 <td><?php echo esc_html(AVPVH_Member_Profile_Sections::login_methods($identity)); ?></td>
-                <td><?php echo esc_html(AVPVH_Member_Profile_Sections::identity_label($identity)); ?></td>
+                <td><?php AVPVH_Member_Profile_Sections::render_identity_email($identity); ?></td>
                 <td>
                     <?php if ($identity->verified_at) : ?>
                         <?php esc_html_e('Ja', 'avpvh-members'); ?>
@@ -330,7 +338,7 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
                 <td><?php echo $login_stats->last_login ? esc_html(wp_date('d-m-Y H:i', strtotime($login_stats->last_login))) : '—'; ?></td>
                 <td><?php echo $identity->is_primary ? esc_html__('Ja', 'avpvh-members') : esc_html__('Nee', 'avpvh-members'); ?></td>
                 <td>
-                    <?php if (!$identity->is_primary && empty($identity->alias_of)) : ?>
+                    <?php if (!$identity->is_primary && empty($identity->alias_of) && empty($identity->is_incorrect)) : ?>
                     <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" style="display:inline-block;margin-right:.5rem"
                         title="<?php echo esc_attr__('Wordt ook het contactadres van het account hierboven, los van waarmee wordt ingelogd.', 'avpvh-members'); ?>">
                         <?php wp_nonce_field('avpvh_primary_identity'); ?>
@@ -352,6 +360,7 @@ if (!empty($_GET['sync_lldap']) && check_admin_referer('avpvh_sync_lldap_' . $me
                         <button type="submit" class="button button-small"><?php esc_html_e('Verwijder', 'avpvh-members'); ?></button>
                     </form>
                     <?php endif; ?>
+                    <?php AVPVH_Member_Profile_Sections::render_incorrect_form($member_id, $identity); ?>
                 </td>
             </tr>
         <?php endforeach; endif; ?>

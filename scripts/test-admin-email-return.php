@@ -187,6 +187,15 @@ check('removing a primary address makes a confirmed one primary, in the director
     ['member' => 46, 'identity' => 2],
 ]);
 $GLOBALS['admin_writes'] = [];
+$GLOBALS['identities'] = [
+    (object) ['id' => 2, 'email' => 'wrong@example.invalid', 'is_primary' => 1, 'verified_at' => '2026-01-01', 'alias_of' => null],
+    (object) ['id' => 3, 'email' => 'unconfirmed@example.invalid', 'is_primary' => 0, 'verified_at' => null, 'alias_of' => null],
+    (object) ['id' => 4, 'email' => 'bounced@example.invalid', 'is_primary' => 0, 'verified_at' => '2026-01-02', 'alias_of' => null, 'is_incorrect' => 1],
+];
+try { $admin->handle_delete_identity(); } catch (Redirected $exit) {}
+check('an address marked as wrong never becomes the new primary', $GLOBALS['admin_writes'][0] ?? null,
+    ['uid' => 'fixture.46', 'fields' => ['mail' => 'unconfirmed@example.invalid']]);
+$GLOBALS['admin_writes'] = [];
 $GLOBALS['identities'] = [(object) ['id' => 2, 'email' => 'wrong@example.invalid', 'is_primary' => 1, 'verified_at' => '2026-01-01', 'alias_of' => null]];
 try { $admin->handle_delete_identity(); } catch (Redirected $exit) {}
 check('removing the only address leaves the directory placeholder', $GLOBALS['admin_writes'], [

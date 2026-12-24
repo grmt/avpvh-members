@@ -225,12 +225,13 @@ try {
     check('a valid linked emergency contact is saved and unsupported locale ignored', $exit->kind === 'success' && $GLOBALS['writes'][0]['data']['emergency_member_id'] === '30' && !$GLOBALS['meta']);
     check('a directory synchronization failure is recorded without losing profile changes', count($GLOBALS['writes']) === 1 && str_contains(file_get_contents($log), 'Fixture directory unavailable'));
 
-    foreach (['unverified', 'last_identity', 'adult_target', 'missing_target', 'anonymous'] as $case) {
+    foreach (['unverified', 'incorrect', 'last_identity', 'adult_target', 'missing_target', 'anonymous'] as $case) {
         reset_profile();
         $_POST = ['member_id' => 10, 'identity_id' => 2];
         $handler = 'handle_make_primary_identity';
         switch ($case) {
             case 'unverified': $GLOBALS['identities'][10][1]->verified_at = null; break;
+            case 'incorrect': $GLOBALS['identities'][10][1]->is_incorrect = 1; break;
             case 'last_identity': $GLOBALS['allow_delete'] = false; $handler = 'handle_remove_identity'; break;
             case 'adult_target': $_POST['member_id'] = 30; break;
             case 'missing_target': $_POST['member_id'] = 999; break;
@@ -247,6 +248,11 @@ try {
     $_POST = ['member_id' => 20, 'identity_id' => 2];
     profile_action([$form, 'handle_remove_identity']);
     check('guardian identity removal is bound to the child and notifies actor and target', $GLOBALS['deleted'] === [['member' => 20, 'identity' => 2]] && count($GLOBALS['mail']) === 3);
+    reset_profile();
+    $_POST = ['member_id' => 20, 'identity_id' => 2];
+    foreach ($GLOBALS['identities'][20] as $row) { $row->is_incorrect = 1; }
+    profile_action([$form, 'handle_remove_identity']);
+    check('no change notice goes to an address marked as wrong', count($GLOBALS['mail']) === 1);
     reset_profile();
     $_POST = ['member_id' => 10, 'identity_id' => 2];
     $GLOBALS['delete_error'] = true;

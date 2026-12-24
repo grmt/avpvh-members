@@ -73,6 +73,13 @@ email-based linking takes place.
   Confirming keeps the address's login method.
 - A contact address an administrator types in also appears in the member's
   own list right away, unconfirmed, instead of only after their next login.
+- A member administrator can mark an address as wrong (**Onjuist…**, with an
+  optional reason) and take the mark away again (**Toch juist**). The member
+  sees it struck through, with the reason. No mail goes to it: mailing lists
+  skip it (or fall back to a partner or parent), and change notices leave it
+  out. Logging in with it still works. A wrong address cannot be made
+  primary; a wrong primary address stays primary until another one is. When
+  the member confirms it again through the usual link, the mark goes.
 
 The address lookup, per-address throttle and delivery run after the browser
 response on PHP-FPM. Other PHP environments need a working WP-Cron runner

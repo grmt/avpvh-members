@@ -29,6 +29,7 @@ class AVPVH_Email_Identity {
         add_action('rest_api_init', [$this, 'register_routes']);
         add_action('admin_post_avpvh_start_email_identity', [$this, 'handle_start_add']);
         add_action('admin_post_avpvh_request_email_confirmation', [$this, 'handle_request_confirmation']);
+        add_action('admin_post_avpvh_mark_identity_incorrect', [$this, 'handle_mark_incorrect']);
     }
 
     public function register_routes(): void {
@@ -108,12 +109,9 @@ class AVPVH_Email_Identity {
         check_admin_referer('avpvh_request_email_confirmation');
         $member_id   = absint(wp_unslash($_POST['member_id'] ?? 0));
         $identity_id = absint(wp_unslash($_POST['identity_id'] ?? 0));
-        if (!AVPVH_Roles::can_manage_members()
-            || (AVPVH_Roles::member_has_elevated_access($member_id) && !current_user_can('manage_options'))) {
-            wp_die(esc_html__('Geen toegang.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 403]);
-        }
+        self::require_member_admin($member_id);
 
-        $back = remove_query_arg(['identity_error', 'identity_confirmation_requested', 'identity_email_sent'], wp_get_referer() ?: admin_url('admin.php?page=avpvh-member-detail&id=' . $member_id));
+        $back = self::admin_back_url($member_id);
         $identity = self::confirmable_identity($member_id, $identity_id);
         if (!$identity) {
             avpvh_safe_redirect_exit(add_query_arg(['identity_error' => 'not_confirmable'], $back));
@@ -133,7 +131,51 @@ class AVPVH_Email_Identity {
         AVPVH_Deferred_Mail::redirect(add_query_arg(['identity_confirmation_requested' => '1'], $back), self::DELIVERY_HOOK, $job, [$this, 'deliver']);
     }
 
-    /** The member's own unverified, non-alias identity with a real address, or null. */
+    /**
+     * The board marks an address as wrong (a bounce, someone else's
+     * address), with an optional reason, or clears the mark. No mail goes
+     * to a wrong address; the member sees it struck through and can confirm
+     * it again, which clears the mark.
+     */
+    public function handle_mark_incorrect(): void {
+        check_admin_referer('avpvh_mark_identity_incorrect');
+        $member_id   = absint(wp_unslash($_POST['member_id'] ?? 0));
+        $identity_id = absint(wp_unslash($_POST['identity_id'] ?? 0));
+        $incorrect   = !empty($_POST['incorrect']);
+        $reason      = sanitize_text_field(wp_unslash($_POST['incorrect_reason'] ?? ''));
+        self::require_member_admin($member_id);
+
+        $back = self::admin_back_url($member_id);
+        $identity = null;
+        foreach (AVPVH_DB::get_member_identities($member_id) as $row) {
+            if ((int) $row->id === $identity_id) {
+                $identity = $row;
+            }
+        }
+        if (!$identity || !AVPVH_DB::set_identity_incorrect($member_id, $identity_id, $incorrect, $reason)) {
+            avpvh_safe_redirect_exit(add_query_arg(['identity_error' => 'not_marked'], $back));
+        }
+        AVPVH_DB::log_member_change($member_id, 'email_incorrect', (string) $identity->email, $incorrect ? ($reason !== '' ? $reason : __('onjuist', 'avpvh-members')) : null);
+        avpvh_safe_redirect_exit(add_query_arg([$incorrect ? 'identity_marked_incorrect' : 'identity_marked_correct' => '1'], $back));
+    }
+
+    /** Member administrators only; a target with elevated access needs a site administrator. */
+    private static function require_member_admin(int $member_id): void {
+        if (!AVPVH_Roles::can_manage_members()
+            || (AVPVH_Roles::member_has_elevated_access($member_id) && !current_user_can('manage_options'))) {
+            wp_die(esc_html__('Geen toegang.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 403]);
+        }
+    }
+
+    /** Back where the board came from, without the notices of an earlier action. */
+    private static function admin_back_url(int $member_id): string {
+        return remove_query_arg(
+            ['identity_error', 'identity_confirmation_requested', 'identity_email_sent', 'identity_marked_incorrect', 'identity_marked_correct'],
+            wp_get_referer() ?: admin_url('admin.php?page=avpvh-member-detail&id=' . $member_id)
+        );
+    }
+
+    /** The member's own unverified (or wrong-marked), non-alias identity with a real address, or null. */
     public static function confirmable_identity(int $member_id, int $identity_id): ?object {
         foreach (AVPVH_DB::get_member_identities($member_id) as $identity) {
             if ((int) $identity->id === $identity_id) {
@@ -146,7 +188,7 @@ class AVPVH_Email_Identity {
     /** Whether a confirmation link can be sent for this identity row. */
     public static function is_confirmable(object $identity): bool {
         $email = strtolower((string) ($identity->email ?? ''));
-        return empty($identity->verified_at) && empty($identity->alias_of)
+        return (empty($identity->verified_at) || !empty($identity->is_incorrect)) && empty($identity->alias_of)
             && is_email($email) && !str_ends_with($email, '@avpvh.local');
     }
 
@@ -262,6 +304,11 @@ class AVPVH_Email_Identity {
                 : AVPVH_DB::ensure_identity($member_id, $provider, $email, false, true));
         if (!$saved) {
             avpvh_safe_redirect_exit(add_query_arg(['member_id' => $member_id, 'identity_error' => 'in_use'], $profile_url));
+        }
+        // Clicking the link proves the mailbox works: a wrong-mark goes.
+        if ($own && !empty($existing->is_incorrect)) {
+            AVPVH_DB::set_identity_incorrect($member_id, (int) $existing->id, false);
+            AVPVH_DB::log_member_change($member_id, 'email_incorrect', $email, null);
         }
 
         $actor_user = !empty($member->wp_user_id) ? get_userdata((int) $member->wp_user_id) : null;

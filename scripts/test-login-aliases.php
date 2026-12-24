@@ -16,6 +16,7 @@ function is_wp_error($v): bool { return $v instanceof WP_Error; }
 function is_email($v): bool { return filter_var($v, FILTER_VALIDATE_EMAIL) !== false; }
 function sanitize_key($v): string { return strtolower(trim($v)); }
 function sanitize_email($v): string { return trim($v); }
+function sanitize_text_field($v): string { return trim(strip_tags((string) $v)); }
 function current_time($v): string { return '2026-01-01 12:00:00'; }
 function add_action(...$args): void {}
 require dirname(__DIR__) . '/includes/class-directory.php';
@@ -34,7 +35,7 @@ class Alias_Test_DB {
     public function __construct() {
         $this->db = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $this->db->exec("CREATE TABLE wp_avm_members (id INTEGER PRIMARY KEY, lldap_user_id TEXT, wp_user_id INTEGER, status TEXT DEFAULT 'active')");
-        $this->db->exec('CREATE TABLE wp_avm_member_identities (id INTEGER PRIMARY KEY, member_id INTEGER, provider TEXT, alias_of INTEGER, email TEXT UNIQUE, is_primary INTEGER, verified_at TEXT, google_subject TEXT UNIQUE, microsoft_subject TEXT UNIQUE)');
+        $this->db->exec('CREATE TABLE wp_avm_member_identities (id INTEGER PRIMARY KEY, member_id INTEGER, provider TEXT, alias_of INTEGER, email TEXT UNIQUE, is_primary INTEGER, verified_at TEXT, is_incorrect INTEGER NOT NULL DEFAULT 0, incorrect_reason TEXT NOT NULL DEFAULT "", google_subject TEXT UNIQUE, microsoft_subject TEXT UNIQUE)');
         $this->db->exec('CREATE TABLE wp_avm_directory_users (user_id TEXT PRIMARY KEY, email TEXT, lowercase_email TEXT, display_name TEXT, synced_at TEXT)');
         $this->db->exec("INSERT INTO wp_avm_members (id, lldap_user_id) VALUES (1, 'fixture.member'), (2, 'other.member'), (3, '')");
     }
@@ -262,6 +263,22 @@ try {
     AVPVH_DB::sync_primary_email_identity(2, 'changed@example.test', false);
     check('typing a different address replaces it, unconfirmed', ($typed()->email ?? '') === 'changed@example.test' && $typed()->verified_at === null
         && AVPVH_DB::get_identity_by_email('typed@example.test') === null);
+    // Marking an address as wrong.
+    $changed = (int) AVPVH_DB::get_identity_by_email('changed@example.test')->id;
+    $mark = fn(): ?object => $wpdb->get_row("SELECT is_incorrect, incorrect_reason FROM wp_avm_member_identities WHERE id = $changed");
+    check('the board marks an address as wrong, with a reason', AVPVH_DB::set_identity_incorrect(2, $changed, true, ' <b>bounce</b> ')
+        && (int) $mark()->is_incorrect === 1 && $mark()->incorrect_reason === 'bounce'
+        && AVPVH_DB::incorrect_identity_emails() === ['changed@example.test' => true]);
+    AVPVH_DB::set_identity_incorrect(1, $changed, false);
+    check('another member id cannot clear the mark', (int) $mark()->is_incorrect === 1);
+    AVPVH_DB::ensure_identity(2, 'email', 'second@example.test', false, true);
+    $second = (int) AVPVH_DB::get_identity_by_email('second@example.test')->id;
+    AVPVH_DB::set_identity_incorrect(2, $second, true);
+    check('a wrong address cannot become primary', !AVPVH_DB::set_primary_identity(2, $second)
+        && (int) $wpdb->get_var("SELECT is_primary FROM wp_avm_member_identities WHERE id = $changed") === 1);
+    check('clearing the mark also clears the reason', AVPVH_DB::set_identity_incorrect(2, $changed, false, 'ignored')
+        && (int) $mark()->is_incorrect === 0 && $mark()->incorrect_reason === ''
+        && AVPVH_DB::incorrect_identity_emails() === ['second@example.test' => true]);
     $wpdb->fail_write = true;
     $before = $backend->writes;
     check('failed identity storage does not publish an alias', !AVPVH_DB::ensure_identity(1, 'email', 'unsaved@example.test', false, true)

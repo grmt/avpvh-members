@@ -385,11 +385,11 @@ class AVPVH_Member_Profile_Form {
         return true;
     }
 
-    /** The member's other own address to make primary, a confirmed one first; null when there is none. */
+    /** The member's other own address to make primary, a confirmed one first, never a wrong one; null when there is none. */
     private static function next_primary(array $identities, int $leaving_id): ?object {
         $next = null;
         foreach ($identities as $row) {
-            if ((int) $row->id === $leaving_id || !empty($row->alias_of)) {
+            if ((int) $row->id === $leaving_id || !empty($row->alias_of) || !empty($row->is_incorrect)) {
                 continue;
             }
             if (!$next || (!empty($row->verified_at) && empty($next->verified_at))) {
@@ -436,8 +436,8 @@ class AVPVH_Member_Profile_Form {
         }
 
         if ($target) {
-            if (empty($target->verified_at)) {
-                wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_error' => 'unverified'], self::back_url()));
+            if (empty($target->verified_at) || !empty($target->is_incorrect)) {
+                wp_safe_redirect(add_query_arg(['member_id' => $member_id, 'identity_error' => empty($target->verified_at) ? 'unverified' : 'incorrect'], self::back_url()));
                 exit;
             }
             if (!empty($target->alias_of) || !AVPVH_DB::set_primary_identity($member_id, $identity_id)) {
@@ -647,7 +647,7 @@ class AVPVH_Member_Profile_Form {
             $email
         );
         foreach (AVPVH_DB::get_member_identities((int) $member->id) as $identity) {
-            if (empty($identity->alias_of)) {
+            if (empty($identity->alias_of) && empty($identity->is_incorrect)) {
                 wp_mail($identity->email, $subject, $body);
             }
         }
@@ -679,7 +679,7 @@ class AVPVH_Member_Profile_Form {
                 esc_html($actor_user->display_name ?: $actor_user->user_login)
             );
             foreach (AVPVH_DB::get_member_identities((int) $member->id) as $identity) {
-                if (empty($identity->alias_of)) {
+                if (empty($identity->alias_of) && empty($identity->is_incorrect)) {
                     wp_mail($identity->email, $subject, $body_member);
                 }
             }

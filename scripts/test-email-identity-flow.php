@@ -80,6 +80,11 @@ class AVPVH_DB {
     public static function get_identity_by_email(string $email): ?object { return $GLOBALS['identity_owner']; }
     public static function get_member_identities(int $id): array { return $GLOBALS['identities'][$id] ?? []; }
     public static function get_member_by_email(string $email): ?object { return $GLOBALS['directory_owner']; }
+    public static function set_identity_incorrect(int $member, int $identity, bool $incorrect, string $reason = ''): bool {
+        $GLOBALS['marks'][] = compact('member', 'identity', 'incorrect', 'reason');
+        return $GLOBALS['mark_result'] ?? true;
+    }
+    public static function log_member_change(int $member, string $field, ?string $old, ?string $new): void { $GLOBALS['changes'][] = compact('member', 'field', 'old', 'new'); }
     public static function ensure_identity(int $id, string $provider, string $email, bool $primary, bool $verified): bool {
         $GLOBALS['saved'][] = compact('id', 'provider', 'email', 'primary', 'verified');
         return $GLOBALS['ensure_result'];
@@ -95,7 +100,8 @@ function check(string $label, bool $ok): void { $GLOBALS['results'][] = [$label,
 function reset_flow(): void {
     $GLOBALS['actor'] = 101;
     $GLOBALS['members'] = [10 => (object) ['id' => 10, 'wp_user_id' => 101]];
-    foreach (['jobs', 'transients', 'ttls', 'mail', 'saved', 'notifications', 'nonces'] as $key) { $GLOBALS[$key] = []; }
+    foreach (['jobs', 'transients', 'ttls', 'mail', 'saved', 'notifications', 'nonces', 'marks', 'changes'] as $key) { $GLOBALS[$key] = []; }
+    unset($GLOBALS['mark_result']);
     $GLOBALS['identity_count'] = 0;
     $GLOBALS['identity_owner'] = $GLOBALS['directory_owner'] = null;
     $GLOBALS['ensure_result'] = true;
@@ -269,6 +275,59 @@ $GLOBALS['identities'][10] = [$unverified];
 check('another member\'s identity id is refused', str_contains(board_request($flow, 10, 6)->body, 'identity_error=not_confirmable'));
 $GLOBALS['transients']['avpvh_email_identity_sent_10'] = 5;
 check('board requests share the hourly limit', str_contains(board_request($flow)->body, 'identity_error=too_many_mails') && !$GLOBALS['mail']);
+
+// Confirming a wrong-marked address clears the mark.
+reset_flow();
+$GLOBALS['identity_owner'] = (object) ['id' => 8, 'member_id' => 10, 'provider' => 'email', 'is_incorrect' => 1];
+request_address($flow);
+run_flow(fn() => $flow->handle_confirm(new WP_REST_Request('POST', ['token' => token_from_mail()])));
+check('confirming a wrong-marked address clears the mark and logs it',
+    $GLOBALS['marks'] === [['member' => 10, 'identity' => 8, 'incorrect' => false, 'reason' => '']]
+    && $GLOBALS['changes'] === [['member' => 10, 'field' => 'email_incorrect', 'old' => 'new@example.invalid', 'new' => null]]);
+check('a confirmed but wrong-marked address can be confirmed again',
+    AVPVH_Email_Identity::is_confirmable((object) ['email' => 'a@example.invalid', 'verified_at' => '2026-01-01', 'alias_of' => null, 'is_incorrect' => 1])
+    && !AVPVH_Email_Identity::is_confirmable((object) ['email' => 'a@example.invalid', 'verified_at' => '2026-01-01', 'alias_of' => null, 'is_incorrect' => 0]));
+reset_flow();
+$GLOBALS['identity_owner'] = (object) ['id' => 8, 'member_id' => 10, 'provider' => 'email', 'is_incorrect' => 0];
+request_address($flow);
+run_flow(fn() => $flow->handle_confirm(new WP_REST_Request('POST', ['token' => token_from_mail()])));
+check('confirming a correct address leaves the mark alone', !$GLOBALS['marks'] && !$GLOBALS['changes']);
+
+// The board marks an address as wrong ("Markeer als onjuist" / "Toch juist").
+function board_mark(AVPVH_Email_Identity $flow, array $post): Email_Flow_Exit {
+    $_POST = $post + ['member_id' => 10, 'identity_id' => 5];
+    return run_flow([$flow, 'handle_mark_incorrect']);
+}
+reset_flow();
+$GLOBALS['identities'][10] = [$unverified];
+check('only member admins may mark an address', board_mark($flow, ['incorrect' => '1'])->status === 403 && !$GLOBALS['marks']);
+$GLOBALS['member_admin'] = true;
+$GLOBALS['identities'][45] = [$unverified];
+check('marking for a member with elevated access needs a site admin', board_mark($flow, ['member_id' => 45, 'incorrect' => '1'])->status === 403 && !$GLOBALS['marks']);
+$GLOBALS['referer'] = 'https://club.example.invalid/member-profile/?member_id=10';
+$exit = board_mark($flow, ['incorrect' => '1', 'incorrect_reason' => ' <i>mail kwam terug</i> ']);
+check('the board marks an address as wrong, with a reason, and it is logged',
+    in_array('avpvh_mark_identity_incorrect', $GLOBALS['nonces'], true)
+    && $GLOBALS['marks'] === [['member' => 10, 'identity' => 5, 'incorrect' => true, 'reason' => 'mail kwam terug']]
+    && $GLOBALS['changes'] === [['member' => 10, 'field' => 'email_incorrect', 'old' => 'typed@example.invalid', 'new' => 'mail kwam terug']]
+    && $exit->body === 'https://club.example.invalid/member-profile/?member_id=10&identity_marked_incorrect=1');
+reset_flow();
+$GLOBALS['member_admin'] = true;
+$GLOBALS['identities'][10] = [$unverified];
+board_mark($flow, ['incorrect' => '1']);
+check('without a reason the log says onjuist', ($GLOBALS['changes'][0]['new'] ?? '') === 'onjuist');
+reset_flow();
+$GLOBALS['member_admin'] = true;
+$GLOBALS['identities'][10] = [$unverified];
+$exit = board_mark($flow, ['incorrect' => '0']);
+check('"Toch juist" takes the mark away', $GLOBALS['marks'][0]['incorrect'] === false && $GLOBALS['changes'][0]['new'] === null
+    && str_contains($exit->body, 'identity_marked_correct=1'));
+reset_flow();
+$GLOBALS['member_admin'] = true;
+$GLOBALS['identities'][10] = [$unverified];
+check('another member\'s identity cannot be marked', str_contains(board_mark($flow, ['identity_id' => 6, 'incorrect' => '1'])->body, 'identity_error=not_marked') && !$GLOBALS['marks']);
+$GLOBALS['mark_result'] = false;
+check('a failed write says so and logs nothing', str_contains(board_mark($flow, ['incorrect' => '1'])->body, 'identity_error=not_marked') && !$GLOBALS['changes']);
 
 $failures = 0;
 foreach ($results as [$label, $ok]) {

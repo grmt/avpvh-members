@@ -8,7 +8,7 @@ class AVPVH_Login_Attempt_Import_Exception extends \RuntimeException {}
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.50';
+    const SCHEMA_VERSION = '2.51';
 
     /** Activity types shown on the website agenda/archive by default when created. */
     const SITE_ACTIVITY_TYPES = ['Kamp', 'Weekend', 'Uitje', 'Wandeling', 'Feest', 'Congres', 'Anders'];
@@ -184,6 +184,8 @@ class AVPVH_DB {
             microsoft_subject CHAR(64) DEFAULT NULL,
             is_primary TINYINT UNSIGNED NOT NULL DEFAULT 0,
             verified_at TIMESTAMP NULL DEFAULT NULL,
+            is_incorrect TINYINT(1) NOT NULL DEFAULT 0,
+            incorrect_reason VARCHAR(255) NOT NULL DEFAULT '',
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
@@ -811,6 +813,8 @@ class AVPVH_DB {
             '2.48' => $install,
             '2.49' => $install,
             '2.50' => $install,
+            // An e-mail address the board marked as wrong: no mail goes to it.
+            '2.51' => $install,
         ];
     }
 
@@ -1364,6 +1368,32 @@ class AVPVH_DB {
         )) ?: [];
     }
 
+    /**
+     * Marks one of the member's addresses as wrong ($reason a short note,
+     * may be empty), or clears the mark ($incorrect false). Mail no longer
+     * goes to a wrong address; logging in with it still works.
+     */
+    public static function set_identity_incorrect(int $member_id, int $identity_id, bool $incorrect, string $reason = ''): bool {
+        global $wpdb;
+        return false !== $wpdb->update(
+            "{$wpdb->prefix}avm_member_identities",
+            [
+                'is_incorrect'     => (int) $incorrect,
+                'incorrect_reason' => $incorrect ? mb_substr(sanitize_text_field($reason), 0, 255) : '',
+            ],
+            ['id' => $identity_id, 'member_id' => $member_id],
+            ['%d', '%s'],
+            ['%d', '%d']
+        );
+    }
+
+    /** @return array<string, true> lower-case addresses marked as wrong. */
+    public static function incorrect_identity_emails(): array {
+        global $wpdb;
+        $emails = $wpdb->get_col("SELECT LOWER(email) FROM {$wpdb->prefix}avm_member_identities WHERE is_incorrect = 1") ?: [];
+        return array_fill_keys($emails, true);
+    }
+
     public static function get_member_identity_count(int $member_id): int {
         global $wpdb;
         return (int) $wpdb->get_var($wpdb->prepare(
@@ -1602,7 +1632,7 @@ class AVPVH_DB {
     public static function set_primary_identity(int $member_id, int $identity_id): bool {
         global $wpdb;
         if (!$wpdb->get_var($wpdb->prepare(
-            "SELECT id FROM {$wpdb->prefix}avm_member_identities WHERE member_id = %d AND id = %d AND alias_of IS NULL",
+            "SELECT id FROM {$wpdb->prefix}avm_member_identities WHERE member_id = %d AND id = %d AND alias_of IS NULL AND is_incorrect = 0",
             $member_id, $identity_id
         ))) {
             return false;

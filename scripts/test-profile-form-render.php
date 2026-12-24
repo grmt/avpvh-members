@@ -100,6 +100,10 @@ class AVPVH_DB {
         for ($i = 1; $i <= $n; $i++) {
             $out[] = (object) ['id' => $id * 10 + $i, 'email' => "lid$id-$i@example.test", 'provider' => $i === 1 ? 'google' : 'email', 'google_subject' => $i === 3 ? 'opaque-fixture' : null, 'verified_at' => $i === 2 ? null : '2026-01-01', 'is_primary' => $i === 1 ? 1 : 0];
         }
+        if ($id === 5 && !empty($GLOBALS['test_identity_incorrect'])) {
+            $out[2]->is_incorrect = 1;
+            $out[2]->incorrect_reason = '<b>bounce</b>';
+        }
         if ($id === 1) {
             $out[] = (object) ['id' => 14, 'email' => 'alias@example.test', 'alias_of' => 11, 'parent_email' => $out[0]->email, 'verified_at' => '2026-01-01', 'is_primary' => 0];
         }
@@ -245,6 +249,21 @@ $h3 = render(['user' => 900, 'admin' => true], ['member_id' => '1', 'identity_co
 check('notice after confirming an address', $has($h3, 'E-mailadres bevestigd.'));
 check('admin edit: birth year when no date', $has($h, 'value="1980"', 'alfa@example.test'));
 check('admin edit: birthplace field', $has($h, 'name="birth_place"', 'value="Fictiefdorp"') && $lacks($h, 'Geboortedatum en -plaats'));
+
+// An address the board marked as wrong.
+$make_primary = static fn(string $html, int $id): bool => (bool) preg_match('~value="avpvh_make_primary_identity">\s*<input[^>]*>\s*<input type="hidden" name="identity_id" value="' . $id . '"~', $html);
+$h = render(['user' => 900, 'admin' => true], ['member_id' => '5']);
+check('admin edit: every own address can be marked as wrong', substr_count($h, 'Markeer als onjuist') === 3 && $has($h, 'avpvh_mark_identity_incorrect', 'name="incorrect" value="1"'));
+$GLOBALS['test_identity_incorrect'] = true;
+$h = render(['user' => 105]);
+check('own profile: a wrong address is struck through, with the escaped reason',
+    $has($h, '<del class="avpvh-identity-incorrect"', 'lid5-3@example.test</del>', 'Onjuist: &lt;b&gt;bounce&lt;/b&gt;'));
+check('own profile: a wrong address can be confirmed again, not made primary',
+    $has($h, 'name="email" value="lid5-3@example.test"') && !$make_primary($h, 53) && $make_primary($h, 52));
+$h = render(['user' => 900, 'admin' => true], ['member_id' => '5', 'identity_marked_incorrect' => '1']);
+check('admin edit: the mark can be taken away and confirmation asked',
+    $has($h, 'Toch juist', 'name="incorrect" value="0"', 'name="identity_id" value="53"', 'Adres gemarkeerd als onjuist') && substr_count($h, 'Markeer als onjuist') === 2);
+unset($GLOBALS['test_identity_incorrect']);
 
 $h = render(['user' => 105]);
 check('alias actions at address limit', $has($h, 'name="alias_of" value="51"', 'name="alias_of" value="53"'));
