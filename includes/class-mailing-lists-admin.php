@@ -125,7 +125,7 @@ class AVPVH_Mailing_Lists_Admin {
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="' . $filename . '"');
         header('Content-Length: ' . strlen($body));
-        /** @psalm-suppress TaintedHtml -- a text/csv attachment, never rendered as HTML; mailchimp_csv() guards formula cells */
+        /** @psalm-suppress TaintedHtml, TaintedTextWithQuotes -- a text/csv attachment, never rendered as HTML; mailchimp_csv() guards formula cells */
         // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CSV file download, not HTML
         echo $body;
         exit;
