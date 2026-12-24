@@ -193,6 +193,30 @@ $GLOBALS['test']['incorrect'] = [strtolower(TEST_PEOPLE[1][3])];
 check('a wrong primary does not matter when there is a pick', AVPVH_Mailing_Lists::address_for(1, 'club')['email'] === 'anna.club@example.test'
     && AVPVH_Mailing_Lists::address_for(1, 'newsletter') === null);
 check('an unknown member: nobody', AVPVH_Mailing_Lists::address_for(999, 'club') === null);
+
+// Lists use the pick for their kind of mail.
+$GLOBALS['test']['incorrect'] = [];
+$GLOBALS['test']['relationships'] = [];
+$GLOBALS['test']['newsletter'] = [1, 2, 5];
+$GLOBALS['test']['choices'] = ['newsletter' => [2 => 'bram.nieuws@example.test', 5 => 'eef.nieuws@example.test'], 'club' => [2 => 'bram.club@example.test']];
+$emails_of = static fn(array $resolved): array => array_column(array_map(static fn($m) => (array) $m, $resolved['recipients']), 'email', 'id');
+$news_list = AVPVH_Mailing_Lists::get_list($newsletter);
+check('a newsletter list mails the newsletter picks; a shared primary is no longer shared', $emails_of(AVPVH_Mailing_Lists::resolve($news_list))
+    === [1 => TEST_PEOPLE[1][3], 2 => 'bram.nieuws@example.test', 5 => 'eef.nieuws@example.test']);
+$club_list = make_list('Club', 'practical', [], [], [], [['member', 2], ['member', 1]]);
+check('any other list mails the club pick', $emails_of(AVPVH_Mailing_Lists::resolve(AVPVH_Mailing_Lists::get_list($club_list)))
+    === [2 => 'bram.club@example.test', 1 => TEST_PEOPLE[1][3]]);
+check('a mailing to both lists sends each person one mail, on the first list\'s address',
+    array_column(array_map(static fn($m) => (array) $m, AVPVH_Mailings::recipients([AVPVH_Mailing_Lists::get_list($club_list), $news_list])['recipients']), 'email', 'id')
+    === [2 => 'bram.club@example.test', 1 => TEST_PEOPLE[1][3], 5 => 'eef.nieuws@example.test']);
+$GLOBALS['test']['relationships'] = [$relative(4, 2, 'partner')];
+$partner_list = make_list('Partner', 'practical', [], [], [], [['member', 4]]);
+check('a list\'s partner fallback uses the partner\'s club pick', $emails_of(AVPVH_Mailing_Lists::resolve(AVPVH_Mailing_Lists::get_list($partner_list)))
+    === [4 => 'bram.club@example.test']);
+check('the kind of mail of a list', AVPVH_Mailing_Lists::purpose_of($news_list) === 'newsletter'
+    && AVPVH_Mailing_Lists::purpose_of(AVPVH_Mailing_Lists::get_list($club_list)) === 'club' && AVPVH_Mailing_Lists::purpose_of((object) []) === 'club');
+AVPVH_Mailing_Lists::delete_list($club_list);
+AVPVH_Mailing_Lists::delete_list($partner_list);
 unset($GLOBALS['test']['incorrect'], $GLOBALS['test']['choices']);
 unset($GLOBALS['test']['newsletter'], $GLOBALS['test']['relationships']);
 AVPVH_Mailing_Lists::delete_list($family);

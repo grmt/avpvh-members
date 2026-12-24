@@ -77,7 +77,9 @@ email-based linking takes place.
   (`use_for_club`, `use_for_newsletter`; `AVPVH_DB::set_mail_choice()`).
   `AVPVH_Mailing_Lists::address_for($member_id, 'club'|'newsletter')` gives
   the pick, otherwise the primary address, otherwise a partner's or parent's.
-  There is no screen for the pick yet (`PLAN-mail-address-choice.md`, phase 4).
+  Mailing lists use the pick for their kind (newsletter lists the newsletter
+  pick, all others the club pick). There is no screen for the pick yet
+  (`PLAN-mail-address-choice.md`, phase 4).
 - A member administrator can mark an address as wrong (**Onjuist…**, with an
   optional reason) and take the mark away again (**Toch juist**). The member
   sees it struck through, with the reason. No mail goes to it: mailing lists
