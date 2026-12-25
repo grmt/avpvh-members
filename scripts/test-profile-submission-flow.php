@@ -149,6 +149,30 @@ try {
     check('profile name is synchronized through the directory boundary', $GLOBALS['directory_writes'] === [['uid' => 'fixture.10', 'fields' => ['display_name' => 'Fictief Voorbeeld']]]);
     check('own locale is stored and remembered', $GLOBALS['meta'][101]['locale'] === 'en_GB' && $GLOBALS['remembered_locale'] === 'en_GB');
 
+    $birth_save = function (array $member, array $post): array {
+        reset_profile();
+        foreach ($member as $key => $value) { $GLOBALS['members'][10]->$key = $value; }
+        $_POST = $post + $_POST;
+        $exit = profile_action([$GLOBALS['form'], 'handle_save_profile']);
+        $data = $GLOBALS['writes'][0]['data'] ?? [];
+        return $exit->kind === 'success' ? array_intersect_key($data, array_flip(['birth_date', 'birth_year', 'birth_place'])) : ['failed' => $exit->kind];
+    };
+    check('own profile from 26: the date shortened to its year', $birth_save(['birth_date' => '1980-05-06'], ['birth_keep' => 'year']) === ['birth_date' => null, 'birth_year' => 1980]);
+    check('own profile from 26: the date removed', $birth_save(['birth_date' => '1980-05-06'], ['birth_keep' => 'none']) === ['birth_date' => null, 'birth_year' => null]);
+    check('own profile from 26: a year removed', $birth_save(['birth_year' => 1990], ['birth_keep' => 'none']) === ['birth_date' => null, 'birth_year' => null]);
+    check('own profile: a stored year kept as the year writes nothing', $birth_save(['birth_year' => 1990], ['birth_keep' => 'year']) === []);
+    check('own profile: the whole date kept', $birth_save(['birth_date' => '1980-05-06'], ['birth_keep' => '']) === []);
+    check('own profile under 26: the date stays', $birth_save(['birth_date' => '2000-11-21'], ['birth_keep' => 'none']) === []);
+    check('own profile: a year that may still be 26 stays', $birth_save(['birth_year' => 2000], ['birth_keep' => 'none']) === []);
+    check('own profile: the birthplace removed, at any age', $birth_save(['birth_date' => '2010-01-01', 'birth_place' => 'Fictiefdorp'], ['birth_place_remove' => '1']) === ['birth_place' => '']);
+    check('own profile: nothing to remove writes nothing extra', $birth_save([], ['birth_keep' => 'none', 'birth_place_remove' => '1']) === []);
+    $GLOBALS['officer'] = true;
+    $_POST['member_id'] = 30;
+    $_POST += ['birth_keep' => 'none'];
+    $GLOBALS['members'][30]->birth_date = '1970-01-01';
+    $exit = profile_action([$form, 'handle_save_profile']);
+    check('the birth choice applies to the own profile only, not to an edited one', $exit->kind === 'success' && !array_key_exists('birth_date', $GLOBALS['writes'][0]['data']));
+
     reset_profile();
     $GLOBALS['officer'] = true;
     $_POST += ['birth_date' => '2010', 'is_student' => 1, 'birth_place' => '  <b>Fictiefdorp</b> '];

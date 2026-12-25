@@ -361,8 +361,10 @@ class AVPVH_Member_Profile_Page {
     }
 
     /**
-     * The person's own birth date and birthplace, read-only: only Ledenbeheer
-     * changes them, and housemates don't see them.
+     * The person's own birth date and birthplace. Only Ledenbeheer enters or
+     * corrects them, and housemates don't see them; the person may keep less:
+     * remove the birthplace, and from 26 shorten the date to the year or
+     * remove it (AVPVH_Member_Profile_Form::may_reduce_birth()).
      */
     private static function render_own_birth_details(object $member): void {
         $birth = !empty($member->birth_date) ? (string) $member->birth_date : (string) ($member->birth_year ?? '');
@@ -374,9 +376,34 @@ class AVPVH_Member_Profile_Page {
         <div class="form-group">
             <strong><?php esc_html_e('Geboortedatum en -plaats', 'avpvh-members'); ?></strong>
             <p><?php echo esc_html(trim($birth . ($birth !== '' && $place !== '' ? ', ' : '') . $place)); ?></p>
+            <?php self::render_own_birth_reduction($member, $birth, $place); ?>
             <p class="avpvh-field-hint"><?php esc_html_e('Alleen zichtbaar voor jou en de ledenadministratie. Klopt het niet? Laat het de secretaris weten.', 'avpvh-members'); ?></p>
         </div>
         <?php
+    }
+
+    private static function render_own_birth_reduction(object $member, string $birth, string $place): void {
+        if ($birth !== '' && AVPVH_Member_Profile_Form::may_reduce_birth($member)) {
+            ?>
+            <label for="birth_keep"><?php esc_html_e('Bewaar van je geboortedatum', 'avpvh-members'); ?></label>
+            <select id="birth_keep" name="birth_keep">
+                <?php if (!empty($member->birth_date)) : ?>
+                    <option value=""><?php esc_html_e('de hele datum', 'avpvh-members'); ?></option>
+                <?php endif; ?>
+                <option value="year"><?php esc_html_e('alleen het jaar', 'avpvh-members'); ?></option>
+                <option value="none"><?php esc_html_e('niets', 'avpvh-members'); ?></option>
+            </select>
+            <?php
+        } elseif ($birth !== '') {
+            ?>
+            <p class="avpvh-field-hint"><?php esc_html_e('Tot je 26e is je precieze geboortedatum nodig voor de contributie; daarna kun je hem inkorten tot het jaar of verwijderen.', 'avpvh-members'); ?></p>
+            <?php
+        }
+        if ($place !== '') {
+            ?>
+            <label><input type="checkbox" name="birth_place_remove" value="1"> <?php esc_html_e('Geboorteplaats verwijderen', 'avpvh-members'); ?></label>
+            <?php
+        }
     }
 
     private static function render_contact_fields(object $member): void {
