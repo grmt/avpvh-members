@@ -6,7 +6,7 @@ require_once __DIR__ . '/redirect.php';
 class AVPVH_Member_Profile_Form {
 
     /** Query args that carry a one-off notice; stripped before redirecting back with a new one. */
-    const NOTICE_ARGS = ['identity_added', 'identity_error', 'identity_removed', 'identity_primary', 'identity_requested', 'identity_email_sent', 'email_updated', 'email_error', 'mail_choice_saved'];
+    const NOTICE_ARGS = ['identity_added', 'identity_error', 'identity_removed', 'identity_primary', 'identity_requested', 'identity_email_sent', 'email_updated', 'email_error', 'mail_choice_saved', 'payment_opt_out_saved', 'relationship_error'];
 
     public function __construct() {
         add_shortcode('avpvh_member_profile', [$this, 'render_shortcode']);
@@ -18,6 +18,7 @@ class AVPVH_Member_Profile_Form {
         add_action('admin_post_avpvh_save_mail_choice', [$this, 'handle_save_mail_choice']);
         add_action('admin_post_avpvh_add_relationship', [$this, 'handle_add_relationship']);
         add_action('admin_post_avpvh_remove_relationship', [$this, 'handle_remove_relationship']);
+        add_action('admin_post_avpvh_set_payment_opt_out', [$this, 'handle_set_payment_opt_out']);
     }
 
     /**
@@ -631,6 +632,46 @@ class AVPVH_Member_Profile_Form {
             self::back_url()
         ));
         exit;
+    }
+
+    /**
+     * An adult living elsewhere stops (or allows again) their parent, or
+     * their partner's parents, paying their open items. Only the member
+     * themselves or the board (with 2FA).
+     */
+    public function handle_set_payment_opt_out(): void {
+        check_admin_referer('avpvh_set_payment_opt_out');
+        if (!is_user_logged_in()) {
+            wp_die(esc_html__('Je moet ingelogd zijn.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 403]);
+        }
+        $member_id       = absint(wp_unslash($_POST['member_id'] ?? 0));
+        $relationship_id = absint(wp_unslash($_POST['relationship_id'] ?? 0));
+        $opt_out         = absint(wp_unslash($_POST['opt_out'] ?? 0)) === 1;
+        $member          = $member_id ? AVPVH_DB::get_member($member_id) : null;
+        if (!$member) {
+            wp_die(esc_html__('Lid niet gevonden.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 404]);
+        }
+        if (!self::may_set_payment_opt_out($member_id)) {
+            wp_die(esc_html__('Geen toegang.', 'avpvh-members'), esc_html__('Fout', 'avpvh-members'), ['response' => 403]);
+        }
+        $rel = current(array_filter(AVPVH_DB::get_relationships($member_id), static fn($r) => (int) $r->id === $relationship_id));
+        $saved = $rel && AVPVH_DB::payment_opt_out_kind($member, $rel) !== ''
+            && AVPVH_DB::set_payment_opt_out($relationship_id, $member_id, $opt_out);
+        avpvh_safe_redirect_exit(add_query_arg(['member_id' => $member_id, $saved ? 'payment_opt_out_saved' : 'relationship_error' => '1'], self::back_url()));
+    }
+
+    /** The member themselves, or the board with 2FA. */
+    private static function may_set_payment_opt_out(int $member_id): bool {
+        $own_member = AVPVH_DB::get_member_by_wp_user(get_current_user_id());
+        if ($own_member && (int) $own_member->id === $member_id) {
+            return true;
+        }
+        $has_2fa = !class_exists('AVPVH_Access') || AVPVH_Access::current_session_has_2fa();
+        if (!AVPVH_Roles::can_manage_members() || !$has_2fa) {
+            return false;
+        }
+        AVPVH_Roles::require_elevated_target_admin($member_id);
+        return true;
     }
 
     public function handle_remove_relationship(): void {

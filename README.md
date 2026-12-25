@@ -167,6 +167,21 @@ operation: moving a previously public page behind an access boundary cannot
 revoke copies or old public URLs. DMARC and document-search pages never promote
 new uploads to public storage.
 
+### Household and paying for family
+
+`AVPVH_DB::get_manageable_members()` decides who may edit someone's data:
+housemates at a board-confirmed shared address, and a parent for a minor
+child. `get_extended_household()` adds those people's current partners.
+
+Paying is wider. `get_payment_family()` (public: `avpvh_mbrs_payment_family()`,
+used for avpvh-bookkeeping's "Betaal ook voor") adds a member's active children
+of any age at any address, and those children's current partners. It gives no
+right to edit or see more. An adult child living elsewhere can stop a parent
+paying along under Relaties on their profile ("Niet meer"), and so can a
+child's partner for themselves. Each side of a relationship has its own
+flag (`payment_opt_out_member`, `payment_opt_out_related`). The board can
+change it on Ledendetail, and each change is logged as `payment_opt_out`.
+
 ### Rechtspreker tenant sites
 
 With `wp-content/avpvh-tenant.php` (or the constant `AVPVH_TENANT_CONFIG`)

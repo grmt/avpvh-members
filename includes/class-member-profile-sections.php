@@ -401,6 +401,8 @@ class AVPVH_Member_Profile_Sections {
         $can_manage = AVPVH_Roles::can_manage_members();
         $needs_step_up = $can_manage && class_exists('AVPVH_Access') && !AVPVH_Access::current_session_has_2fa();
         $can_manage = $can_manage && !$needs_step_up;
+        $own_member = is_user_logged_in() ? AVPVH_DB::get_member_by_wp_user(get_current_user_id()) : null;
+        $can_opt_out = $can_manage || ($own_member && (int) $own_member->id === (int) $member->id);
         ?>
         <fieldset class="avpvh-relationships">
             <legend><?php esc_html_e('Relaties', 'avpvh-members'); ?></legend>
@@ -411,7 +413,7 @@ class AVPVH_Member_Profile_Sections {
                 <thead class="screen-reader-text"><tr><th scope="col"><?php esc_html_e('Relatie', 'avpvh-members'); ?></th><th scope="col"><?php esc_html_e('Periode', 'avpvh-members'); ?></th><th scope="col"><?php esc_html_e('Acties', 'avpvh-members'); ?></th></tr></thead>
                 <?php
                 foreach ($relationships as $rel) {
-                    self::render_relationship_row($member, $rel, $can_manage);
+                    self::render_relationship_row($member, $rel, $can_manage, $can_opt_out);
                 }
                 ?>
                 <?php if (!$relationships) : ?>
@@ -437,6 +439,7 @@ class AVPVH_Member_Profile_Sections {
             'relationship_removed'   => [__('Relatie verwijderd.', 'avpvh-members'), ''],
             'relationship_duplicate' => [__('Deze relatie staat al hieronder — niet nogmaals toegevoegd.', 'avpvh-members'), ' avpvh-identity-notice--error'],
             'relationship_error'     => [__('Opslaan is niet gelukt — probeer het opnieuw.', 'avpvh-members'), ' avpvh-identity-notice--error'],
+            'payment_opt_out_saved'  => [__('Opgeslagen: wie je openstaande posten mag betalen.', 'avpvh-members'), ''],
         ];
         foreach ($notices as $arg => [$text, $modifier]) {
             if (!empty($_GET[$arg])) {
@@ -446,13 +449,16 @@ class AVPVH_Member_Profile_Sections {
         }
     }
 
-    private static function render_relationship_row(object $member, object $rel, bool $can_manage): void {
+    private static function render_relationship_row(object $member, object $rel, bool $can_manage, bool $can_opt_out = false): void {
         ?>
                     <tr>
                         <td>
                             <strong><?php echo $rel->other_member ? esc_html(avpvh_format_name($rel->other_member)) : esc_html__('(onbekend lid)', 'avpvh-members'); ?></strong>
                             <?php esc_html_e('is', 'avpvh-members'); ?> <?php echo esc_html($rel->label); ?>
                             <strong><?php echo esc_html(avpvh_format_name($member)); ?></strong>
+                            <?php if ($can_opt_out) {
+                                self::render_payment_opt_out($member, $rel);
+                            } ?>
                         </td>
                         <td>
                             <?php if ($rel->valid_from || $rel->valid_until) : ?>
@@ -472,6 +478,38 @@ class AVPVH_Member_Profile_Sections {
                             <?php endif; ?>
                         </td>
                     </tr>
+        <?php
+    }
+
+    /**
+     * For an adult living elsewhere: whether this parent (or this partner's
+     * parents) may pay their open items, with a button to change it. See
+     * AVPVH_DB::get_payment_family().
+     */
+    private static function render_payment_opt_out(object $member, object $rel): void {
+        $kind = AVPVH_DB::payment_opt_out_kind($member, $rel);
+        if ($kind === '' || !$rel->other_member) {
+            return;
+        }
+        $other = avpvh_format_name($rel->other_member);
+        $off = !empty($rel->my_payment_opt_out);
+        if ($kind === 'parent') {
+            /* translators: %s: the parent's name */
+            $text = $off ? __('%s betaalt je openstaande posten niet meer mee.', 'avpvh-members') : __('%s kan je openstaande posten meebetalen.', 'avpvh-members');
+        } else {
+            /* translators: %s: the partner's name */
+            $text = $off ? __('De ouders van %s betalen je openstaande posten niet meer mee.', 'avpvh-members') : __('De ouders van %s kunnen je openstaande posten meebetalen.', 'avpvh-members');
+        }
+        ?>
+        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>" class="avpvh-payment-opt-out">
+            <?php wp_nonce_field('avpvh_set_payment_opt_out'); ?>
+            <input type="hidden" name="action" value="avpvh_set_payment_opt_out">
+            <input type="hidden" name="member_id" value="<?php echo esc_attr($member->id); ?>">
+            <input type="hidden" name="relationship_id" value="<?php echo esc_attr($rel->id); ?>">
+            <input type="hidden" name="opt_out" value="<?php echo $off ? '0' : '1'; ?>">
+            <span class="avpvh-field-hint"><?php echo esc_html(sprintf($text, $other)); ?></span>
+            <button type="submit" class="button button-small"><?php echo $off ? esc_html__('Toch weer', 'avpvh-members') : esc_html__('Niet meer', 'avpvh-members'); ?></button>
+        </form>
         <?php
     }
 
