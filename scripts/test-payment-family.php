@@ -79,7 +79,7 @@ function check(string $label, bool $ok): void {
     echo ($ok ? '[OK] ' : '[FAIL] ') . $label . PHP_EOL;
     $failures += $ok ? 0 : 1;
 }
-function family_ids(int $member_id): array {
+function payers_of(int $member_id): array {
     $ids = array_map(static fn($m) => (int) $m->id, AVPVH_DB::get_payment_family($member_id));
     sort($ids);
     return $ids;
@@ -116,10 +116,10 @@ $wpdb->relate(10, 1, 1);
 $rel_cas_partner = $wpdb->relate(10, 11, 3);
 
 check('a parent pays for the partner at home, the minor child, adult children elsewhere and their partners',
-    family_ids(1) === [1, 2, 3, 4, 5, 6, 7, 10, 11]);
-check('not for an inactive child, an ended relationship or someone unrelated', !array_intersect(family_ids(1), [8, 9, 12]));
-check('an adult child elsewhere does not pay for the parents', !in_array(1, family_ids(3), true));
-check('the partner at home does not get the other parent\'s adult children', family_ids(2) === [1, 2]);
+    payers_of(1) === [1, 2, 3, 4, 5, 6, 7, 10, 11]);
+check('not for an inactive child, an ended relationship or someone unrelated', !array_intersect(payers_of(1), [8, 9, 12]));
+check('an adult child elsewhere does not pay for the parents', !in_array(1, payers_of(3), true));
+check('the partner at home does not get the other parent\'s adult children', payers_of(2) === [1, 2]);
 
 $dochter = AVPVH_DB::get_member(3);
 $rels = static fn(int $id) => AVPVH_DB::get_relationships($id);
@@ -136,7 +136,7 @@ check('opting out of the parent (ouder row)', AVPVH_DB::set_payment_opt_out($rel
 check('opting out of the parent (kind row)', AVPVH_DB::set_payment_opt_out($rel_bram, 6, true));
 check('a partner opts out for themselves', AVPVH_DB::set_payment_opt_out($rel_cas_partner, 11, true));
 check('after opting out: the child and the partner that came through them are gone; the partner who opted out too',
-    family_ids(1) === [1, 2, 5, 10]);
+    payers_of(1) === [1, 2, 5, 10]);
 check('a partner\'s opt-out is their own side only', $by_id($rels(10), $rel_cas_partner)->my_payment_opt_out == 0
     && $by_id($rels(11), $rel_cas_partner)->my_payment_opt_out == 1);
 check('someone else\'s relationship cannot be changed', !AVPVH_DB::set_payment_opt_out($rel_dochter, 12, true));
@@ -144,7 +144,7 @@ check('saving the same value again changes nothing', AVPVH_DB::set_payment_opt_o
 $log = $wpdb->get_results("SELECT member_id, field_name, old_value, new_value FROM wp_avm_member_audit_log ORDER BY id");
 check('each change is logged once, on the member who opted out', count($log) === 3 && $log[0]->member_id == 3
     && $log[0]->field_name === 'payment_opt_out' && $log[0]->old_value === 'Ouder Voorbeeld: aan' && $log[0]->new_value === 'Ouder Voorbeeld: uit');
-check('opting in again', AVPVH_DB::set_payment_opt_out($rel_dochter, 3, false) && family_ids(1) === [1, 2, 3, 4, 5, 10]);
+check('opting in again', AVPVH_DB::set_payment_opt_out($rel_dochter, 3, false) && payers_of(1) === [1, 2, 3, 4, 5, 10]);
 check('the public function for other plugins', array_map(static fn($m) => (int) $m->id, avpvh_mbrs_payment_family(3)) === array_map(static fn($m) => (int) $m->id, AVPVH_DB::get_payment_family(3)));
 
 echo $failures ? "Payment family tests: $failures FAILED" . PHP_EOL : 'Payment family tests: OK' . PHP_EOL;

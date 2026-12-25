@@ -3107,7 +3107,6 @@ class AVPVH_DB {
      * payment_opt_out. False when the relationship is not theirs.
      */
     public static function set_payment_opt_out(int $relationship_id, int $member_id, bool $opt_out): bool {
-        global $wpdb;
         $rel = self::get_relationship($relationship_id);
         if (!$rel || !in_array($member_id, [(int) $rel->member_id, (int) $rel->related_member_id], true)) {
             return false;
@@ -3117,6 +3116,14 @@ class AVPVH_DB {
         if ($old === (int) $opt_out) {
             return true;
         }
+        $other_id = $subject_side ? (int) $rel->related_member_id : (int) $rel->member_id;
+        return self::write_payment_opt_out($relationship_id, $subject_side, $opt_out)
+            && self::log_payment_opt_out($member_id, $other_id, (bool) $old, $opt_out);
+    }
+
+    /** The UPDATE for one side of a relationship: two literal statements, one per column. */
+    private static function write_payment_opt_out(int $relationship_id, bool $subject_side, bool $opt_out): bool {
+        global $wpdb;
         if ($subject_side) {
             $updated = $wpdb->query($wpdb->prepare(
                 "UPDATE {$wpdb->prefix}avm_relationships SET payment_opt_out_member = %d WHERE id = %d", (int) $opt_out, $relationship_id));
@@ -3124,12 +3131,14 @@ class AVPVH_DB {
             $updated = $wpdb->query($wpdb->prepare(
                 "UPDATE {$wpdb->prefix}avm_relationships SET payment_opt_out_related = %d WHERE id = %d", (int) $opt_out, $relationship_id));
         }
-        if ($updated === false) {
-            return false;
-        }
-        $other = self::get_member($subject_side ? (int) $rel->related_member_id : (int) $rel->member_id);
-        $who = $other ? avpvh_format_name($other) : '#' . ($subject_side ? $rel->related_member_id : $rel->member_id);
-        self::log_member_change($member_id, 'payment_opt_out', $who . ': ' . ($old ? 'uit' : 'aan'), $who . ': ' . ($opt_out ? 'uit' : 'aan'));
+        return $updated !== false;
+    }
+
+    /** Audit line "Name: aan" -> "Name: uit" on the member who changed it. */
+    private static function log_payment_opt_out(int $member_id, int $other_id, bool $old, bool $new): bool {
+        $other = self::get_member($other_id);
+        $who = $other ? avpvh_format_name($other) : '#' . $other_id;
+        self::log_member_change($member_id, 'payment_opt_out', $who . ': ' . ($old ? 'uit' : 'aan'), $who . ': ' . ($new ? 'uit' : 'aan'));
         return true;
     }
 
