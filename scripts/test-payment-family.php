@@ -145,6 +145,9 @@ $log = $wpdb->get_results("SELECT member_id, field_name, old_value, new_value FR
 check('each change is logged once, on the member who opted out', count($log) === 3 && $log[0]->member_id == 3
     && $log[0]->field_name === 'payment_opt_out' && $log[0]->old_value === 'Ouder Voorbeeld: aan' && $log[0]->new_value === 'Ouder Voorbeeld: uit');
 check('opting in again', AVPVH_DB::set_payment_opt_out($rel_dochter, 3, false) && payers_of(1) === [1, 2, 3, 4, 5, 10]);
+$wpdb->db->exec("UPDATE wp_avm_members SET status = 'inactive' WHERE id = 1");
+check('an inactive parent pays for no children, only with their partner', payers_of(1) === [1, 2]);
+$wpdb->db->exec("UPDATE wp_avm_members SET status = 'active' WHERE id = 1");
 check('the public function for other plugins', array_map(static fn($m) => (int) $m->id, avpvh_mbrs_payment_family(3)) === array_map(static fn($m) => (int) $m->id, AVPVH_DB::get_payment_family(3)));
 
 echo $failures ? "Payment family tests: $failures FAILED" . PHP_EOL : 'Payment family tests: OK' . PHP_EOL;
