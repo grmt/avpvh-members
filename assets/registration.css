@@ -977,3 +977,11 @@ button.button-primary:disabled {
         box-sizing: border-box;
     }
 }
+
+/* On a phone the profile's save button shows only once something changed;
+   while saving it stays visible with its "saving" text. */
+@media (max-width: 600px) {
+    #avpvh-profile-form:not(.loading) > button[type="submit"]:disabled {
+        display: none;
+    }
+}
