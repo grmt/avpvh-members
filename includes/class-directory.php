@@ -215,6 +215,17 @@ final class AVPVH_Directory_OpenLDAP implements AVPVH_Directory_Backend {
     /** @var \LDAP\Connection|null */
     private $conn = null;
 
+    private bool $has_ldap;
+
+    /**
+     * Without the ldap extension (a test site) every call returns a
+     * WP_Error instead of a fatal error. $has_ldap: null checks for the
+     * extension; a test passes false to act as if it is missing.
+     */
+    public function __construct(?bool $has_ldap = null) {
+        $this->has_ldap = $has_ldap ?? function_exists('ldap_connect');
+    }
+
     private static function conf(string $name, string $default): string {
         return defined($name) ? (string) constant($name) : $default;
     }
@@ -236,11 +247,23 @@ final class AVPVH_Directory_OpenLDAP implements AVPVH_Directory_Backend {
     }
 
     private function user_dn(string $uid): string {
-        return 'uid=' . ldap_escape(strtolower($uid), '', LDAP_ESCAPE_DN) . ',' . $this->people_dn();
+        return 'uid=' . $this->escape(strtolower($uid)) . ',' . $this->people_dn();
     }
 
     private function group_dn(string $group): string {
-        return 'cn=' . ldap_escape(strtolower($group), '', LDAP_ESCAPE_DN) . ',' . $this->groups_dn();
+        return 'cn=' . $this->escape(strtolower($group)) . ',' . $this->groups_dn();
+    }
+
+    /**
+     * ldap_escape() for a DN value, or for a filter value. Without the ldap
+     * extension it returns '': the call then stops at connection() with its
+     * own error, rather than a fatal error here.
+     */
+    private function escape(string $value, bool $for_filter = false): string {
+        if (!$this->has_ldap) {
+            return '';
+        }
+        return ldap_escape($value, '', $for_filter ? LDAP_ESCAPE_FILTER : LDAP_ESCAPE_DN);
     }
 
     /** uid from a member DN under ou=people of our base, or null (placeholder, other subtree). */
@@ -265,7 +288,7 @@ final class AVPVH_Directory_OpenLDAP implements AVPVH_Directory_Backend {
         if ($this->conn) {
             return $this->conn;
         }
-        if (!function_exists('ldap_connect')) {
+        if (!$this->has_ldap) {
             return new \WP_Error('avpvh_ldap', 'De PHP ldap-extensie ontbreekt.');
         }
         $file = self::conf('AVPVH_LDAP_PASSWORD_FILE', '/run/secrets/openldap_avpvh_admin_password');
@@ -467,7 +490,7 @@ final class AVPVH_Directory_OpenLDAP implements AVPVH_Directory_Backend {
     }
 
     public function get_user_groups(string $uid): array|\WP_Error {
-        $filter = '(&(objectClass=groupOfNames)(member=' . ldap_escape($this->user_dn($uid), '', LDAP_ESCAPE_FILTER) . '))';
+        $filter = '(&(objectClass=groupOfNames)(member=' . $this->escape($this->user_dn($uid), true) . '))';
         $entries = $this->search($this->groups_dn(), $filter, ['cn']);
         if (is_wp_error($entries)) {
             return $entries;
