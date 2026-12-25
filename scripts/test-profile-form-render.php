@@ -220,6 +220,19 @@ check('own profile: the primary address explains why it cannot be removed', $has
 check('own profile: initials warning, emergency member chosen, locale from user meta', $has($h, 'A.B.', 'value="3"  selected', 'value="en_GB"  selected'));
 check('own profile: no membership request for an active member', $lacks($h, 'Lidmaatschap aanvragen'));
 check('own profile: own birth year and birthplace, read-only', $has($h, 'Geboortedatum en -plaats', '1980, Fictiefdorp') && $lacks($h, 'name="birth_place"'));
+check('own profile: from 26, a year can be removed, the birthplace too', $has($h, 'name="birth_keep"', 'value="none"', 'name="birth_place_remove"') && $lacks($h, 'de hele datum', 'Tot je 26e'));
+$alfa = AVPVH_DB::$members[1];
+AVPVH_DB::$members[1] = member(1, 'Alfa', 'Voorbeeld', ['wp_user_id' => 101, 'user_id' => 'alfa', 'email' => 'alfa@example.test', 'birth_date' => '1980-05-06']);
+$h = render([]);
+check('own profile: a full date offers the whole date, the year or nothing; no birthplace to remove', $has($h, '1980-05-06', 'de hele datum', 'alleen het jaar') && $lacks($h, 'name="birth_place_remove"'));
+AVPVH_DB::$members[1] = member(1, 'Alfa', 'Voorbeeld', ['wp_user_id' => 101, 'user_id' => 'alfa', 'email' => 'alfa@example.test', 'birth_date' => '2001-12-01']);
+$h = render([]);
+check('own profile: under 26 the date stays, with the reason', $has($h, '2001-12-01', 'Tot je 26e') && $lacks($h, 'name="birth_keep"', 'name="birth_place_remove"'));
+AVPVH_DB::$members[1] = member(1, 'Alfa', 'Voorbeeld', ['wp_user_id' => 101, 'user_id' => 'alfa', 'email' => 'alfa@example.test', 'birth_place' => 'Fictiefdorp']);
+$h = render([]);
+check('own profile: only a birthplace can be removed', $has($h, 'Fictiefdorp', 'name="birth_place_remove"') && $lacks($h, 'name="birth_keep"', 'Tot je 26e'));
+AVPVH_DB::$members[1] = $alfa;
+$h = render([]);
 $GLOBALS['test_address_incorrect'] = true;
 $h = render([]);
 check('own profile: known wrong address warning, source shown and reason escaped', $has($h,

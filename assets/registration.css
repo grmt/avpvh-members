@@ -985,3 +985,8 @@ button.button-primary:disabled {
         display: none;
     }
 }
+
+/* Own birth details: room between the "keep" choice and the birthplace box. */
+.avpvh-member-profile-form #birth_keep {
+    margin-bottom: .5rem;
+}

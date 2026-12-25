@@ -74,6 +74,9 @@ class AVPVH_Member_Profile_Form {
             && !empty($_POST['member_id'])
             && (!$own_member || (int) $member->id !== (int) $own_member->id || array_key_exists('birth_date', $_POST));
         $member_data = $this->sanitize_member_data($_POST, $is_admin_edit);
+        if (!$is_admin_edit && $own_member && (int) $member->id === (int) $own_member->id) {
+            $member_data += self::own_birth_reduction($member, wp_unslash($_POST));
+        }
 
         $emergency_member_id = absint(wp_unslash($_POST['emergency_member_id'] ?? 0));
         if ($emergency_member_id && !isset(self::emergency_candidates($member, $own_member)[$emergency_member_id])) {
@@ -840,6 +843,41 @@ class AVPVH_Member_Profile_Form {
             }
         }
 
+        return $fields;
+    }
+
+    /**
+     * Whether $member may shorten their own birth date to the year or
+     * remove it: only when they are certainly 26 or older. Below 26 the
+     * contribution and the student review need the exact age; above it
+     * "adult" is enough, which is also what no birth date at all means.
+     */
+    public static function may_reduce_birth(object $member): bool {
+        if (!empty($member->birth_date)) {
+            $birth = new DateTimeImmutable((string) $member->birth_date);
+            return $birth->diff(new DateTimeImmutable(current_time('Y-m-d')))->y >= 26;
+        }
+        // With only the year, the birthday may still be ahead this year.
+        return !empty($member->birth_year) && (int) current_time('Y') - (int) $member->birth_year > 26;
+    }
+
+    /**
+     * The member's own choice to keep less of their birth details:
+     * birth_keep 'year' (date to year) or 'none' (remove date and year),
+     * and birth_place_remove. Only ever removes data, never adds it.
+     */
+    private static function own_birth_reduction(object $member, array $data): array {
+        $fields = [];
+        $keep = (string) ($data['birth_keep'] ?? '');
+        $has_date = !empty($member->birth_date);
+        // 'year' changes only a full date; 'none' also a stored year.
+        if ((($keep === 'year' && $has_date) || $keep === 'none') && self::may_reduce_birth($member)) {
+            $fields['birth_date'] = null;
+            $fields['birth_year'] = $keep === 'year' ? (int) substr((string) $member->birth_date, 0, 4) : null;
+        }
+        if (!empty($data['birth_place_remove']) && (string) ($member->birth_place ?? '') !== '') {
+            $fields['birth_place'] = '';
+        }
         return $fields;
     }
 
