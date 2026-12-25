@@ -309,6 +309,8 @@ $GLOBALS['test_payment_kind'] = 'partner_parents';
 check('a child\'s partner, opted out: about the partner\'s parents', $has(render([]), 'De ouders van', 'betalen je openstaande posten niet meer mee.'));
 unset($GLOBALS['test_payment_opt_out']);
 check('a child\'s partner: the partner\'s parents may pay along', $has(render([]), 'De ouders van', 'kunnen je openstaande posten meebetalen.'));
+$GLOBALS['test_payment_kind'] = '';
+check('no choice for the relationship (a minor, at home): no button', $lacks(render([]), 'avpvh_set_payment_opt_out', 'openstaande posten'));
 unset($GLOBALS['test_payment_kind']);
 check('the board sees the same choice on the member', $has(render(['user' => 900, 'admin' => true], ['member_id' => '1']), 'avpvh_set_payment_opt_out'));
 
