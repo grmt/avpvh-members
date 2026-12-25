@@ -888,3 +888,92 @@ button.button-primary:disabled {
         font-size: .9em;
     }
 }
+
+/* The login addresses table (five columns: address, login methods,
+   verification, primary, actions) as one block per address on a phone:
+   the address with "Primair" beside it, then the login methods with their
+   links, the verification and the buttons below. The actions column ran
+   off a 390px screen. */
+@media (max-width: 600px) {
+    .avpvh-member-profile-form .avpvh-identities-table,
+    .avpvh-member-profile-form .avpvh-identities-table tbody {
+        display: block;
+    }
+
+    .avpvh-member-profile-form .avpvh-identities-table thead {
+        display: none;
+    }
+
+    .avpvh-member-profile-form .avpvh-identities-table tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "email primary"
+            "methods methods"
+            "verify verify"
+            "actions actions";
+        gap: .25rem .75rem;
+        padding: .6rem 0;
+        border-bottom: 1px solid #ddd;
+    }
+
+    .avpvh-member-profile-form .avpvh-identities-table td {
+        display: block;
+        padding: 0;
+    }
+
+    .avpvh-member-profile-form .avpvh-identities-table td:first-child {
+        grid-area: email;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+    }
+
+    .avpvh-member-profile-form .avpvh-identities-table td:nth-child(2) {
+        grid-area: methods;
+        color: #646970;
+        font-size: .9em;
+    }
+
+    .avpvh-member-profile-form .avpvh-identities-table td:nth-child(3) {
+        grid-area: verify;
+    }
+
+    .avpvh-member-profile-form .avpvh-identities-table td:nth-child(4) {
+        grid-area: primary;
+        text-align: right;
+        color: #646970;
+        font-size: .9em;
+    }
+
+    .avpvh-member-profile-form .avpvh-identities-table td:nth-child(5) {
+        grid-area: actions;
+    }
+
+    /* A row with a single cell (no addresses yet) spans the block. */
+    .avpvh-member-profile-form .avpvh-identities-table td[colspan] {
+        grid-column: 1 / -1;
+    }
+
+    /* "Google koppelen", "Microsoft koppelen" and "Alias toevoegen" side
+       by side; an opened alias form takes the full width. */
+    .avpvh-member-profile-form .avpvh-identities-table td:nth-child(2) > div,
+    .avpvh-member-profile-form .avpvh-identities-table td:nth-child(2) > details {
+        display: inline-block;
+        margin-right: .75rem;
+    }
+
+    .avpvh-member-profile-form .avpvh-identities-table td:nth-child(2) > details[open] {
+        display: block;
+    }
+
+    /* The lone dash for an address that cannot be removed only fills a line. */
+    .avpvh-member-profile-form .avpvh-identities-table td:nth-child(5) > span:only-child {
+        display: none;
+    }
+
+    .avpvh-member-profile-form .avpvh-mail-choice select,
+    .avpvh-member-profile-form .avpvh-identities-add input {
+        max-width: 100%;
+        box-sizing: border-box;
+    }
+}
