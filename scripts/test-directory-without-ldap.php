@@ -47,6 +47,16 @@ check('remove_from_group: missing extension', missing_ldap($d->remove_from_group
 check('list_users: missing extension', missing_ldap($d->list_users()));
 check('test_connection: missing extension', missing_ldap($d->test_connection()));
 
+// Where the extension is loaded (CI), the DNs and the filter value are
+// still escaped. No server is needed: these are built before connecting.
+if (extension_loaded('ldap')) {
+    $with = new AVPVH_Directory_OpenLDAP();
+    $dn = static fn(string $method, string $value): string => (new ReflectionMethod($with, $method))->invoke($with, $value);
+    check('with ldap: a user DN is escaped', $dn('user_dn', 'A,b') === 'uid=a\\2cb,ou=people,ou=avpvh,dc=nl');
+    check('with ldap: a group DN is escaped', $dn('group_dn', 'x+y') === 'cn=x\\2by,ou=groups,ou=avpvh,dc=nl');
+    check('with ldap: a filter value is escaped', (new ReflectionMethod($with, 'escape'))->invoke($with, 'a*b', true) === 'a\\2ab');
+}
+
 AVPVH_Directory::set_backend($d);
 check('cached_user_groups: no groups, a page still loads', AVPVH_Directory::cached_user_groups('fictief.voorbeeld') === []);
 check('the empty result is cached', ($GLOBALS['transients']['avpvh_dir_groups_fictief.voorbeeld'] ?? null) === []);
