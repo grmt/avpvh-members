@@ -8,7 +8,7 @@ class AVPVH_Login_Attempt_Import_Exception extends \RuntimeException {}
 class AVPVH_DB {
 
     /** The schema install() creates; maybe_upgrade() ends at this version. */
-    const SCHEMA_VERSION = '2.52';
+    const SCHEMA_VERSION = '2.53';
 
     /** Activity types shown on the website agenda/archive by default when created. */
     const SITE_ACTIVITY_TYPES = ['Kamp', 'Weekend', 'Uitje', 'Wandeling', 'Feest', 'Congres', 'Anders'];
@@ -253,6 +253,8 @@ class AVPVH_DB {
             valid_from DATE NULL,
             valid_until DATE NULL,
             note VARCHAR(255) NOT NULL DEFAULT '',
+            payment_opt_out_member TINYINT(1) NOT NULL DEFAULT 0,
+            payment_opt_out_related TINYINT(1) NOT NULL DEFAULT 0,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             created_by INT UNSIGNED NULL,
             PRIMARY KEY (id),
@@ -821,6 +823,10 @@ class AVPVH_DB {
             // for the newsletter (PLAN-mail-address-choice.md). Nothing
             // picked means the primary address, so existing rows get 0.
             '2.52' => $install,
+            // Per side of a relationship: that member no longer wants the
+            // other side's family to pay their open items
+            // (get_payment_family()). Existing rows get 0: nothing changes.
+            '2.53' => $install,
         ];
     }
 
@@ -2646,7 +2652,8 @@ class AVPVH_DB {
 
         $as_subject = $wpdb->get_results($wpdb->prepare(
             "SELECT r.id, r.related_member_id AS other_id, l.label, l.category,
-                    r.valid_from, r.valid_until, r.note
+                    r.valid_from, r.valid_until, r.note,
+                    r.payment_opt_out_member AS my_payment_opt_out, r.payment_opt_out_related AS other_payment_opt_out
              FROM {$wpdb->prefix}avm_relationships r
              JOIN {$wpdb->prefix}avm_relationship_labels l ON l.id = r.label_id
              WHERE r.member_id = %d",
@@ -2656,7 +2663,8 @@ class AVPVH_DB {
         $as_object = $wpdb->get_results($wpdb->prepare(
             "SELECT r.id, r.member_id AS other_id,
                     COALESCE(inv.label, l.label) AS label, l.category,
-                    r.valid_from, r.valid_until, r.note
+                    r.valid_from, r.valid_until, r.note,
+                    r.payment_opt_out_related AS my_payment_opt_out, r.payment_opt_out_member AS other_payment_opt_out
              FROM {$wpdb->prefix}avm_relationships r
              JOIN {$wpdb->prefix}avm_relationship_labels l ON l.id = r.label_id
              LEFT JOIN {$wpdb->prefix}avm_relationship_labels inv ON inv.id = l.inverse_id
@@ -2989,6 +2997,149 @@ class AVPVH_DB {
             }
         }
         return array_values($extended);
+    }
+
+    /**
+     * Whose open items $member_id may pay along with their own ("Betaal ook
+     * voor" in avpvh-bookkeeping): get_extended_household(), plus their
+     * active children of any age at any address, plus those children's
+     * current partners. Paying only: this gives no right to edit anyone's
+     * data (that stays get_manageable_members()). A child, or a child's
+     * partner, can opt out per relationship (set_payment_opt_out()).
+     *
+     * @return object[] member rows, $member_id itself included
+     */
+    public static function get_payment_family(int $member_id): array {
+        $family = [];
+        foreach (self::get_extended_household($member_id) as $m) {
+            $family[(int) $m->id] = $m;
+        }
+        $actor = $family[$member_id] ?? null;
+        if (!$actor || $actor->status !== 'active') {
+            return array_values($family);
+        }
+        foreach (self::payment_children($member_id) as $child_id) {
+            $child = $family[$child_id] ?? self::get_member($child_id);
+            if (!$child || $child->status !== 'active') {
+                continue;
+            }
+            $family[$child_id] = $child;
+            foreach (self::current_partners($child_id) as $partner) {
+                $family[(int) $partner->id] ??= $partner;
+            }
+        }
+        return array_values($family);
+    }
+
+    /** Ids of $parent_id's current children that did not opt out of their parent paying. */
+    private static function payment_children(int $parent_id): array {
+        global $wpdb;
+        $today = current_time('Y-m-d');
+        // The label describes the related member: "ouder" rows have the
+        // child as member_id, "kind" rows have the child as related_member_id.
+        return array_map('intval', $wpdb->get_col($wpdb->prepare(
+            "SELECT CASE WHEN l.code = 'ouder' THEN r.member_id ELSE r.related_member_id END
+             FROM {$wpdb->prefix}avm_relationships r
+             JOIN {$wpdb->prefix}avm_relationship_labels l ON l.id = r.label_id
+             WHERE ((r.related_member_id = %d AND l.code = 'ouder' AND r.payment_opt_out_member = 0)
+                 OR (r.member_id = %d AND l.code = 'kind' AND r.payment_opt_out_related = 0))
+               AND (r.valid_from IS NULL OR r.valid_from <= %s)
+               AND (r.valid_until IS NULL OR r.valid_until >= %s)",
+            $parent_id, $parent_id, $today, $today
+        )) ?: []);
+    }
+
+    /** $member_id's current partners that are not inactive and did not opt out. */
+    private static function current_partners(int $member_id): array {
+        $today = current_time('Y-m-d');
+        $partners = [];
+        foreach (self::get_relationships($member_id) as $rel) {
+            if ($rel->category !== 'partner' || !empty($rel->other_payment_opt_out)
+                    || ($rel->valid_from && $rel->valid_from > $today) || ($rel->valid_until && $rel->valid_until < $today)) {
+                continue;
+            }
+            $partner = self::get_member((int) $rel->other_id);
+            if ($partner && $partner->status !== 'inactive') {
+                $partners[] = $partner;
+            }
+        }
+        return $partners;
+    }
+
+    /**
+     * Whether $member can opt out of payment through $rel (a row of
+     * get_relationships($member->id)): only an adult who lives elsewhere.
+     * 'parent' when the other side is their parent, 'partner_parents' when
+     * the other side is a partner who has a parent; '' otherwise.
+     */
+    public static function payment_opt_out_kind(object $member, object $rel): string {
+        $today = current_time('Y-m-d');
+        if (self::is_minor_member($member, 18, true)
+                || ($rel->valid_from && $rel->valid_from > $today) || ($rel->valid_until && $rel->valid_until < $today)) {
+            return '';
+        }
+        $other_id = (int) $rel->other_id;
+        if (self::is_parent_of($other_id, (int) $member->id)) {
+            $at_home = self::addresses_grant_household(self::current_address((int) $member->id), self::current_address($other_id));
+            return $at_home ? '' : 'parent';
+        }
+        return $rel->category === 'partner' && self::has_parent($other_id) ? 'partner_parents' : '';
+    }
+
+    /** True when $member_id has a current parent. */
+    private static function has_parent(int $member_id): bool {
+        global $wpdb;
+        $today = current_time('Y-m-d');
+        return (bool) $wpdb->get_var($wpdb->prepare(
+            "SELECT r.id FROM {$wpdb->prefix}avm_relationships r
+             JOIN {$wpdb->prefix}avm_relationship_labels l ON l.id = r.label_id
+             WHERE ((r.member_id = %d AND l.code = 'ouder') OR (r.related_member_id = %d AND l.code = 'kind'))
+               AND (r.valid_from IS NULL OR r.valid_from <= %s)
+               AND (r.valid_until IS NULL OR r.valid_until >= %s)
+             LIMIT 1",
+            $member_id, $member_id, $today, $today
+        ));
+    }
+
+    /**
+     * $member_id's own side of relationship $relationship_id: true stops the
+     * other side's family paying their open items. Logged as
+     * payment_opt_out. False when the relationship is not theirs.
+     */
+    public static function set_payment_opt_out(int $relationship_id, int $member_id, bool $opt_out): bool {
+        $rel = self::get_relationship($relationship_id);
+        if (!$rel || !in_array($member_id, [(int) $rel->member_id, (int) $rel->related_member_id], true)) {
+            return false;
+        }
+        $subject_side = (int) $rel->member_id === $member_id;
+        $old = (int) ($subject_side ? $rel->payment_opt_out_member : $rel->payment_opt_out_related);
+        if ($old === (int) $opt_out) {
+            return true;
+        }
+        $other_id = $subject_side ? (int) $rel->related_member_id : (int) $rel->member_id;
+        return self::write_payment_opt_out($relationship_id, $subject_side, $opt_out)
+            && self::log_payment_opt_out($member_id, $other_id, (bool) $old, $opt_out);
+    }
+
+    /** The UPDATE for one side of a relationship: two literal statements, one per column. */
+    private static function write_payment_opt_out(int $relationship_id, bool $subject_side, bool $opt_out): bool {
+        global $wpdb;
+        if ($subject_side) {
+            $updated = $wpdb->query($wpdb->prepare(
+                "UPDATE {$wpdb->prefix}avm_relationships SET payment_opt_out_member = %d WHERE id = %d", (int) $opt_out, $relationship_id));
+        } else {
+            $updated = $wpdb->query($wpdb->prepare(
+                "UPDATE {$wpdb->prefix}avm_relationships SET payment_opt_out_related = %d WHERE id = %d", (int) $opt_out, $relationship_id));
+        }
+        return $updated !== false;
+    }
+
+    /** Audit line "Name: aan" -> "Name: uit" on the member who changed it. */
+    private static function log_payment_opt_out(int $member_id, int $other_id, bool $old, bool $new): bool {
+        $other = self::get_member($other_id);
+        $who = $other ? avpvh_format_name($other) : '#' . $other_id;
+        self::log_member_change($member_id, 'payment_opt_out', $who . ': ' . ($old ? 'uit' : 'aan'), $who . ': ' . ($new ? 'uit' : 'aan'));
+        return true;
     }
 
 
@@ -3514,6 +3665,17 @@ class AVPVH_DB {
 
 function avpvh_get_member_by_wp_user(int $user_id): ?object {
     return AVPVH_DB::get_member_by_wp_user($user_id);
+}
+
+/**
+ * For other plugins (avpvh-bookkeeping's "Betaal ook voor"): whose open items
+ * $member_id may pay along with their own, $member_id included. Paying only,
+ * no right to see or edit more. See AVPVH_DB::get_payment_family().
+ *
+ * @return object[]
+ */
+function avpvh_mbrs_payment_family(int $member_id): array {
+    return AVPVH_DB::get_payment_family($member_id);
 }
 
 /**

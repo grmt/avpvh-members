@@ -23,6 +23,7 @@ class AVPVH_Access {
         'avpvh_make_primary_identity',
         'avpvh_request_identity',
         'avpvh_save_mail_choice',
+        'avpvh_set_payment_opt_out',
         'avpvh_start_email_identity',
         'avpvh_gallery_share_hide',
         'avpvh_gallery_share_tidy',

@@ -83,7 +83,7 @@ $before = static function (array $log, string $a, string $b): bool {
 
 $all = ['1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '2.0', '2.1', '2.2', '2.3', '2.4', '2.5', '2.6', '2.7', '2.8', '2.9',
     '2.10', '2.11', '2.12', '2.13', '2.14', '2.15', '2.16', '2.17', '2.18', '2.19', '2.21', '2.22', '2.23', '2.24', '2.25', '2.26',
-    '2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43', '2.44', '2.45', '2.46', '2.47', '2.48', '2.49', '2.50', '2.51', '2.52'];
+    '2.27', '2.28', '2.29', '2.30', '2.31', '2.32', '2.33', '2.34', '2.35', '2.36', '2.37', '2.38', '2.39', '2.40', '2.41', '2.42', '2.43', '2.44', '2.45', '2.46', '2.47', '2.48', '2.49', '2.50', '2.51', '2.52', '2.53'];
 
 $log = upgrade_from('0', false);
 check('fresh install: straight to the schema version', $versions($log) === [AVPVH_DB::SCHEMA_VERSION] && !$has($log, 'ALTER TABLE'));
@@ -135,27 +135,27 @@ check('2.43: an existing site keeps auth.<host> and its function addresses, deri
     && !$has($log, 'update_option avpvh_mail_from_name') && !$has($log, 'update_option avpvh_privacy_url') && !$has($log, '"administrators"'));
 
 $log = upgrade_from('2.43', true);
-check('2.44: known incorrect address marker defaults to off, with an empty reason', $versions($log) === ['2.44', '2.45', '2.46', '2.47', '2.48', '2.49', '2.50', '2.51', '2.52']
+check('2.44: known incorrect address marker defaults to off, with an empty reason', $versions($log) === ['2.44', '2.45', '2.46', '2.47', '2.48', '2.49', '2.50', '2.51', '2.52', '2.53']
     && $has($log, 'is_incorrect TINYINT(1) NOT NULL DEFAULT 0')
     && $has($log, "incorrect_reason VARCHAR(255) NOT NULL DEFAULT ''"));
 
 $log = upgrade_from('2.44', true);
-check('2.45: address-quality sites still receive the failed-login schema', $versions($log) === ['2.45', '2.46', '2.47', '2.48', '2.49', '2.50', '2.51', '2.52']
+check('2.45: address-quality sites still receive the failed-login schema', $versions($log) === ['2.45', '2.46', '2.47', '2.48', '2.49', '2.50', '2.51', '2.52', '2.53']
     && $has($log, "username VARCHAR(255) NOT NULL DEFAULT ''")
     && $has($log, 'external_id VARCHAR(64) NULL DEFAULT NULL')
     && $has($log, "method ENUM('proxy','google','microsoft','password_reset','email','authelia')")
     && $has($log, "'wrong_password','wrong_2fa','unknown_user','banned','no_account'"));
 
 $log = upgrade_from('2.45', true);
-check('2.46: existing sites gain accepted authentication steps', $versions($log) === ['2.46', '2.47', '2.48', '2.49', '2.50', '2.51', '2.52']
+check('2.46: existing sites gain accepted authentication steps', $versions($log) === ['2.46', '2.47', '2.48', '2.49', '2.50', '2.51', '2.52', '2.53']
     && $has($log, "'password_ok','second_factor_ok'"));
 
 $log = upgrade_from('2.46', true);
-check('2.47: account mismatch result added for existing sites', $versions($log) === ['2.47', '2.48', '2.49', '2.50', '2.51', '2.52']
+check('2.47: account mismatch result added for existing sites', $versions($log) === ['2.47', '2.48', '2.49', '2.50', '2.51', '2.52', '2.53']
     && $has($log, "'identity_mismatch'"));
 
 $log = upgrade_from('2.47', true);
-check('2.48: nullable, independently unique subject links without email backfill', $versions($log) === ['2.48', '2.49', '2.50', '2.51', '2.52']
+check('2.48: nullable, independently unique subject links without email backfill', $versions($log) === ['2.48', '2.49', '2.50', '2.51', '2.52', '2.53']
     && $has($log, 'google_subject CHAR(64) DEFAULT NULL')
     && $has($log, 'microsoft_subject CHAR(64) DEFAULT NULL')
     && $has($log, 'UNIQUE KEY google_subject (google_subject)')
@@ -163,24 +163,29 @@ check('2.48: nullable, independently unique subject links without email backfill
     && $has($log, "'oauth_pending'") && !$has($log, 'UPDATE wp_avm_member_identities'));
 
 $log = upgrade_from('2.48', true);
-check('2.49: aliases share the unique email index with ordinary login addresses', $versions($log) === ['2.49', '2.50', '2.51', '2.52']
+check('2.49: aliases share the unique email index with ordinary login addresses', $versions($log) === ['2.49', '2.50', '2.51', '2.52', '2.53']
     && $has($log, 'alias_of INT UNSIGNED DEFAULT NULL')
     && $has($log, 'KEY alias_of (alias_of)')
     && $has($log, 'UNIQUE KEY email (email(191))'));
 
 $log = upgrade_from('2.49', true);
-check('2.50: existing unchecked student boxes remain unconfirmed', $versions($log) === ['2.50', '2.51', '2.52']
+check('2.50: existing unchecked student boxes remain unconfirmed', $versions($log) === ['2.50', '2.51', '2.52', '2.53']
     && $has($log, 'non_student_confirmed TINYINT(1) UNSIGNED NOT NULL DEFAULT 0'));
 
 $log = upgrade_from('2.50', true);
-check('2.51: e-mail addresses gain the wrong-address mark, off by default', $versions($log) === ['2.51', '2.52']
+check('2.51: e-mail addresses gain the wrong-address mark, off by default', $versions($log) === ['2.51', '2.52', '2.53']
     && $has($log, 'is_incorrect TINYINT(1) NOT NULL DEFAULT 0')
     && $has($log, "incorrect_reason VARCHAR(255) NOT NULL DEFAULT ''"));
 
 $log = upgrade_from('2.51', true);
-check('2.52: addresses gain the club and newsletter picks, off by default', $versions($log) === ['2.52']
+check('2.52: addresses gain the club and newsletter picks, off by default', $versions($log) === ['2.52', '2.53']
     && $has($log, 'use_for_club TINYINT(1) NOT NULL DEFAULT 0')
     && $has($log, 'use_for_newsletter TINYINT(1) NOT NULL DEFAULT 0'));
+
+$log = upgrade_from('2.52', true);
+check('2.53: relationships gain the payment opt-out per side, off by default', $versions($log) === ['2.53']
+    && $has($log, 'payment_opt_out_member TINYINT(1) NOT NULL DEFAULT 0')
+    && $has($log, 'payment_opt_out_related TINYINT(1) NOT NULL DEFAULT 0'));
 
 $log = upgrade_from(AVPVH_DB::SCHEMA_VERSION, true);
 check('up to date: nothing runs', $log === []);

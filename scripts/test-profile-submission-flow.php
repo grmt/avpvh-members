@@ -101,6 +101,9 @@ class AVPVH_DB {
     public static function relationship_exists(mixed ...$args): bool { return $GLOBALS['duplicate']; }
     public static function add_relationship(mixed ...$args): bool { $GLOBALS['relations'][] = $args; return true; }
     public static function remove_relationship(int $id, int $member): bool { $GLOBALS['removed_relations'][] = compact('id', 'member'); return true; }
+    public static function get_relationships(int $id): array { return [(object) ['id' => 8, 'other_id' => 20, 'category' => 'ouder_kind']]; }
+    public static function payment_opt_out_kind(object $member, object $rel): string { return $GLOBALS['opt_out_kind']; }
+    public static function set_payment_opt_out(int $relationship, int $member, bool $opt_out): bool { $GLOBALS['opt_outs'][] = [$relationship, $member, $opt_out]; return true; }
 }
 require_once dirname(__DIR__) . '/tests/fixtures/access-session.php';
 require_once dirname(__DIR__) . '/includes/class-member-profile-form.php';
@@ -122,8 +125,9 @@ function reset_profile(): void {
             (object) ['id' => 2, 'provider' => 'google', 'email' => 'second' . $id . '@example.invalid', 'verified_at' => '2026-01-01', 'is_primary' => 0],
         ];
     }
-    foreach (['writes', 'addresses', 'directory_writes', 'meta', 'mail', 'transients', 'deleted', 'primary', 'relations', 'removed_relations', 'by_admin', 'audit', 'choices'] as $key) { $GLOBALS[$key] = []; }
+    foreach (['writes', 'addresses', 'directory_writes', 'meta', 'mail', 'transients', 'deleted', 'primary', 'relations', 'removed_relations', 'by_admin', 'audit', 'choices', 'opt_outs'] as $key) { $GLOBALS[$key] = []; }
     $GLOBALS['remembered_locale'] = null;
+    $GLOBALS['opt_out_kind'] = 'parent';
     $_POST = ['member_id' => 10, 'first_name' => '<b>Fictief</b>', 'last_name' => 'Voorbeeld', 'passport_name' => 'Fictief (Voorbeeld)', 'initials' => 'f v', 'phone' => '0100000000', 'street' => 'Teststraat', 'postal_code' => '1234 AB', 'user_locale' => 'en_GB'];
 }
 function profile_action(callable $callback): Profile_Flow_Exit {
@@ -271,6 +275,42 @@ try {
     reset_profile();
     $GLOBALS['actor'] = 0;
     check('logged out: refused', profile_action([$form, 'handle_save_mail_choice'])->status === 403 && !$GLOBALS['choices']);
+
+    // Whether a parent may pay along: the member themselves or the board.
+    reset_profile();
+    $_POST = ['member_id' => 10, 'relationship_id' => 8, 'opt_out' => '1'];
+    $exit = profile_action([$form, 'handle_set_payment_opt_out']);
+    check('a member stops a parent paying along', $GLOBALS['opt_outs'] === [[8, 10, true]] && str_contains($exit->payload, 'payment_opt_out_saved=1'));
+    reset_profile();
+    $_POST = ['member_id' => 10, 'relationship_id' => 8, 'opt_out' => '0'];
+    profile_action([$form, 'handle_set_payment_opt_out']);
+    check('and allows it again', $GLOBALS['opt_outs'] === [[8, 10, false]]);
+    reset_profile();
+    $_POST = ['member_id' => 30, 'relationship_id' => 8, 'opt_out' => '1'];
+    $exit = profile_action([$form, 'handle_set_payment_opt_out']);
+    check('not for someone else, a household member included', $exit->status === 403 && !$GLOBALS['opt_outs']);
+    $GLOBALS['officer'] = true;
+    $GLOBALS['two_factor'] = false;
+    check('the board without 2FA: refused', profile_action([$form, 'handle_set_payment_opt_out'])->status === 403 && !$GLOBALS['opt_outs']);
+    $GLOBALS['two_factor'] = true;
+    profile_action([$form, 'handle_set_payment_opt_out']);
+    check('the board with 2FA may', $GLOBALS['opt_outs'] === [[8, 30, true]]);
+    reset_profile();
+    $GLOBALS['officer'] = true;
+    $_POST = ['member_id' => 40, 'relationship_id' => 8, 'opt_out' => '1'];
+    check('an account with elevated access only by an administrator', profile_action([$form, 'handle_set_payment_opt_out'])->status === 403 && !$GLOBALS['opt_outs']);
+    reset_profile();
+    $GLOBALS['opt_out_kind'] = '';
+    $_POST = ['member_id' => 10, 'relationship_id' => 8, 'opt_out' => '1'];
+    $exit = profile_action([$form, 'handle_set_payment_opt_out']);
+    check('a relationship without the choice (minor, at home) is refused', str_contains($exit->payload, 'relationship_error=1') && !$GLOBALS['opt_outs']);
+    reset_profile();
+    $_POST = ['member_id' => 10, 'relationship_id' => 99, 'opt_out' => '1'];
+    check('an unknown relationship is refused', str_contains(profile_action([$form, 'handle_set_payment_opt_out'])->payload, 'relationship_error=1') && !$GLOBALS['opt_outs']);
+    $_POST = ['member_id' => 999];
+    check('payment opt-out: an unknown member is not found', profile_action([$form, 'handle_set_payment_opt_out'])->status === 404);
+    $GLOBALS['actor'] = 0;
+    check('payment opt-out: logged out is refused', profile_action([$form, 'handle_set_payment_opt_out'])->status === 403);
 
     reset_profile();
     $_POST = ['member_id' => 10, 'identity_id' => 999];

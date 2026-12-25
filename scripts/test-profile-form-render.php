@@ -117,8 +117,9 @@ class AVPVH_DB {
     }
     public static function can_delete_identity($ids, $id) { return count($ids) > 1 && $id % 10 !== 1; }
     public static function get_relationships($id) {
-        return $id === 1 ? [(object) ['id' => 7, 'other_member' => self::$members[3], 'label' => 'ouder van', 'valid_from' => null, 'valid_until' => null]] : [];
+        return $id === 1 ? [(object) ['id' => 7, 'other_member' => self::$members[3], 'label' => 'ouder van', 'valid_from' => null, 'valid_until' => null, 'my_payment_opt_out' => $GLOBALS['test_payment_opt_out'] ?? 0]] : [];
     }
+    public static function payment_opt_out_kind($member, $rel) { return (int) $member->id === 1 && (int) $rel->id === 7 ? ($GLOBALS['test_payment_kind'] ?? 'parent') : ''; }
     public static function get_relationship_labels() { return [(object) ['id' => 1, 'label' => 'ouder van']]; }
     public static function get_members() { return array_values(self::$members); }
     public static function get_activities() { return [(object) ['id' => 9, 'type_name' => 'Kamp', 'name' => 'Zomerkamp', 'year' => 2026]]; }
@@ -297,5 +298,20 @@ check('alias actions at address limit', $has($h, 'name="alias_of" value="51"', '
 check('provider actions at address limit, without revealing the subject',
     $has($h, 'Google loskoppelen', 'Google koppelen', 'avpvh_unlink_oauth_google_53') && $lacks($h, 'opaque-fixture'));
 check('visitor: membership request, Bezoeker badge, three identities so no add', $has($h, 'Lidmaatschap aanvragen', 'Bezoeker', 'Gebruiker') && $lacks($h, 'Voeg een e-mailadres toe en verifieer het'));
+
+$h = render([]);
+check('own profile, a parent elsewhere: may pay along, with a button to stop it',
+    $has($h, 'kan je openstaande posten meebetalen.', 'name="action" value="avpvh_set_payment_opt_out"', 'name="relationship_id" value="7"', 'name="opt_out" value="1"', 'Niet meer'));
+$GLOBALS['test_payment_opt_out'] = 1;
+check('own profile, opted out: says so, with a button to undo it',
+    $has(render([], ['payment_opt_out_saved' => '1']), 'betaalt je openstaande posten niet meer mee.', 'name="opt_out" value="0"', 'Toch weer', 'Opgeslagen: wie je openstaande posten mag betalen.'));
+$GLOBALS['test_payment_kind'] = 'partner_parents';
+check('a child\'s partner, opted out: about the partner\'s parents', $has(render([]), 'De ouders van', 'betalen je openstaande posten niet meer mee.'));
+unset($GLOBALS['test_payment_opt_out']);
+check('a child\'s partner: the partner\'s parents may pay along', $has(render([]), 'De ouders van', 'kunnen je openstaande posten meebetalen.'));
+$GLOBALS['test_payment_kind'] = '';
+check('no choice for the relationship (a minor, at home): no button', $lacks(render([]), 'avpvh_set_payment_opt_out', 'openstaande posten'));
+unset($GLOBALS['test_payment_kind']);
+check('the board sees the same choice on the member', $has(render(['user' => 900, 'admin' => true], ['member_id' => '1']), 'avpvh_set_payment_opt_out'));
 
 echo "Profile form render tests: OK\n";
